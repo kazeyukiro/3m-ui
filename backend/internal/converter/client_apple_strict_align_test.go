@@ -277,13 +277,19 @@ func TestStrict_LoonHysteria2_Obfs(t *testing.T) {
 		return &shareNode{Name: "h", Protocol: "hysteria2", Host: "h", Port: "443",
 			Password: "pw", Params: map[string]string{"obfs": obfs, "obfs-password": "opw"}}
 	}
-	// docs/Node Hysteria 2 documents salamander-password only.
+	// docs/Node Hysteria 2 has a Gecko section and documents BOTH
+	// salamander-password and gecko-password, mutually exclusive.
 	mustContain(t, renderLoonNode(base("salamander")), "salamander-password=opw")
-	if reason, skip := loonSkipMsg(base("gecko")); !skip || !strings.Contains(reason, "Gecko") {
-		t.Fatalf("Loon Hysteria2 gecko must degrade: skip=%v reason=%q", skip, reason)
+	gecko := base("gecko")
+	if _, skip := loonSkipMsg(gecko); skip {
+		t.Fatal("docs/Node documents Gecko; it must not degrade")
 	}
-	if got := renderLoonNode(base("gecko")); got != "" {
-		t.Fatalf("degraded Loon Hy2 must render empty: %s", got)
+	mustContain(t, renderLoonNode(gecko), "gecko-password=opw")
+	mustNotContain(t, renderLoonNode(gecko), "salamander-password")
+	// An obfs value outside the documented set still degrades.
+	bogus := base("bogus")
+	if reason, skip := loonSkipMsg(bogus); !skip || !strings.Contains(reason, "混淆") {
+		t.Fatalf("Loon Hysteria2 bogus obfs must degrade: skip=%v reason=%q", skip, reason)
 	}
 	// Surge documents both, and they are mutually exclusive.
 	mustContain(t, renderSurgeNode(base("gecko")), "gecko-password=opw")

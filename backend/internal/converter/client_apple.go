@@ -127,6 +127,14 @@ func parseShareURI(uri string) (*shareNode, error) {
 		n.Protocol = "tuic"
 	case "anytls":
 		n.Protocol = "anytls"
+	case "snell":
+		// Panel URI builder (node/uri_extended.go) emits snell://host:port
+		// with psk/version/obfs in the query string, no userinfo.
+		n.Protocol = "snell"
+	case "mieru":
+		// Panel URI builder emits mieru://user:pass@host:port with the
+		// remaining options in the query string.
+		n.Protocol = "mieru"
 	default:
 		return nil, fmt.Errorf("unsupported scheme %q", scheme)
 	}
@@ -216,6 +224,12 @@ func parseShareURI(uri string) (*shareNode, error) {
 		}
 	} else {
 		authority = rest
+	}
+
+	// Snell carries its PSK in the query string, not in userinfo. Lift it to
+	// Password so both renderers read the credential from one place.
+	if proto == "snell" && n.Password == "" {
+		n.Password = shareParam(n.Params, "psk")
 	}
 
 	host, port, err := net.SplitHostPort(authority)
@@ -423,9 +437,13 @@ var loonXHTTPModes = map[string]bool{
 // `none`、`http`、`tls`".
 var loonObfsNames = map[string]bool{"none": true, "http": true, "tls": true}
 
-// loonHy2Obfs - docs/Node Hysteria 2 documents salamander-password only;
-// there is no gecko-password parameter on that page.
-var loonHy2Obfs = map[string]bool{"salamander": true}
+// loonHy2Obfs - docs/Node Hysteria 2 has a dedicated "Gecko 混淆" section
+// documenting BOTH salamander-password and gecko-password, and states they
+// are mutually exclusive ("每个节点只配置一种混淆方式"). Both are accepted.
+var loonHy2Obfs = map[string]bool{"salamander": true, "gecko": true}
+
+// loonGRPCModes - docs/Node gRPC "grpc-mode": "默认 gun，也可设置为 multi".
+var loonGRPCModes = map[string]bool{"gun": true, "multi": true}
 
 // surgeVLESSXHTTPModes - policies/vless.html: "xhttp-mode: Optional,
 // `auto`, `packet-up`, `stream-up` or `stream-one`, default: `auto`".
@@ -515,9 +533,9 @@ func loonSkipMsg(n *shareNode) (string, bool) {
 		// docs/Node lists no TUIC policy at all.
 		return "Loon 暂不支持 TUIC 协议", true
 	case "hysteria2":
-		if obfs := shareParam(n.Params, "obfs"); obfs == "gecko" {
-			return "Loon 暂不支持 Hysteria2 Gecko 混淆（文档仅 salamander）", true
-		} else if obfs != "" && !inSet(loonHy2Obfs, obfs) {
+		// docs/Node Hysteria 2 documents both salamander and Gecko; the two
+		// are mutually exclusive. Only an obfs value outside that set degrades.
+		if obfs := shareParam(n.Params, "obfs"); obfs != "" && !inSet(loonHy2Obfs, obfs) {
 			return "Loon Hysteria2 混淆方式不在文档支持列表", true
 		}
 	case "vmess":
@@ -540,11 +558,28 @@ func loonSkipMsg(n *shareNode) (string, bool) {
 			// docs/Node AnyTLS documents no transport= argument.
 			return "Loon AnyTLS 仅支持 TCP", true
 		}
+	case "snell":
+		// docs/Node Snell: version 4 or 5 only; obfs none or http only.
+		if v := shareParam(n.Params, "version"); v != "" && v != "4" && v != "5" {
+			return "Loon Snell 仅支持 version=4 / 5", true
+		}
+		if o := shareParam(n.Params, "obfs"); o != "" && o != "none" && o != "http" {
+			return "Loon Snell 混淆仅支持 none / http", true
+		}
+	case "mieru":
+		// docs/Node Mieru: "Loon 使用 Mieru 的 TCP 传输" — a UDP-transport
+		// node has no Loon line. Credentials are mandatory positionals.
+		if n.User == "" || n.Password == "" {
+			return "Loon Mieru 缺少用户名或密码", true
+		}
+		if t := strings.ToLower(strings.TrimSpace(n.Params["transport"])); t != "" && t != "tcp" {
+			return "Loon Mieru 仅支持 TCP 传输", true
+		}
 	}
 	switch n.Protocol {
 	case "vmess", "vless", "trojan":
 		if !loonTransportOK(n.Params["type"]) {
-			return "Loon 暂不支持该传输（VMess/VLESS: tcp/ws/http/xhttp；Trojan: tcp/ws/xhttp）", true
+			return "Loon 暂不支持该传输（VMess/VLESS: tcp/ws/http/grpc/xhttp；Trojan: tcp/ws/grpc/xhttp）", true
 		}
 		// docs/Node XHTTP: xhttp-mode is a closed set. A value outside it
 		// degrades the whole line instead of silently falling back to auto.
@@ -560,13 +595,14 @@ func loonSkipMsg(n *shareNode) (string, bool) {
 // ---- Loon ----
 
 // loonTransportOK reports whether Loon's transport= vocabulary covers the
-// node's transport. nsloon.app/docs/Node (zh/en): VLESS and VMess support
-// tcp, ws, http and xhttp; Trojan supports tcp, ws and xhttp (transport=http
-// is handled as WebSocket). grpc / quic / kcp have no Loon line at all and
-// must degrade to a comment instead of a silently wrong tcp node.
+// node's transport. nsloon.app/docs/Node (zh/en) has dedicated gRPC and XHTTP
+// sections: VLESS and VMess support tcp, ws, http, grpc and xhttp; Trojan
+// supports tcp, ws, grpc and xhttp (transport=http is handled as WebSocket).
+// quic / kcp have no Loon line and must degrade to a comment instead of a
+// silently wrong tcp node.
 func loonTransportOK(typ string) bool {
 	switch typ {
-	case "", "tcp", "none", "ws", "http", "xhttp":
+	case "", "tcp", "none", "ws", "http", "grpc", "xhttp":
 		return true
 	}
 	return false
@@ -601,10 +637,17 @@ func renderLoonNode(n *shareNode) string {
 		if alpn := shareParam(n.Params, "alpn"); alpn != "" {
 			parts = append(parts, "alpn="+quoteValue(alpn))
 		}
-		// docs/Node Hysteria 2 documents salamander-password only.
-		if shareParam(n.Params, "obfs") == "salamander" {
+		// docs/Node Hysteria 2 documents two mutually exclusive modes:
+		// salamander-password and gecko-password. The share link carries
+		// obfs=salamander|gecko plus obfs-password; emit the matching key.
+		switch obfs := shareParam(n.Params, "obfs"); obfs {
+		case "salamander":
 			if pw := shareParam(n.Params, "obfs-password"); pw != "" {
 				parts = append(parts, "salamander-password="+quoteValue(pw))
+			}
+		case "gecko":
+			if pw := shareParam(n.Params, "obfs-password"); pw != "" {
+				parts = append(parts, "gecko-password="+quoteValue(pw))
 			}
 		}
 		// Empirical (kept): Loon's Hysteria 2 plugin only dials when
@@ -645,8 +688,15 @@ func renderLoonNode(n *shareNode) string {
 			host = shareParam(n.Params, "host")
 			alpn = shareParam(n.Params, "alpn")
 			xhttpMode = shareParam(n.Params, "mode")
+		case "grpc":
+			// docs/Node gRPC: VMess-gRPC uses alterId=0, transport=grpc,
+			// grpc-service-name (from serviceName) and optional grpc-mode.
+			transport = "grpc"
 		}
 		parts = append(parts, "transport="+transport, "alterId=0")
+		if transport == "grpc" {
+			parts = append(parts, loonGRPCArgs(n.Params)...)
+		}
 		if path != "" {
 			parts = append(parts, "path="+quoteValue(path))
 		}
@@ -676,13 +726,22 @@ func renderLoonNode(n *shareNode) string {
 			alpn = shareParam(n.Params, "alpn")
 			xhttpMode = shareParam(n.Params, "mode")
 			flow = ""
+		case "grpc":
+			// docs/Node gRPC: transport=grpc + grpc-service-name from the
+			// share link. VLESS gRPC example omits flow.
+			transport = "grpc"
+			flow = ""
 		}
 		parts = append(parts, "transport="+transport)
-		if path != "" {
-			parts = append(parts, "path="+quoteValue(path))
-		}
-		if host != "" {
-			parts = append(parts, "host="+host)
+		if transport == "grpc" {
+			parts = append(parts, loonGRPCArgs(n.Params)...)
+		} else {
+			if path != "" {
+				parts = append(parts, "path="+quoteValue(path))
+			}
+			if host != "" {
+				parts = append(parts, "host="+host)
+			}
 		}
 		b.WriteString(loonTLSTail(parts, n.Params, flow, alpn, xhttpMode))
 	case "trojan":
@@ -703,8 +762,17 @@ func renderLoonNode(n *shareNode) string {
 			path = shareParam(n.Params, "path")
 			host = shareParam(n.Params, "host")
 			xhttpMode = shareParam(n.Params, "mode")
+		case "grpc":
+			// docs/Node gRPC: Trojan-gRPC uses transport=grpc,
+			// grpc-service-name, grpc-mode=multi, grpc-mux-max-streams and
+			// host (the :authority). TLS is on by default for Trojan.
+			transport = "grpc"
+			host = shareParam(n.Params, "host", "authority")
 		}
 		parts = append(parts, "transport="+transport)
+		if transport == "grpc" {
+			parts = append(parts, loonGRPCArgs(n.Params)...)
+		}
 		if path != "" {
 			parts = append(parts, "path="+quoteValue(path))
 		}
@@ -727,10 +795,65 @@ func renderLoonNode(n *shareNode) string {
 		}
 		parts = append(parts, "udp=true", "block-quic=false")
 		b.WriteString(joinNodeLine(parts))
+	case "snell":
+		// docs/Node Snell: `name = Snell,server,port,"PSK",version=4,…`
+		// version is 4 or 5 (default 4); obfs is none|http (default none),
+		// obfs-host/obfs-uri only with obfs=http; udp is a documented flag.
+		version := shareParam(n.Params, "version")
+		if version == "" {
+			version = "4"
+		}
+		parts := []string{tag, "Snell", n.Host, n.Port, docQuote(n.Password), "version=" + version}
+		if obfs := strings.ToLower(shareParam(n.Params, "obfs")); obfs == "http" {
+			parts = append(parts, "obfs=http")
+			if h := shareParam(n.Params, "obfs-host"); h != "" {
+				parts = append(parts, "obfs-host="+h)
+			}
+			if u := shareParam(n.Params, "obfs-uri"); u != "" {
+				parts = append(parts, "obfs-uri="+quoteValue(u))
+			}
+		}
+		if shareBool(n.Params, "udp") {
+			parts = append(parts, "udp=true")
+		}
+		b.WriteString(joinNodeLine(parts))
+	case "mieru":
+		// docs/Node Mieru: `name = mieru,server,port,"username","password",…`
+		// (lowercase keyword). udp and traffic-pattern are documented;
+		// traffic-pattern must be standard Base64 of the Mieru Protobuf.
+		parts := []string{tag, "mieru", n.Host, n.Port, docQuote(n.User), docQuote(n.Password)}
+		if shareBool(n.Params, "udp") {
+			parts = append(parts, "udp=true")
+		}
+		if tp := shareParam(n.Params, "traffic-pattern"); tp != "" {
+			parts = append(parts, "traffic-pattern="+tp)
+		}
+		b.WriteString(joinNodeLine(parts))
 	default:
 		return ""
 	}
 	return b.String()
+}
+
+// loonGRPCArgs renders the gRPC-specific arguments from docs/Node "gRPC 参数":
+// grpc-service-name (from the share link's serviceName), grpc-mode (gun|multi,
+// default gun so gun is omitted), and grpc-mux-max-streams (1-16, default 1 so
+// 1 is omitted). Only documented values are emitted; host is handled by each
+// protocol branch because Trojan's gRPC example uses it and VLESS/VMess do not.
+func loonGRPCArgs(params map[string]string) []string {
+	out := []string{}
+	if sn := shareParam(params, "serviceName", "grpc-service-name"); sn != "" {
+		out = append(out, "grpc-service-name="+sn)
+	}
+	if mode := strings.ToLower(shareParam(params, "mode", "grpc-mode")); mode != "" && inSet(loonGRPCModes, mode) && mode != "gun" {
+		out = append(out, "grpc-mode="+mode)
+	}
+	if raw := shareParam(params, "grpc-mux-max-streams"); raw != "" {
+		if n, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && n >= 2 && n <= 16 {
+			out = append(out, "grpc-mux-max-streams="+strconv.Itoa(n))
+		}
+	}
+	return out
 }
 
 // loonTLSTail appends the shared Loon TLS / REALITY arguments in the order
@@ -1104,6 +1227,29 @@ func renderSurgeNode(n *shareNode) string {
 		}
 		if hop := shareParam(n.Params, "mport"); hop != "" {
 			parts = append(parts, "port-hopping="+quoteValue(hopFormatSemicolon(hop)))
+		}
+		b.WriteString(joinNodeLine(parts))
+	case "snell":
+		// policies/snell.html: `name = snell,host,port,psk=,…,version=…`.
+		// PSK is required; version 1-6 (default 1, but the panel always
+		// carries a version). obfs is http|tls for v1-v3, http only for
+		// v4/v5 and unsupported for v6 - claim only what is documented.
+		parts := []string{tag, "snell", n.Host, n.Port, "psk=" + quoteValue(n.Password)}
+		if v := shareParam(n.Params, "version"); v != "" {
+			parts = append(parts, "version="+v)
+		}
+		version, _ := strconv.Atoi(shareParam(n.Params, "version"))
+		if obfs := strings.ToLower(shareParam(n.Params, "obfs")); obfs != "" && obfs != "none" {
+			obfsOK := obfs == "http" || (obfs == "tls" && version >= 1 && version <= 3)
+			if obfsOK {
+				parts = append(parts, "obfs="+obfs)
+				if h := shareParam(n.Params, "obfs-host"); h != "" {
+					parts = append(parts, "obfs-host="+quoteValue(h))
+				}
+				if u := shareParam(n.Params, "obfs-uri"); u != "" && obfs == "http" {
+					parts = append(parts, "obfs-uri="+quoteValue(u))
+				}
+			}
 		}
 		b.WriteString(joinNodeLine(parts))
 	default:
@@ -1663,6 +1809,19 @@ func surgeSkipMsg(n *shareNode) (string, bool) {
 		// without silently dropping the transport.
 		if t := strings.ToLower(strings.TrimSpace(n.Params["type"])); t != "" && t != "tcp" && t != "none" {
 			return "Surge AnyTLS 仅支持 TCP（文档只有 password / reuse）", true
+		}
+	case "snell":
+		// policies/snell.html: version is 1-6; obfs is http|tls for v1-v3,
+		// http only for v4/v5, not supported for v6. PSK is required.
+		if n.Password == "" {
+			return "Surge Snell 缺少 psk", true
+		}
+		v := shareParam(n.Params, "version")
+		if v != "" {
+			n, err := strconv.Atoi(strings.TrimSpace(v))
+			if err != nil || n < 1 || n > 6 {
+				return "Surge Snell version 须在 1–6 之间", true
+			}
 		}
 	}
 	return "", false

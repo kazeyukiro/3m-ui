@@ -143,12 +143,17 @@ func TestRenderLoonHysteria2ServerPorts(t *testing.T) {
 	}
 }
 
-func TestRenderLoonHysteria2GeckoSkipped(t *testing.T) {
-	// Loon has no gecko-password in its Hysteria 2 section: the renderer
-	// emits nothing and the generator degrades it to a comment.
+func TestRenderLoonHysteria2Gecko(t *testing.T) {
+	// docs/Node Hysteria 2 has a dedicated Gecko section: the share link
+	// obfs=gecko + obfs-password maps to gecko-password (mutually exclusive
+	// with salamander-password).
 	n, _ := parseShareURI("hy2://pw@hy2.example.com:443?obfs=gecko&obfs-password=gpw#g")
-	if got := renderLoonNode(n); got != "" {
-		t.Fatalf("loon should not render gecko hy2, got %q", got)
+	got := renderLoonNode(n)
+	if !strings.Contains(got, "gecko-password=gpw") {
+		t.Fatalf("loon gecko hy2 must render gecko-password, got %q", got)
+	}
+	if strings.Contains(got, "salamander-password") {
+		t.Fatalf("gecko must not carry salamander-password: %s", got)
 	}
 }
 
@@ -215,20 +220,42 @@ func TestRenderLoonTrojanHTTPAsWebSocket(t *testing.T) {
 }
 
 func TestRenderLoonUnsupportedTransportDegraded(t *testing.T) {
-	// docs/Node transport: VLESS/VMess support tcp/ws/http/xhttp; Trojan
-	// supports tcp/ws/xhttp. grpc, quic and anytls-over-ws have no documented
-	// Loon form, so those links degrade instead of falling through to a
-	// silently wrong transport=tcp. XHTTP is now supported - see the strict
-	// alignment tests for the official XHTTP examples.
+	// docs/Node has dedicated gRPC and XHTTP sections for VLESS/VMess/Trojan,
+	// so grpc is supported now (see TestRenderLoonGRPC). quic and anytls-over-
+	// ws have no documented Loon form and degrade instead of falling through
+	// to a silently wrong transport=tcp.
 	for _, uri := range []string{
-		"vless://uuid@vless.example.com:443?type=grpc&serviceName=gs&security=tls&sni=example.com#g",
 		"vless://uuid@vless.example.com:443?type=quic&security=tls&sni=example.com#q",
-		"vmess://eyJ2IjoiMiIsInBzIjoiZyIsImFkZCI6InZtLmV4YW1wbGUuY29tIiwicG9ydCI6IjQ0MyIsImlkIjoiNTIzOTZlMDYtMDQxYS00Y2MyLWJlNWMtODUyNWViNDU3ODA5IiwiYWlkIjoiMCIsInNjeSI6ImF1dG8iLCJuZXQiOiJncnBjIiwidHlwZSI6Im5vbmUiLCJ0bHMiOiJ0bHMiLCJzbmkiOiJ2bS5leGFtcGxlLmNvbSJ9#g",
 		"anytls://pwd@any.example.com:443?type=ws&path=/ws&security=tls&sni=any.example.com#w",
 	} {
 		n, _ := parseShareURI(uri)
 		if got := renderLoonNode(n); got != "" {
 			t.Fatalf("loon must degrade unsupported transport: %s", got)
+		}
+	}
+}
+
+func TestRenderLoonGRPC(t *testing.T) {
+	// docs/Node gRPC examples (verbatim fields):
+	//   VLESS-gRPC = VLESS,...,transport=grpc,grpc-service-name=vless-grpc,
+	//     over-tls=true,sni=...,udp=true
+	//   Trojan-gRPC = Trojan,...,transport=grpc,grpc-service-name=trojan-grpc,
+	//     grpc-mode=multi,grpc-mux-max-streams=8,host=...,sni=...,udp=true
+	vless, _ := parseShareURI("vless://uuid@vless.example.com:443?type=grpc&serviceName=vless-grpc&security=tls&sni=vless.example.com#vg")
+	got := renderLoonNode(vless)
+	for _, frag := range []string{"transport=grpc", "grpc-service-name=vless-grpc", "over-tls=true", "sni=vless.example.com"} {
+		if !strings.Contains(got, frag) {
+			t.Fatalf("loon vless grpc missing %q: %s", frag, got)
+		}
+	}
+	if strings.Contains(got, "grpc-mode=gun") || strings.Contains(got, "grpc-mux-max-streams=1") {
+		t.Fatalf("loon grpc must omit documented defaults: %s", got)
+	}
+	trojan, _ := parseShareURI("trojan://pwd@trojan.example.com:443?type=grpc&serviceName=trojan-grpc&mode=multi&grpc-mux-max-streams=8&host=grpc.example.com&sni=trojan.example.com#tg")
+	got = renderLoonNode(trojan)
+	for _, frag := range []string{"transport=grpc", "grpc-service-name=trojan-grpc", "grpc-mode=multi", "grpc-mux-max-streams=8", "host=grpc.example.com"} {
+		if !strings.Contains(got, frag) {
+			t.Fatalf("loon trojan grpc missing %q: %s", frag, got)
 		}
 	}
 }
