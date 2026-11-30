@@ -450,9 +450,11 @@ func mihomoProxyToSingbox(p map[string]interface{}) (map[string]interface{}, str
 		if flow, ok := p["flow"].(string); ok && flow != "" {
 			ob["flow"] = flow
 		}
-		if enc, ok := p["encryption"].(string); ok && enc != "" {
-			ob["encryption"] = enc
-		}
+		// sing-box 官方 VLESS 出站 (configuration/outbound/vless) 的字段为
+		// uuid / flow / network / tls / packet_encoding / multiplex /
+		// transport + 拨号字段，没有 encryption。`encryption` 是 Xray 的
+		// VLESS Encryption 扩展，面板可能生成该值，但写进 sing-box JSON
+		// 会触发 "unknown field" 让整个订阅被内核拒绝。按官方文档不输出。
 	case "trojan":
 		ob["password"] = p["password"]
 	case "hysteria2":
@@ -471,10 +473,17 @@ func mihomoProxyToSingbox(p map[string]interface{}) (map[string]interface{}, str
 				ob["down_mbps"] = n
 			}
 		}
-		if obfs, ok := p["obfs"].(string); ok && obfs != "" {
-			ob["obfs"] = map[string]interface{}{"type": obfs}
-			if pwd, ok := p["obfs-password"].(string); ok && pwd != "" {
-				ob["obfs"].(map[string]interface{})["password"] = pwd
+		// 官方 hysteria2 outbound 的 obfs.type 只接受 salamander / gecko。
+		// 面板目前只生成 salamander；写入闭集外的值会让内核拒绝整份订阅，
+		// 因此仅在闭集内输出 obfs 对象，其余情况省略（等同不混淆）。
+		if obfs, ok := p["obfs"].(string); ok {
+			obfs = strings.ToLower(strings.TrimSpace(obfs))
+			if obfs == "salamander" || obfs == "gecko" {
+				obf := map[string]interface{}{"type": obfs}
+				if pwd, ok := p["obfs-password"].(string); ok && pwd != "" {
+					obf["password"] = pwd
+				}
+				ob["obfs"] = obf
 			}
 		}
 	case "tuic":
@@ -488,11 +497,21 @@ func mihomoProxyToSingbox(p map[string]interface{}) (map[string]interface{}, str
 		if pass, ok := p["password"].(string); ok && strings.TrimSpace(pass) != "" {
 			ob["password"] = strings.TrimSpace(pass)
 		}
-		if cc, ok := p["congestion-controller"].(string); ok && cc != "" {
-			ob["congestion_control"] = cc
+		// 官方 tuic outbound：congestion_control ∈ {cubic, new_reno, bbr}，
+		// udp_relay_mode ∈ {native, quic}。仅在此闭集内输出，缺省 native。
+		if cc, ok := p["congestion-controller"].(string); ok {
+			switch strings.ToLower(strings.TrimSpace(cc)) {
+			case "cubic", "new_reno", "bbr":
+				ob["congestion_control"] = cc
+			}
 		}
-		if mode, ok := p["udp-relay-mode"].(string); ok && mode != "" {
-			ob["udp_relay_mode"] = mode
+		if mode, ok := p["udp-relay-mode"].(string); ok {
+			switch strings.ToLower(strings.TrimSpace(mode)) {
+			case "native", "quic":
+				ob["udp_relay_mode"] = mode
+			default:
+				ob["udp_relay_mode"] = "native"
+			}
 		} else {
 			ob["udp_relay_mode"] = "native"
 		}
@@ -502,26 +521,34 @@ func mihomoProxyToSingbox(p map[string]interface{}) (map[string]interface{}, str
 	case "anytls":
 		ob["password"] = p["password"]
 	case "snell":
-		// sing-box 官方文档 (snell outbound, 1.14.0+)：扁平字段
-		// obfs_mode ("none"/"http") / obfs_host，不是 obfs 对象；
-		// v6 使用 mode 字段（面板暂只导 v4 HTTP 混淆）。
+		// sing-box 官方文档 (snell outbound, 1.14.0+)：version 必填且只接受 4
+		// 或 6 —— 官方明确不提供独立的 v5 客户端（v5 线路协议等同 v4）。写入
+		// 其它版本会让内核报未知取值并拒绝整份订阅，故此处跳过该节点。
+		// v4 用扁平字段 obfs_mode("none"/"http") / obfs_host；v6 用 mode
+		// ("default"/"unshaped"/"unsafe-raw")，两者不共用。
+		ver, hasVersion := p["version"]
+		if !hasVersion {
+			return nil, ""
+		}
+		version := toInt(ver)
+		if version != 4 && version != 6 {
+			return nil, ""
+		}
 		if psk := firstString(p["psk"], p["password"]); psk != "" {
 			ob["psk"] = psk
 		}
-		if v, ok := p["version"]; ok {
-			ver := toInt(v)
-			ob["version"] = ver
-			if ver == 6 {
-				if mode, _ := p["obfs-opts"].(map[string]interface{})["mode"].(string); mode != "" {
-					ob["mode"] = mode
-				}
-			} else if obfsOpts, ok := p["obfs-opts"].(map[string]interface{}); ok && len(obfsOpts) > 0 {
-				if mode, ok := obfsOpts["mode"].(string); ok && mode != "" {
-					ob["obfs_mode"] = mode
-				}
-				if host, ok := obfsOpts["host"].(string); ok && host != "" {
-					ob["obfs_host"] = host
-				}
+		ob["version"] = version
+		obfsOpts, _ := p["obfs-opts"].(map[string]interface{})
+		if version == 6 {
+			if mode, _ := obfsOpts["mode"].(string); singboxSnellMode(mode) {
+				ob["mode"] = mode
+			}
+		} else {
+			if mode, _ := obfsOpts["mode"].(string); mode == "none" || mode == "http" {
+				ob["obfs_mode"] = mode
+			}
+			if host, _ := obfsOpts["host"].(string); host != "" {
+				ob["obfs_host"] = host
 			}
 		}
 	case "socks5", "socks":
@@ -633,6 +660,16 @@ func singboxPluginAndOpts(plugin string, opts interface{}) (string, string) {
 func singboxTransportSupported(network string) bool {
 	switch strings.ToLower(strings.TrimSpace(network)) {
 	case "ws", "websocket", "http", "httpupgrade", "grpc", "quic":
+		return true
+	}
+	return false
+}
+
+// singboxSnellMode 对照官方 snell outbound 的 v6 mode 闭集：
+// default / unshaped / unsafe-raw。空值表示省略（官方默认 default）。
+func singboxSnellMode(mode string) bool {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "", "default", "unshaped", "unsafe-raw":
 		return true
 	}
 	return false

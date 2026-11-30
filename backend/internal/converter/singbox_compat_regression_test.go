@@ -316,3 +316,135 @@ func styleName(s singboxDocStyle) string {
 	}
 	return "legacy"
 }
+
+// 2026-11-30 收敛到当前官方出站文档（sing-box.sagernet.org/zh/configuration/outbound）
+// 的四项回归。每一项都来自官方字段表原文，不依赖第三方实现：
+//   - VLESS 出站无 encryption 字段（Xray 扩展，写入即 unknown field）
+//   - Snell version 只接受 4/6（官方明确不提供独立 v5 客户端）
+//   - Hysteria2 obfs.type 只接受 salamander/gecko
+//   - TUIC congestion_control ∈ {cubic,new_reno,bbr}、udp_relay_mode ∈ {native,quic}
+func TestSingboxVLESSNoEncryption(t *testing.T) {
+	p := map[string]interface{}{
+		"type": "vless", "name": "vless", "server": "v.example.com", "port": 443,
+		"uuid": "u", "encryption": "mlkem768x25519plus.native.0rtt.KEY",
+		"flow": "xtls-rprx-vision", "tls": true, "sni": "v.example.com",
+	}
+	ob, tag := mihomoProxyToSingbox(p)
+	if ob == nil || tag == "" {
+		t.Fatal("vless must export")
+	}
+	if _, bad := ob["encryption"]; bad {
+		t.Errorf("VLESS outbound has no encryption field, got %v", ob["encryption"])
+	}
+	if _, bad := ob["password"]; bad {
+		t.Errorf("VLESS outbound has no password field, got %v", ob["password"])
+	}
+	if ob["uuid"] != "u" || ob["flow"] != "xtls-rprx-vision" {
+		t.Errorf("lost documented VLESS fields: %v", ob)
+	}
+}
+
+func TestSingboxSnellVersionClosedSet(t *testing.T) {
+	base := func(ver int) map[string]interface{} {
+		return map[string]interface{}{
+			"type": "snell", "name": "snell", "server": "s.example.com", "port": 6160,
+			"psk": "your-psk", "version": ver,
+		}
+	}
+	// v4 / v6 are the only documented versions.
+	if ob, _ := mihomoProxyToSingbox(base(4)); ob == nil || ob["version"] != 4 {
+		t.Errorf("snell v4 must export with version=4, got %v", ob)
+	}
+	v6 := base(6)
+	v6["obfs-opts"] = map[string]interface{}{"mode": "unshaped"}
+	if ob, _ := mihomoProxyToSingbox(v6); ob == nil || ob["mode"] != "unshaped" || ob["version"] != 6 {
+		t.Errorf("snell v6 must export mode=unshaped, got %v", ob)
+	}
+	// v5 and out-of-set versions degrade instead of emitting an invalid value.
+	for _, ver := range []int{1, 2, 3, 5, 7, 9} {
+		if ob, _ := mihomoProxyToSingbox(base(ver)); ob != nil {
+			t.Errorf("snell version %d has no official outbound, must degrade, got %v", ver, ob)
+		}
+	}
+	// v6 mode outside the closed set is dropped, not guessed.
+	badMode := base(6)
+	badMode["obfs-opts"] = map[string]interface{}{"mode": "bogus"}
+	if ob, _ := mihomoProxyToSingbox(badMode); ob != nil {
+		if _, bad := ob["mode"]; bad {
+			t.Errorf("snell v6 mode=bogus must be dropped, got %v", ob["mode"])
+		}
+	}
+}
+
+func TestSingboxHy2ObfsClosedSet(t *testing.T) {
+	base := func(obfs string) map[string]interface{} {
+		return map[string]interface{}{
+			"type": "hysteria2", "name": "hy2", "server": "h.example.com", "port": 443,
+			"password": "pw", "obfs": obfs, "obfs-password": "opw",
+		}
+	}
+	for _, obfs := range []string{"salamander", "gecko"} {
+		ob, _ := mihomoProxyToSingbox(base(obfs))
+		if ob == nil {
+			t.Fatalf("hy2 obfs=%s must export", obfs)
+		}
+		o, _ := ob["obfs"].(map[string]interface{})
+		if o == nil || o["type"] != obfs {
+			t.Errorf("hy2 obfs=%s lost obfs object: %v", obfs, ob["obfs"])
+		}
+	}
+	ob, _ := mihomoProxyToSingbox(base("bogus"))
+	if ob == nil {
+		t.Fatal("hy2 with unknown obfs must still export the node")
+	}
+	if _, bad := ob["obfs"]; bad {
+		t.Errorf("hy2 obfs.type=bogus is not official, must be omitted, got %v", ob["obfs"])
+	}
+}
+
+func TestSingboxTuicClosedSets(t *testing.T) {
+	base := map[string]interface{}{
+		"type": "tuic", "name": "tuic", "server": "t.example.com", "port": 443,
+		"uuid": "u", "password": "pw",
+	}
+	for _, cc := range []string{"cubic", "new_reno", "bbr"} {
+		p := map[string]interface{}{}
+		for k, v := range base {
+			p[k] = v
+		}
+		p["congestion-controller"] = cc
+		ob, _ := mihomoProxyToSingbox(p)
+		if ob["congestion_control"] != cc {
+			t.Errorf("tuic congestion_control=%s lost: %v", cc, ob)
+		}
+	}
+	p := map[string]interface{}{}
+	for k, v := range base {
+		p[k] = v
+	}
+	p["congestion-controller"] = "bogus"
+	ob, _ := mihomoProxyToSingbox(p)
+	if _, bad := ob["congestion_control"]; bad {
+		t.Errorf("tuic congestion_control=bogus must be omitted, got %v", ob["congestion_control"])
+	}
+	for _, mode := range []string{"native", "quic"} {
+		p := map[string]interface{}{}
+		for k, v := range base {
+			p[k] = v
+		}
+		p["udp-relay-mode"] = mode
+		ob, _ := mihomoProxyToSingbox(p)
+		if ob["udp_relay_mode"] != mode {
+			t.Errorf("tuic udp_relay_mode=%s lost: %v", mode, ob)
+		}
+	}
+	p = map[string]interface{}{}
+	for k, v := range base {
+		p[k] = v
+	}
+	p["udp-relay-mode"] = "bogus"
+	ob, _ = mihomoProxyToSingbox(p)
+	if ob["udp_relay_mode"] != "native" {
+		t.Errorf("tuic udp_relay_mode=bogus must fall back to native, got %v", ob["udp_relay_mode"])
+	}
+}
