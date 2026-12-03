@@ -589,6 +589,25 @@ func resolveShareCertPEM(cfg map[string]interface{}) string {
 
 // --- ShadowQUIC https://wiki.metacubex.one/config/proxies/shadowquic/ ---
 
+// shadowQUICUpstreamSNI returns the SNI advertised by jls-upstream, falling
+// back to the upstream address host. Empty means "let resolveShareTLS decide".
+func shadowQUICUpstreamSNI(cfg map[string]interface{}) string {
+	ju, _ := cfg["jls-upstream"].(map[string]interface{})
+	if ju == nil {
+		return ""
+	}
+	if sni, _ := ju["sni"].(string); strings.TrimSpace(sni) != "" {
+		return strings.TrimSpace(sni)
+	}
+	if addr, _ := ju["addr"].(string); strings.TrimSpace(addr) != "" {
+		if host, _, err := net.SplitHostPort(addr); err == nil {
+			return host
+		}
+		return addr
+	}
+	return ""
+}
+
 func (ShadowQUICCompiler) BuildShare(in ShareInput) (Share, error) {
 	host, port, err := shareHostPort(in.Node, "")
 	if err != nil {
@@ -610,7 +629,15 @@ func (ShadowQUICCompiler) BuildShare(in ShareInput) (Share, error) {
 		return Share{}, fmt.Errorf("shadowquic share requires username and password")
 	}
 	extra := map[string]interface{}{"username": user, "password": pass}
-	sni, skip := resolveShareTLS(in, strOr(strFrom(cfg, "sni"), in.Node.AccessSNI), host, false)
+	// ShadowQUIC masks its handshake as a JLS connection to jls-upstream; the
+	// client SNI should follow that upstream target. The subscription exporter
+	// already resolves it that way, so mirror it here instead of falling back
+	// to the server address and producing two different links for one node.
+	sniHint := strOr(strFrom(cfg, "sni"), in.Node.AccessSNI)
+	if strings.TrimSpace(sniHint) == "" {
+		sniHint = shadowQUICUpstreamSNI(cfg)
+	}
+	sni, skip := resolveShareTLS(in, sniHint, host, false)
 	if sni != "" {
 		extra["sni"] = sni
 	}

@@ -43,6 +43,19 @@ func snellURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 }
 
 func shadowQUICURIs(name, host, port string, cfg map[string]interface{}) ([]string, error) {
+	// ShadowQUIC masks the handshake as a JLS connection to jls-upstream, so
+	// its client SNI follows that upstream target. The subscription exporter
+	// resolves it there; mirror it here or one node yields two different links.
+	tlsCfg := cfg
+	if strings.TrimSpace(stringValue(cfg["sni"], "")) == "" {
+		if upstream := shadowQUICUpstreamSNI(cfg); upstream != "" {
+			tlsCfg = make(map[string]interface{}, len(cfg)+1)
+			for key, value := range cfg {
+				tlsCfg[key] = value
+			}
+			tlsCfg["sni"] = upstream
+		}
+	}
 	// ShadowQUIC uses array-form users: [{username, password}] per official docs.
 	rows := userRows(cfg)
 	if len(rows) == 0 {
@@ -56,7 +69,7 @@ func shadowQUICURIs(name, host, port string, cfg map[string]interface{}) ([]stri
 			return nil, fmt.Errorf("shadowquic user %q has empty password", username)
 		}
 		params := map[string]string{}
-		sni, skip := resolveURITLS(cfg, host)
+		sni, skip := resolveURITLS(tlsCfg, host)
 		if sni != "" {
 			params["sni"] = sni
 		}
@@ -82,6 +95,26 @@ func shadowQUICURIs(name, host, port string, cfg map[string]interface{}) ([]stri
 		result = append(result, addName(query("shadowquic://"+userinfoSecret(username, password)+"@"+net.JoinHostPort(host, port), params), name))
 	}
 	return result, nil
+}
+
+// shadowQUICUpstreamSNI returns the SNI announced by jls-upstream, or the
+// upstream host when only addr is configured. Empty means "no upstream hint".
+func shadowQUICUpstreamSNI(cfg map[string]interface{}) string {
+	ju, _ := cfg["jls-upstream"].(map[string]interface{})
+	if ju == nil {
+		return ""
+	}
+	if sni := strings.TrimSpace(stringValue(ju["sni"], "")); sni != "" {
+		return sni
+	}
+	addr := strings.TrimSpace(stringValue(ju["addr"], ""))
+	if addr == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host
+	}
+	return strings.Trim(addr, "[]")
 }
 
 func mieruURIs(name, host, port string, cfg map[string]interface{}) ([]string, error) {

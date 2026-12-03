@@ -118,7 +118,11 @@ func ApplyToConfig(cfg map[string]interface{}, l models.Listener, p Profile) {
 		cfg["skip-cert-verify"] = true
 		cfg["_listener-tls"] = true
 	} else {
-		if p.SNI != "" {
+		// ShadowQUIC's client SNI identifies the JLS masquerade target, not the
+		// panel certificate. Injecting the connect host here would override
+		// jls-upstream and make the single-node link disagree with the
+		// subscription, so leave that protocol to its own builder.
+		if p.SNI != "" && !strings.EqualFold(l.Protocol, "shadowquic") {
 			cfg["sni"] = p.SNI
 			cfg["servername"] = p.SNI
 		}
