@@ -29,6 +29,9 @@ mkdir -p "$stub"
 cat > "$stub/acme.sh" <<'EOS'
 #!/bin/sh
 printf '%s\n' "$*" >> "$ACME_LOG"
+if [ "$1" = "--help" ]; then
+    printf '%s\n' '  --cert-profile, --certificate-profile <profile>  If the CA offers profiles, select the desired profile'
+fi
 exit ${ACME_EXIT:-0}
 EOS
 chmod +x "$stub/acme.sh"
@@ -47,25 +50,25 @@ fail=0
 ok() { printf 'PASS | %s\n' "$1"; pass=$((pass + 1)); }
 no() { printf 'FAIL | %s\n' "$1"; printf '       %s\n' "$2"; fail=$((fail + 1)); }
 
-# expect NAME NEEDLE  — last recorded acme.sh invocation must contain NEEDLE
+# expect NAME NEEDLE  — some recorded acme.sh invocation must contain NEEDLE.
+# The log may hold a capability probe (--help) plus the real command, so match
+# anywhere rather than only the final line.
 expect() {
-    last=$(tail -n 1 "$ACME_LOG" 2>/dev/null)
-    if [ -z "$last" ]; then
+    if [ ! -s "$ACME_LOG" ]; then
         no "$1" "acme.sh was never invoked"
-    elif printf '%s' "$last" | grep -qF -- "$2"; then
+    elif grep -qF -- "$2" "$ACME_LOG"; then
         ok "$1"
     else
-        no "$1" "want substring: $2 | got: $last"
+        no "$1" "want substring: $2 | got: $(tr '\n' ';' < "$ACME_LOG")"
     fi
 }
 
-# expect_absent NAME NEEDLE — last invocation must NOT contain NEEDLE
+# expect_absent NAME NEEDLE — no invocation may contain NEEDLE
 expect_absent() {
-    last=$(tail -n 1 "$ACME_LOG" 2>/dev/null)
-    if [ -z "$last" ]; then
+    if [ ! -s "$ACME_LOG" ]; then
         no "$1" "acme.sh was never invoked"
-    elif printf '%s' "$last" | grep -qF -- "$2"; then
-        no "$1" "must not contain: $2 | got: $last"
+    elif grep -qF -- "$2" "$ACME_LOG"; then
+        no "$1" "must not contain: $2 | got: $(tr '\n' ';' < "$ACME_LOG")"
     else
         ok "$1"
     fi
@@ -101,6 +104,8 @@ echo "== acme.sh helper: command construction =="
 call '1\ny\n\nn\n\n\n\n\nn\n\n\n\n' 'acme_issue standalone example.com'
 expect "standalone: --issue --standalone" '--issue -d example.com --standalone'
 expect "standalone: --server letsencrypt" '--server letsencrypt'
+expect_absent "domain: no shortlived profile" '--certificate-profile'
+expect_absent "domain: no forced short renewal window" '--days 3'
 
 : > "$ACME_LOG"
 call '1\ndns_cf\nn\n\n\n\n\nn\n\n\n' 'acme_issue dns example.com'
@@ -165,10 +170,20 @@ not_called "cancel when webroot is empty" '1\n\n' 'acme_issue webroot example.co
 echo "== IP certificates (RFC 8738) =="
 
 # acme.sh issues an IP certificate by passing the address straight to -d
-# (wiki/ipcert), so http-01/tls-alpn-01 modes must accept it as-is.
+# (wiki/ipcert). Let's Encrypt only allows IP identifiers under the shortlived
+# profile, and only from LE, so the helper must pin both.
 : > "$ACME_LOG"
 call '1\ny\n\nn\n\n\n\n\nn\n\n\n\n' 'acme_issue standalone 1.2.3.4'
 expect "IP: -d keeps the address" '--issue -d 1.2.3.4 --standalone'
+expect "IP: pin Let's Encrypt" '--server letsencrypt'
+expect "IP: shortlived profile" '--certificate-profile shortlived'
+expect "IP: renew window shortened" '--days 3'
+
+: > "$ACME_LOG"
+call '2\ny\n\nn\n\n\n\n\nn\n\n\n\n' 'acme_issue standalone 1.2.3.4'
+expect "IP: LE staging kept when chosen" '--server letsencrypt_test'
+
+not_called "IP: non-LE CA refused before issuance" '3\n' 'acme_issue standalone 1.2.3.4'
 
 : > "$ACME_LOG"
 call '1\n/var/www/html\nn\n\n\n\n\nn\n\n\n' 'acme_issue webroot 203.0.113.7'
@@ -253,6 +268,24 @@ call 'example.com\n' 'acme_deploy example.com'
 expect "deploy: --install-cert" '--install-cert -d example.com'
 expect "deploy: --fullchain-file" '--fullchain-file'
 rmdir "$stub/example.com"
+
+# acme.sh issues ECC certificates by default and keeps them in <domain>_ecc.
+# Deploy must find that directory and pass --ecc, otherwise the menu says the
+# certificate does not exist while --list still shows it.
+mkdir -p "$stub/ecc.example.com_ecc"
+: > "$ACME_LOG"
+call 'ecc.example.com\n' 'acme_deploy ecc.example.com'
+expect "deploy: finds ECC-only cert dir" '--install-cert -d ecc.example.com'
+expect "deploy: --ecc for ECC-only cert" '--ecc'
+rmdir "$stub/ecc.example.com_ecc"
+
+# The same layout applies to IP certificates, which are also ECC by default.
+mkdir -p "$stub/1.2.3.4_ecc"
+: > "$ACME_LOG"
+call '1.2.3.4\n' 'acme_deploy 1.2.3.4'
+expect "deploy: finds ECC IP cert dir" '--install-cert -d 1.2.3.4'
+expect "deploy: --ecc for ECC IP cert" '--ecc'
+rmdir "$stub/1.2.3.4_ecc"
 
 echo "== private key discovery =="
 

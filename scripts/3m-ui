@@ -327,6 +327,7 @@ _t_zh() {
         acme_dns_api)       printf '%s' 'DNS API (如 dns_cf / dns_ali / dns_dp)' ;;
         cert_mkdir_fail)    printf '%s' '无法创建证书目录' ;;
         cert_deployed)      printf '%s' '证书已安装' ;;
+        cert_deploy_hint)   printf '%s' '在「系统设置 → SSL」把证书与私钥填为以上路径并保存，或直接把这两个路径用于节点证书。' ;;
         acme_install_hint)  printf '%s' '参考: https://github.com/acmesh-official/acme.sh/wiki/How-to-install' ;;
         acme_cn_ask)       printf '%s' '是否改用 Gitee 镜像安装（中国大陆推荐）?' ;;
         acme_need_git)     printf '%s' 'Gitee 镜像安装需要 git' ;;
@@ -362,6 +363,9 @@ _t_zh() {
         cert_key_missing)  printf '%s' '未找到该域名对应的私钥文件' ;;
         cert_key_shown)    printf '%s' '（以上为私钥内容，请妥善保管，勿泄露）' ;;
         ssl_issue)         printf '%s' '申请证书' ;;
+        ip_shortlived)     printf '%s' 'IP 证书使用 Let’s Encrypt 的 shortlived 配置（有效期约 6 天），已自动加入 --certificate-profile shortlived --days 3。' ;;
+        ip_ca_le_only)     printf '%s' 'IP 证书目前只有 Let’s Encrypt 支持，请在 CA 菜单选择第 1 项。' ;;
+        acme_profile_old)  printf '%s' '当前 acme.sh 不支持 --certificate-profile，请先在菜单 1 更新 acme.sh。' ;;
         acme_mode_title)  printf '%s' '选择验证方式' ;;
         acme_mode_standalone) printf '%s' 'standalone（需 80 端口空闲）' ;;
         acme_mode_dns)    printf '%s' 'DNS API（支持通配符，不占端口）' ;;
@@ -589,6 +593,7 @@ _t_en() {
         acme_dns_api)       printf '%s' 'DNS API (e.g. dns_cf / dns_ali / dns_dp)' ;;
         cert_mkdir_fail)    printf '%s' 'Cannot create the certificate directory' ;;
         cert_deployed)      printf '%s' 'Certificate installed' ;;
+        cert_deploy_hint)   printf '%s' 'In Settings → SSL, enter the certificate and key paths above and save; the same paths can be used for node certificates.' ;;
         acme_install_hint)  printf '%s' 'See: https://github.com/acmesh-official/acme.sh/wiki/How-to-install' ;;
         acme_cn_ask)       printf '%s' 'Install from the Gitee mirror instead (recommended in mainland China)?' ;;
         acme_need_git)     printf '%s' 'The Gitee mirror install needs git' ;;
@@ -624,6 +629,9 @@ _t_en() {
         cert_key_missing)  printf '%s' 'No private key file found for this domain' ;;
         cert_key_shown)    printf '%s' '(The private key is shown above - keep it safe and never share it)' ;;
         ssl_issue)         printf '%s' 'Issue a certificate' ;;
+        ip_shortlived)     printf '%s' 'IP certificates use Let’s Encrypt’s shortlived profile (~6 days); --certificate-profile shortlived --days 3 was added automatically.' ;;
+        ip_ca_le_only)     printf '%s' 'IP certificates are currently issued only by Let’s Encrypt; choose item 1 in the CA menu.' ;;
+        acme_profile_old)  printf '%s' 'This acme.sh does not support --certificate-profile; update acme.sh via menu 1 first.' ;;
         acme_mode_title)  printf '%s' 'Choose a validation method' ;;
         acme_mode_standalone) printf '%s' 'standalone (port 80 must be free)' ;;
         acme_mode_dns)    printf '%s' 'DNS API (wildcards, no port needed)' ;;
@@ -1555,7 +1563,19 @@ acme_issue() {
     dom=${2:-}
     [ -n "$dom" ] || dom=$(ui_input i_domain '')
     [ -n "$dom" ] || { say "$(t g_cancelled)"; return 0; }
+    is_ip=0
+    _is_ip_addr "$dom" && is_ip=1
     ca=$(acme_ca_menu) || ca=''
+    if [ "$is_ip" = 1 ]; then
+        # RFC 8738 certificates are only available through Let's Encrypt's
+        # shortlived profile. acme.sh's default CA is ZeroSSL, which rejects
+        # IP identifiers outright, so pin LE before building the command.
+        case "$ca" in
+            '') ca=letsencrypt ;;
+            letsencrypt|letsencrypt_test) ;;
+            *) err "$(t ip_ca_le_only)"; return 1 ;;
+        esac
+    fi
     set -- --issue -d "$dom"
     case "$mode" in
         standalone)
@@ -1609,6 +1629,17 @@ acme_issue() {
     if [ -n "$ca" ]; then
         set -- "$@" --server "$ca"
     fi
+    if [ "$is_ip" = 1 ]; then
+        # Let's Encrypt only permits IP identifiers under the shortlived
+        # profile. Older acme.sh versions reject the flag outright, so check
+        # first instead of letting issuance fail after the challenge starts.
+        if ! "$(acme_bin)" --help 2>&1 | grep -q -- '--certificate-profile'; then
+            err "$(t acme_profile_old)"
+            return 1
+        fi
+        set -- "$@" --certificate-profile shortlived
+        say "$(t ip_shortlived)"
+    fi
 
     # Optional flags; Enter keeps acme.sh's own default for each of them.
     say "$(t adv_title)"
@@ -1630,7 +1661,11 @@ acme_issue() {
     esac
     dy=$(ui_input adv_days '')
     case "$dy" in
-        '') ;;
+        '')
+            # A shortlived certificate lives ~6 days; acme.sh's default
+            # renewal window (60 days) would renew on every cron run.
+            [ "$is_ip" = 1 ] && set -- "$@" --days 3
+            ;;
         *[!0-9]*) err "$(t adv_bad_value): --days $dy"; return 1 ;;
         *) set -- "$@" --days "$dy" ;;
     esac
@@ -1700,7 +1735,10 @@ acme_deploy() {
     # Check locally first so the operator gets a readable, localised message
     # instead of acme.sh's English "is not a cert name".
     home=$(dirname "$ash")
-    if [ ! -d "$home/$dom" ]; then
+    # acme.sh stores ECC certificates (the default) under <domain>_ecc, so
+    # checking only <domain> reported "no such certificate" for exactly the
+    # certificates --list had just shown.
+    if [ ! -d "$home/$dom" ] && [ ! -d "$home/${dom}_ecc" ]; then
         err "$(t acme_no_cert): $dom"
         return 1
     fi
@@ -1720,6 +1758,7 @@ acme_deploy() {
     say "✓ $(t cert_deployed)"
     say "  $(t cert_key_label): $CERT_DIR/${dom}.key"
     say "  $(t cert_crt_label): $CERT_DIR/${dom}.crt"
+    say "$(t cert_deploy_hint)"
 }
 
 acme_list() {

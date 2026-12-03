@@ -243,6 +243,12 @@ func (m *Manager) TLSConfig() (*tls.Config, error) {
 		// clients do not, and fail with "unable to verify the first certificate".
 		cert, chain, err := certutil.LoadCertificateWithChain(s.CertFile, s.KeyFile)
 		if err != nil {
+			if errors.Is(err, os.ErrPermission) {
+				// The packaged service runs with ProtectHome=true, so paths
+				// under /root are whitelisted but still unreadable at runtime.
+				// Say where to put the files instead of only "permission denied".
+				return nil, fmt.Errorf("panel SSL: load cert: %w (the 3m-ui service cannot read /root; copy the files to /etc/3m-ui/certs or /var/lib/3m-ui and use those paths)", err)
+			}
 			return nil, fmt.Errorf("panel SSL: load cert: %w", err)
 		}
 		logChainStatus("panel SSL", s.CertFile, chain)
