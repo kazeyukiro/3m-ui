@@ -119,6 +119,28 @@ func TestOneClickNodeEndToEnd(t *testing.T) {
 			if !strings.Contains(body, credential) {
 				t.Fatalf("subscription does not contain the generated credential:\n%s", body)
 			}
+
+			// Loon export of the same account: every preset except ShadowQUIC
+			// has a documented Loon policy line; ShadowQUIC must degrade to a
+			// named skip comment, not an "unparsable share link" warning.
+			loonReq := httptest.NewRequest(http.MethodGet, sub.Path+"?target=loon", nil)
+			loonReq.Host = sub.Host
+			loonRec := httptest.NewRecorder()
+			engine.ServeHTTP(loonRec, loonReq)
+			if loonRec.Code != http.StatusOK {
+				t.Fatalf("loon subscription status=%d body=%s", loonRec.Code, loonRec.Body.String())
+			}
+			loon := loonRec.Body.String()
+			if strings.Contains(loon, "unparsable share link") {
+				t.Fatalf("loon subscription reports an unparsable node:\n%s", loon)
+			}
+			if protocol == "shadowquic" {
+				if !strings.Contains(loon, "Loon 暂不支持 ShadowQUIC 协议") {
+					t.Fatalf("loon subscription must name the ShadowQUIC skip:\n%s", loon)
+				}
+			} else if !strings.Contains(loon, created.Listener.Name) {
+				t.Fatalf("loon subscription is missing node %q:\n%s", created.Listener.Name, loon)
+			}
 		})
 	}
 }

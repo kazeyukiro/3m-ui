@@ -324,27 +324,62 @@ func TestStrict_Loon_OfficialQuotingForms(t *testing.T) {
 }
 
 func TestStrict_Loon_KeptEmpiricalBehaviours(t *testing.T) {
-	// Three documented-vs-measured deviations that the user explicitly chose
+	// Two documented-vs-measured deviations that the user explicitly chose
 	// to KEEP. They are asserted here so a future "alignment" cannot silently
 	// drop them, and they must be disclosed in the evidence report.
 
-	// 1) docs/Node documents public-key / short-id for AnyTLS REALITY, but a
-	//    real-device check found Loon reliably parses only the password-only
-	//    form, so REALITY args are dropped.
+	// 0) AnyTLS REALITY is NOT a deviation: docs/Node documents
+	//    public-key / short-id for AnyTLS REALITY, so the renderer emits them
+	//    (see TestRenderLoonAnyTLSReality).
 	at, _ := parseShareURI("anytls://pw@h:443?security=reality&pbk=PK&sid=abcd&sni=www.microsoft.com#ar")
-	got := renderLoonNode(at)
-	mustContain(t, got, `AnyTLS,h,443,"pw"`, "sni=www.microsoft.com")
-	mustNotContain(t, got, "public-key", "short-id", "over-tls")
+	mustContain(t, renderLoonNode(at), `AnyTLS,h,443,"pw"`, "sni=www.microsoft.com", `public-key="PK"`, "short-id=abcd")
+	mustNotContain(t, renderLoonNode(at), "over-tls")
 
-	// 2) docs/Node uses server-ports for port hopping only, but Loon's Hysteria 2
+	// 1) docs/Node uses server-ports for port hopping only, but Loon's Hysteria 2
 	//    plugin does not dial a single-port node without the field.
 	hy, _ := parseShareURI("hy2://pw@h:13290#hy")
 	mustContain(t, renderLoonNode(hy), `server-ports="13290"`)
 
-	// 3) The official Trojan REALITY example has NO over-tls=true, while
+	// 2) The official Trojan REALITY example has NO over-tls=true, while
 	//    VMess/VLESS REALITY examples do. The exporter emits it uniformly.
 	tr, _ := parseShareURI("trojan://pw@h:443?security=reality&pbk=PK&sid=abcd&sni=www.example.com#tr")
 	mustContain(t, renderLoonNode(tr), "over-tls=true", `public-key="PK"`)
+}
+
+// ---- Loon / Surge: protocols with no policy line -------------------------
+
+func TestStrict_LoonSurgeUnsupportedProtocolsAreNamed(t *testing.T) {
+	// docs/Node and manual.nssurge.com/policies document no ShadowQUIC,
+	// Sudoku or TrustTunnel policy. The node must degrade to a named skip
+	// comment (not "unparsable share link") so users can see why it vanished.
+	cases := []struct {
+		uri, proto, loon, surge string
+	}{
+		{"shadowquic://alice:pw@h:443?sni=www.microsoft.com#sq", "shadowquic", "Loon 暂不支持 ShadowQUIC 协议", "Surge 暂不支持 ShadowQUIC 协议"},
+		{"sudoku://h:443?key=abc#sd", "sudoku", "Loon 暂不支持 Sudoku 协议", "Surge 暂不支持 Sudoku 协议"},
+		{"trusttunnel://u:p@h:443?sni=x#tt", "trusttunnel", "Loon 暂不支持 TrustTunnel 协议", "Surge 暂不支持 TrustTunnel 协议"},
+	}
+	for _, c := range cases {
+		n, err := parseShareURI(c.uri)
+		if err != nil {
+			t.Fatalf("%s: parseShareURI: %v", c.uri, err)
+		}
+		if n.Protocol != c.proto {
+			t.Fatalf("%s: protocol = %q, want %q", c.uri, n.Protocol, c.proto)
+		}
+		if reason, skip := loonSkipMsg(n); !skip || reason != c.loon {
+			t.Fatalf("%s: loon skip = %v %q, want %q", c.uri, skip, reason, c.loon)
+		}
+		if got := renderLoonNode(n); got != "" {
+			t.Fatalf("%s: loon must not render, got %q", c.uri, got)
+		}
+		if reason, skip := surgeSkipMsg(n); !skip || reason != c.surge {
+			t.Fatalf("%s: surge skip = %v %q, want %q", c.uri, skip, reason, c.surge)
+		}
+		if got := renderSurgeNode(n); got != "" {
+			t.Fatalf("%s: surge must not render, got %q", c.uri, got)
+		}
+	}
 }
 
 // ---- Loon XHTTP: official docs/Node XHTTP examples (verbatim fields) -------

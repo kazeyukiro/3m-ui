@@ -135,6 +135,11 @@ func parseShareURI(uri string) (*shareNode, error) {
 		// Panel URI builder emits mieru://user:pass@host:port with the
 		// remaining options in the query string.
 		n.Protocol = "mieru"
+	case "shadowquic", "sudoku", "trusttunnel":
+		// Loon and Surge have no policy for these protocols, but parsing the
+		// link still lets the subscription name the node in a skip comment
+		// instead of reporting it as an unparsable URI.
+		n.Protocol = proto
 	default:
 		return nil, fmt.Errorf("unsupported scheme %q", scheme)
 	}
@@ -524,14 +529,21 @@ func docQuote(v string) string {
 	return `"` + strings.ReplaceAll(v, `"`, "") + `"`
 }
 
-// loonSkipMsg reports nodes Loon cannot express per docs/Node. The three
-// empirical behaviours (AnyTLS REALITY downgrade, single-port server-ports,
-// Trojan REALITY over-tls) are deliberately kept - see renderLoonNode.
+// loonSkipMsg reports nodes Loon cannot express per docs/Node. The two
+// empirical behaviours (single-port server-ports, Trojan REALITY over-tls)
+// are deliberately kept - see renderLoonNode.
 func loonSkipMsg(n *shareNode) (string, bool) {
 	switch n.Protocol {
 	case "tuic":
 		// docs/Node lists no TUIC policy at all.
 		return "Loon 暂不支持 TUIC 协议", true
+	case "shadowquic":
+		// docs/Node lists no ShadowQUIC policy; only Mihomo dials it.
+		return "Loon 暂不支持 ShadowQUIC 协议", true
+	case "sudoku":
+		return "Loon 暂不支持 Sudoku 协议", true
+	case "trusttunnel":
+		return "Loon 暂不支持 TrustTunnel 协议", true
 	case "hysteria2":
 		// docs/Node Hysteria 2 documents both salamander and Gecko; the two
 		// are mutually exclusive. Only an obfs value outside that set degrades.
@@ -554,6 +566,9 @@ func loonSkipMsg(n *shareNode) (string, bool) {
 			return "Loon SS obfs-name 仅支持 none / http / tls", true
 		}
 	case "anytls":
+		// docs/Node AnyTLS documents sni / skip-cert-verify plus
+		// "public-key 和 short-id 用于 Reality" - REALITY args are emitted by
+		// renderLoonNode, so only a non-TCP transport degrades here.
 		if t := n.Params["type"]; t != "" && t != "tcp" && t != "none" {
 			// docs/Node AnyTLS documents no transport= argument.
 			return "Loon AnyTLS 仅支持 TCP", true
@@ -783,15 +798,24 @@ func renderLoonNode(n *shareNode) string {
 		// XHTTP: alpn=h2; REALITY: alpn=h2). VMess/VLESS only on XHTTP.
 		b.WriteString(loonTLSTail(parts, n.Params, "", shareParam(n.Params, "alpn"), xhttpMode))
 	case "anytls":
-		// Empirical (kept): docs/Node documents public-key/short-id for
-		// AnyTLS REALITY, but a real-device check found Loon reliably
-		// parses only the password-only form, so REALITY args are dropped.
+		// docs/Node AnyTLS full example: AnyTLS,server,port,"password",
+		// sni=…,skip-cert-verify=…,public-key="…",short-id=…,udp=true,…
+		// "public-key 和 short-id 用于 Reality" - emit them when the link is a
+		// REALITY one, otherwise the handshake has no REALITY key.
 		parts := []string{tag, "AnyTLS", n.Host, n.Port, docQuote(n.Password)}
 		if sni := shareParam(n.Params, "sni"); sni != "" {
 			parts = append(parts, "sni="+sni)
 		}
 		if shareInsecure(n.Params) {
 			parts = append(parts, "skip-cert-verify=true")
+		}
+		if strings.EqualFold(strings.TrimSpace(n.Params["security"]), "reality") {
+			if pbk := shareParam(n.Params, "pbk"); pbk != "" {
+				parts = append(parts, "public-key="+docQuote(pbk))
+			}
+			if sid := shareParam(n.Params, "sid"); sid != "" {
+				parts = append(parts, "short-id="+sid)
+			}
 		}
 		parts = append(parts, "udp=true", "block-quic=false")
 		b.WriteString(joinNodeLine(parts))
@@ -1775,6 +1799,12 @@ func surgeVLESSUnsupported(n *shareNode) (string, bool) {
 // outside a documented closed set can never appear on a policy line.
 func surgeSkipMsg(n *shareNode) (string, bool) {
 	switch n.Protocol {
+	case "shadowquic":
+		return "Surge 暂不支持 ShadowQUIC 协议", true
+	case "sudoku":
+		return "Surge 暂不支持 Sudoku 协议", true
+	case "trusttunnel":
+		return "Surge 暂不支持 TrustTunnel 协议", true
 	case "vless":
 		return surgeVLESSUnsupported(n)
 	case "trojan", "vmess":

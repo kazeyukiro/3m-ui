@@ -157,16 +157,19 @@ func TestRenderLoonHysteria2Gecko(t *testing.T) {
 	}
 }
 
-func TestRenderLoonAnyTLSRealitySkipped(t *testing.T) {
-	// AnyTLS + REALITY is not emitted for Loon: the password-only AnyTLS form
-	// is the one Loon reliably parses; reality anytls nodes degrade upstream.
+func TestRenderLoonAnyTLSReality(t *testing.T) {
+	// docs/Node AnyTLS: "public-key 和 short-id 用于 Reality" - both must be
+	// carried or the REALITY handshake has no server key.
 	n, _ := parseShareURI("anytls://pw@at.example.com:443?security=reality&pbk=dR2euO5X-8ENLeBjO9ZfXQ2RDlg_uBEHBHBNBQTapyU&sid=a0997793b8119118&sni=www.microsoft.com#at-r")
 	got := renderLoonNode(n)
-	if strings.Contains(got, "public-key") || strings.Contains(got, "short-id") || strings.Contains(got, "over-tls") {
-		t.Fatalf("loon anytls must not carry reality/tls args: %s", got)
+	for _, frag := range []string{`AnyTLS,at.example.com,443,"pw"`, "sni=www.microsoft.com",
+		`public-key="dR2euO5X-8ENLeBjO9ZfXQ2RDlg_uBEHBHBNBQTapyU"`, "short-id=a0997793b8119118"} {
+		if !strings.Contains(got, frag) {
+			t.Fatalf("loon anytls reality missing %q: %s", frag, got)
+		}
 	}
-	if !strings.Contains(got, `AnyTLS,at.example.com,443,"pw"`) || !strings.Contains(got, "sni=www.microsoft.com") {
-		t.Fatalf("loon anytls base args missing: %s", got)
+	if strings.Contains(got, "over-tls") {
+		t.Fatalf("loon anytls is TLS-native; over-tls must not be emitted: %s", got)
 	}
 }
 
