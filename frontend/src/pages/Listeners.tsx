@@ -3,7 +3,7 @@ import { Table, Button, Space, Tag, Modal, Form, Input,
   InputNumber, Select, Switch, message, Popconfirm, Tooltip, Card, Tabs, Descriptions, Divider, Dropdown, Checkbox, Spin, Alert } from 'antd';
 import { IconAddNode,
   IconQuickCreate, IconRefreshList, IconQr, IconDelete, IconEdit, IconCopy, IconBranch, IconHistory, IconSave, IconPower,
-  IconBan, IconDiff, IconMore, IconCert } from '../icons';
+  IconBan, IconDiff, IconMore, IconCert, IconRocket } from '../icons';
 import {
   fetchListeners, createListener, quickCreateListener, updateListener, deleteListener, reloadListener, exportNodeURI, normalizeId, Listener,
 } from '../api/nodes';
@@ -20,6 +20,7 @@ import { randomListenerPort } from '../utils/listenerPort';
 import { suggestListenerName, nextListenerNameAfterConflict } from '../utils/listenerName';
 import ListenerConfigFields, { configToFormValues, formValuesToConfig, protocolSupportsUDP } from '../components/ListenerConfigFields';
 import CapabilityFormFields, { capabilityFormToConfig } from '../components/CapabilityFormFields';
+import OneClickNodeModal from '../components/OneClickNodeModal';
 import { fetchCapabilities, protocolCapability, CapabilityManifest } from '../api/capabilities';
 import QRCode from '../components/QRCode';
 import { useListenerRuntime } from '../hooks/useListenerRuntime';
@@ -49,6 +50,7 @@ const Listeners: React.FC = () => {
   const [templateLoading, setTemplateLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [quickModal, setQuickModal] = useState(false);
+  const [oneClickOpen, setOneClickOpen] = useState(false);
   const [quickForm] = Form.useForm();
   const [quickSubmitting, setQuickSubmitting] = useState(false);
   const quickSubmittingRef = useRef(false);
@@ -289,7 +291,7 @@ const columns = [
     <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t('listeners.formHelpBanner')} />
     {data.some(l => l.enabled && listenerAvailability(statuses[l.id], true) === 'unavailable') && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={runtimeText.anomalies}
       description={<Space className="page-toolbar" wrap>{data.filter(l => l.enabled && listenerAvailability(statuses[l.id], true) === 'unavailable').map(l => <Button type="link" key={l.id} onClick={() => showRuntime(l)}>{l.name}</Button>)}</Space>} />}
-    <Tabs defaultActiveKey="listeners" items={[{ key: 'listeners', label: t('listeners.title'), children: <Card title={t('listeners.title')} extra={<Space>{selectedRowKeys.length > 0 && <><Button icon={<IconCert />} onClick={() => { certForm.resetFields(); setCertModalOpen(true); }}>{t('listeners.applyCert') || 'Apply cert'}</Button><Button icon={<IconPower />} onClick={() => batchEnabled(true)}>{t('listeners.enableSelected')}</Button><Button icon={<IconBan />} onClick={() => batchEnabled(false)}>{t('listeners.disableSelected')}</Button></>}<Input.Search allowClear placeholder={t('common.search')} onSearch={setKeyword} onChange={(e) => { if (!e.target.value) setKeyword(''); }} style={{ width: isMobile ? "100%" : 180 }} /><Button onClick={() => { load(); }} icon={<IconRefreshList />}>{t('common.refresh')}</Button><Button type="primary" icon={<IconQuickCreate />} onClick={openQuick}>{t('listeners.quickCreate', 'Quick create')}</Button><Button icon={<IconAddNode />} onClick={openCreate}>{t('listeners.create')}</Button></Space>}>{isMobile ? (
+    <Tabs defaultActiveKey="listeners" items={[{ key: 'listeners', label: t('listeners.title'), children: <Card title={t('listeners.title')} extra={<Space>{selectedRowKeys.length > 0 && <><Button icon={<IconCert />} onClick={() => { certForm.resetFields(); setCertModalOpen(true); }}>{t('listeners.applyCert') || 'Apply cert'}</Button><Button icon={<IconPower />} onClick={() => batchEnabled(true)}>{t('listeners.enableSelected')}</Button><Button icon={<IconBan />} onClick={() => batchEnabled(false)}>{t('listeners.disableSelected')}</Button></>}<Input.Search allowClear placeholder={t('common.search')} onSearch={setKeyword} onChange={(e) => { if (!e.target.value) setKeyword(''); }} style={{ width: isMobile ? "100%" : 180 }} /><Button onClick={() => { load(); }} icon={<IconRefreshList />}>{t('common.refresh')}</Button><Button type="primary" icon={<IconRocket />} onClick={() => setOneClickOpen(true)}>{t('listeners.oneClick')}</Button><Button icon={<IconQuickCreate />} onClick={openQuick}>{t('listeners.quickCreate', 'Quick create')}</Button><Button icon={<IconAddNode />} onClick={openCreate}>{t('listeners.create')}</Button></Space>}>{isMobile ? (
             <Spin spinning={loading}>
               <div className="mobile-entity-list">
                 {filteredListeners.length === 0 && !loading ? (
@@ -353,6 +355,7 @@ const columns = [
             <Table rowSelection={{ selectedRowKeys, onChange: setSelectedRowKeys }} dataSource={filteredListeners} columns={columns} rowKey="id" loading={loading} scroll={{ x: isMobile ? 720 : 880 }} size={isMobile ? "small" : "middle"} />
           )}</Card> }, { key: 'templates', label: t('listeners.templates'), children: <Card title={t('listeners.templates')} extra={<Button icon={<IconRefreshList />} onClick={loadTemplates}>{t('common.refresh')}</Button>}><Table dataSource={templates} columns={templateColumns} rowKey="id" loading={templateLoading} pagination={{ pageSize: 10 }} size={isMobile ? "small" : "middle"} /></Card> }]} />
     <ListenerRuntimeDrawer listener={runtimeListener ? data.find(l => l.id === runtimeListener.id) || runtimeListener : null} status={runtimeListener ? details[runtimeListener.id] || statuses[runtimeListener.id] : undefined} checking={!!runtimeListener && testing.includes(runtimeListener.id)} onClose={() => setRuntimeListener(null)} onCheck={() => { if (runtimeListener) void test(runtimeListener.id).catch(() => {}); }} />
+    <OneClickNodeModal open={oneClickOpen} onClose={() => setOneClickOpen(false)} onCreated={() => { void load(false); }} />
     <Modal open={quickModal} title={t('listeners.quickCreate', 'Quick create')} onCancel={() => setQuickModal(false)} onOk={doQuickCreate} confirmLoading={quickSubmitting} okText={t('common.create', 'Create')} destroyOnClose width={isMobile ? '100%' : 480} style={isMobile ? { top: 12 } : undefined} className={isMobile ? 'mobile-full-modal' : undefined}>
       <p style={{ marginBottom: 12, opacity: 0.75, fontSize: 13 }}>{t('listeners.quickCreateHint', 'Select protocol and name only. Port, credentials and REALITY/TLS are generated automatically.')}</p>
       <Form form={quickForm} layout="vertical" requiredMark={false}>

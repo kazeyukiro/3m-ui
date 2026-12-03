@@ -13,6 +13,7 @@ import {
   Terminal,
   Boxes,
   Sparkles,
+  Rocket,
   Signpost,
   Router,
   Radio,
@@ -155,6 +156,7 @@ export const IconNavLogout = wrap(LogOut, 'IconNavLogout');
 /* —— Actions — prefer these over generic Plus/Reload —— */
 export const IconAddNode = wrap(CirclePlus, 'IconAddNode');
 export const IconQuickCreate = wrap(Sparkles, 'IconQuickCreate');
+export const IconRocket = wrap(Rocket, 'IconRocket');
 export const IconAddUser = wrap(UserPlus, 'IconAddUser');
 export const IconAddRemote = wrap(Server, 'IconAddRemote');
 export const IconAddGeneric = wrap(Plus, 'IconAddGeneric');

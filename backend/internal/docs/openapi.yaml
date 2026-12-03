@@ -29,6 +29,7 @@ info:
     Proxy users support group/tags, per-user traffic reset cycle (`traffic_reset_days`)
     and post-expiry renew (`expire_renew_days`). Export all share links via
     `GET /users/export-links`. One-click user: `POST /users/quick` (auto credentials; optional bind-all listeners).
+    One-click complete node (inbound + bound user + links): `POST /nodes/one-click`.
 servers:
   - url: /api/v1
 tags:
@@ -525,6 +526,51 @@ paths:
         "400":
           description: Invalid listener, including a missing or blank REALITY destination
 
+
+  /nodes/one-click:
+    post:
+      tags: [nodes]
+      summary: Create a complete node for first-time operators
+      description: |
+        Creates one inbound (protocol defaults to vless, REALITY autofilled), one
+        proxy user bound to that inbound, and returns ready-to-import subscription
+        links. Port, credentials, REALITY keys and TLS material are generated
+        automatically. Mihomo ApplyConfig is debounced asynchronously (see API
+        info). `warnings` may contain `public_host_private` when the generated
+        subscription host is loopback or RFC1918, which clients on other devices
+        cannot reach.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                protocol: { type: string, description: "Mihomo inbound protocol; default vless" }
+                name: { type: string, description: "Node name; generated from the protocol when empty" }
+      responses:
+        "201":
+          description: Listener, one-time account secrets, subscription links and warnings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  listener: { type: object }
+                  user: { type: object }
+                  username: { type: string }
+                  password: { type: string }
+                  uuid: { type: string }
+                  subscription: { type: string }
+                  links:
+                    type: object
+                    additionalProperties: { type: string }
+                  warnings:
+                    type: array
+                    items: { type: string }
+        "400":
+          description: Unsupported protocol or listener/user creation failure (earlier steps are rolled back)
 
   /nodes/batch/certificate:
     post:

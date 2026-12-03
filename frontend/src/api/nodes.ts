@@ -104,6 +104,28 @@ export const quickCreateListener = async (payload: { name: string; protocol: str
   }
 };
 
+/** Result of the one-click flow: inbound + dedicated account + import links. */
+export interface OneClickNodeResult {
+  listener: Listener;
+  user: { id: number; username: string };
+  username: string;
+  password: string;
+  uuid: string;
+  subscription: string;
+  links: Record<string, string>;
+  warnings?: string[];
+}
+
+/**
+ * Create a complete node in one request: inbound, proxy user bound to it, and
+ * subscription links. Port, credentials and REALITY/TLS material are generated
+ * by the backend, so first-time operators only pick a protocol.
+ */
+export const oneClickCreateNode = async (payload: { protocol: string; name?: string }): Promise<OneClickNodeResult> => {
+  const r = await client.post<any>('/nodes/one-click', payload);
+  return { ...r.data, listener: mapListener(r.data.listener) };
+};
+
 export const createListener = async (payload: Partial<Listener>) => {
   try {
     const r = await client.post<any>('/nodes', payload);

@@ -26,6 +26,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/listener"
 	mihomoConfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/node"
+	"github.com/kazeyukiro/3m-ui/backend/internal/onboard"
 	"github.com/kazeyukiro/3m-ui/backend/internal/protocol"
 	"github.com/kazeyukiro/3m-ui/backend/internal/subpage"
 	"github.com/kazeyukiro/3m-ui/backend/internal/system"
@@ -165,6 +166,12 @@ func SetupRouterWithDeps(d Deps) *gin.Engine {
 		if d.nodeService() != nil {
 			nodeHandler := node.NewHandler(d.nodeService(), d.userService(), db)
 			nodeHandler.RegisterClientRoutes(apiV1.Group("/nodes"))
+		}
+		// One-click "complete node" flow: listener + bound proxy user + links.
+		// Only mounted when both services exist, so the endpoint never half-works.
+		if d.listenerService() != nil && d.userService() != nil {
+			onboard.NewHandler(onboard.NewService(db, d.listenerService(), d.userService())).
+				RegisterRoutes(apiV1.Group("/nodes"))
 		}
 
 		traffic.RegisterRoutes(

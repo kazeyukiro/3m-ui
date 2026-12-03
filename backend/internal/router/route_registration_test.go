@@ -9,6 +9,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/listener"
 	"github.com/kazeyukiro/3m-ui/backend/internal/node"
 	"github.com/kazeyukiro/3m-ui/backend/internal/router"
+	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 )
 
 func TestSetupRouterWithListenerAndNodeServices(t *testing.T) {
@@ -52,6 +53,36 @@ func TestSetupRouterWithListenerAndNodeServices(t *testing.T) {
 		}
 	}
 
+}
+
+func TestOneClickNodeRouteRequiresAuthentication(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Server.Mode = "test"
+	cfg.JWT.Secret = "test-secret-for-one-click-route"
+	cfg.Database.Path = "/tmp/3m-ui-one-click-route-test.db"
+	cfg.Mihomo.Config = "/tmp/3m-ui-one-click-route-test.yaml"
+
+	r := router.SetupRouterWithDeps(router.Deps{
+		Config:   cfg,
+		Listener: listener.NewService(nil, cfg.Mihomo.Config, nil),
+		Node:     node.NewService(nil, cfg.Mihomo.Config, nil),
+		User:     user.NewService(nil),
+	})
+	registered := false
+	for _, route := range r.Routes() {
+		if route.Method == http.MethodPost && route.Path == "/api/v1/nodes/one-click" {
+			registered = true
+			break
+		}
+	}
+	if !registered {
+		t.Fatal("one-click route is not registered")
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/nodes/one-click", nil))
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated one-click status: %d", w.Code)
+	}
 }
 
 func TestServerOutboundRoutesRequireAuthentication(t *testing.T) {
