@@ -36,6 +36,19 @@ const firstNonEmpty = (...values: any[]) => values.find((v) => v !== undefined &
 const Listeners: React.FC = () => {
   const { t } = useI18n();
   const isMobile = useIsMobile();
+  // The toolbar only fits next to the card title on very wide screens: at
+  // 1200px a long locale (German/Russian) still clips the title, so below
+  // 1400px the same markup moves into the card body as a block above the list.
+  const [wideHeader, setWideHeader] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1400px)').matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1400px)');
+    const apply = () => setWideHeader(mq.matches);
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
+  const headerToolbar = !isMobile && wideHeader;
   const [data, setData] = useState<Listener[]>([]);
   const runtimeText = useListenerRuntimeMessages();
   const [runtimeListener, setRuntimeListener] = useState<Listener | null>(null);
@@ -286,12 +299,29 @@ const columns = [
     { title: t('listeners.createdAt'), dataIndex: 'created_at', key: 'created_at', render: (v: string) => v ? new Date(v).toLocaleString() : '-' },
     { title: t('common.actions'), key: 'actions', width: 210, render: (_: any, record: ListenerTemplate) => <Space><Button size="small" type="primary" onClick={() => openInstantiate(record)}>{t('listeners.instantiate')}</Button><Popconfirm title={t('listeners.deleteTemplateConfirm')} onConfirm={() => deleteTemplate(record.id)}><Button size="small" danger icon={<IconDelete />} /></Popconfirm></Space> },
   ];
+  // Same markup in two places: inside the card header on >=1400px screens,
+  // otherwise as a block above the list, where `.page-toolbar` already knows
+  // how to stack it (search on its own row, buttons two per row on phones).
+  const listenerToolbar = (
+    <div className={`page-toolbar listener-toolbar${headerToolbar ? ' card-extra-toolbar' : ''}`}>
+      <Input.Search allowClear placeholder={t('common.search')} onSearch={setKeyword} onChange={(e) => { if (!e.target.value) setKeyword(''); }} style={{ width: isMobile ? '100%' : 180 }} />
+      {selectedRowKeys.length > 0 && <div className="listener-batch">
+        <Button icon={<IconCert />} onClick={() => { certForm.resetFields(); setCertModalOpen(true); }}>{t('listeners.applyCert') || 'Apply cert'}</Button>
+        <Button icon={<IconPower />} onClick={() => batchEnabled(true)}>{t('listeners.enableSelected')}</Button>
+        <Button icon={<IconBan />} onClick={() => batchEnabled(false)}>{t('listeners.disableSelected')}</Button>
+      </div>}
+      <Button onClick={() => { load(); }} icon={<IconRefreshList />}>{t('common.refresh')}</Button>
+      <Button icon={<IconRocket />} onClick={() => setOneClickOpen(true)}>{t('listeners.oneClick')}</Button>
+      <Button icon={<IconQuickCreate />} onClick={openQuick}>{t('listeners.quickCreate', 'Quick create')}</Button>
+      <Button icon={<IconAddNode />} onClick={openCreate}>{t('listeners.create')}</Button>
+    </div>
+  );
   return <div>
     <PageHeader title={t('listeners.title')} subtitle={t('listeners.subtitle')} />
     <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t('listeners.formHelpBanner')} />
     {data.some(l => l.enabled && listenerAvailability(statuses[l.id], true) === 'unavailable') && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={runtimeText.anomalies}
       description={<Space className="page-toolbar" wrap>{data.filter(l => l.enabled && listenerAvailability(statuses[l.id], true) === 'unavailable').map(l => <Button type="link" key={l.id} onClick={() => showRuntime(l)}>{l.name}</Button>)}</Space>} />}
-    <Tabs defaultActiveKey="listeners" items={[{ key: 'listeners', label: t('listeners.title'), children: <Card title={t('listeners.title')} extra={<Space>{selectedRowKeys.length > 0 && <><Button icon={<IconCert />} onClick={() => { certForm.resetFields(); setCertModalOpen(true); }}>{t('listeners.applyCert') || 'Apply cert'}</Button><Button icon={<IconPower />} onClick={() => batchEnabled(true)}>{t('listeners.enableSelected')}</Button><Button icon={<IconBan />} onClick={() => batchEnabled(false)}>{t('listeners.disableSelected')}</Button></>}<Input.Search allowClear placeholder={t('common.search')} onSearch={setKeyword} onChange={(e) => { if (!e.target.value) setKeyword(''); }} style={{ width: isMobile ? "100%" : 180 }} /><Button onClick={() => { load(); }} icon={<IconRefreshList />}>{t('common.refresh')}</Button><Button type="primary" icon={<IconRocket />} onClick={() => setOneClickOpen(true)}>{t('listeners.oneClick')}</Button><Button icon={<IconQuickCreate />} onClick={openQuick}>{t('listeners.quickCreate', 'Quick create')}</Button><Button icon={<IconAddNode />} onClick={openCreate}>{t('listeners.create')}</Button></Space>}>{isMobile ? (
+    <Tabs defaultActiveKey="listeners" items={[{ key: 'listeners', label: t('listeners.title'), children: <Card title={isMobile ? undefined : t('listeners.title')} extra={headerToolbar ? listenerToolbar : undefined}>{!headerToolbar && listenerToolbar}{isMobile ? (
             <Spin spinning={loading}>
               <div className="mobile-entity-list">
                 {filteredListeners.length === 0 && !loading ? (

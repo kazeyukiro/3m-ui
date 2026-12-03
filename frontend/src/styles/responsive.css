@@ -995,6 +995,44 @@ html.dark .app-header-bar,
 .page-toolbar .ant-input-affix-wrapper {
   max-width: 280px;
 }
+
+/* Card-header variant: the toolbar sits in .ant-card-extra, so it must not
+   add the block-level bottom margin used when it sits above a table. */
+.page-toolbar.card-extra-toolbar {
+  margin-bottom: 0;
+}
+
+/* Batch actions stay together: on phones they share one row of three equal
+   buttons instead of dropping into the two-column action grid. */
+.listener-batch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 767px) {
+  .listener-batch {
+    width: 100%;
+    flex-wrap: nowrap;
+    grid-column: 1 / -1;
+  }
+  .page-toolbar .listener-batch .ant-btn {
+    flex: 1 1 0;
+    width: auto;
+    padding-inline: 6px;
+  }
+}
+
+/* Listeners: when the toolbar sits in the card body and the window is too
+   narrow for one line, the search field takes its own row so the four
+   actions stay together instead of leaving one button orphaned. */
+@media (min-width: 768px) and (max-width: 1049px) {
+  .page-toolbar.listener-toolbar:not(.card-extra-toolbar) .ant-input-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
 .ant-card-head {
   min-height: 44px;
   padding-inline: 16px !important;
