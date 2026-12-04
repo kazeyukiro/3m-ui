@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "ขนาดแพ็กเก็ต obfs ต่ำสุด",
     "obfsOptsHost": "โฮสต์ obfs",
     "obfsOptsMode": "โหมด obfs",
+    "obfsPacketRange": "ขนาดแพ็กเก็ตสูงสุดต้องมากกว่าหรือเท่ากับค่าต่ำสุด",
+    "obfsPacketSizeHint": "ใช้กับ gecko เท่านั้น ขนาดแพ็กเก็ตเป็นไบต์สำหรับการพราง gecko ค่าต่ำสุดต้องไม่เกินค่าสูงสุด เว้นว่างเพื่อใช้ค่าเริ่มต้นของ mihomo",
     "obfsPassword": "รหัสผ่าน obfs",
     "paddingMax": "การเติมสูงสุด",
     "paddingMin": "การเติมต่ำสุด",

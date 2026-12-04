@@ -3,6 +3,7 @@ package node
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net"
 	"reflect"
 	"strconv"
@@ -221,8 +222,30 @@ func validateProtocolSpecific(proto string, cfg map[string]interface{}) error {
 		// Mihomo listener/inbound/hysteria2.go accepts both obfs types
 		// (ObfsTypeSalamander, ObfsTypeGecko); Loon exports them as
 		// salamander-password / gecko-password.
-		if obfs, ok := cfg["obfs"].(string); ok && obfs != "" && obfs != "salamander" && obfs != "gecko" {
+		obfsType, _ := cfg["obfs"].(string)
+		obfsType = strings.ToLower(strings.TrimSpace(obfsType))
+		if obfsType != "" && obfsType != "salamander" && obfsType != "gecko" {
 			return fmt.Errorf("hysteria2 obfs must be salamander or gecko")
+		}
+		// obfs-min/max-packet-size exist on Hysteria2Server but are only
+		// wired into the gecko obfuscator (listener/sing_hysteria2/server.go
+		// copies them in the ObfsTypeGecko branch). Reject them elsewhere
+		// instead of letting mihomo silently ignore the values.
+		minSize, hasMin := numeric(cfg["obfs-min-packet-size"])
+		maxSize, hasMax := numeric(cfg["obfs-max-packet-size"])
+		if hasMin || hasMax {
+			if obfsType != "gecko" {
+				return fmt.Errorf("hysteria2 obfs-min-packet-size/obfs-max-packet-size require obfs=gecko")
+			}
+			if hasMin && (minSize < 1 || minSize != math.Trunc(minSize)) {
+				return fmt.Errorf("hysteria2 obfs-min-packet-size must be a positive integer")
+			}
+			if hasMax && (maxSize < 1 || maxSize != math.Trunc(maxSize)) {
+				return fmt.Errorf("hysteria2 obfs-max-packet-size must be a positive integer")
+			}
+			if hasMin && hasMax && minSize > maxSize {
+				return fmt.Errorf("hysteria2 obfs-min-packet-size must not exceed obfs-max-packet-size")
+			}
 		}
 		// Official mihomo Hysteria2 inbound requires certificate/private-key; there is no allow-insecure field.
 		if !hasCertificatePair(cfg) {

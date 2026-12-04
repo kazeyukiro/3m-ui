@@ -267,6 +267,8 @@ func hysteria2Capability() ProtocolCapability {
 			{Path: "down", Label: "Down", Type: FieldString, Description: "Max download bandwidth (wiki: down)."},
 			{Path: "obfs", Label: "Obfs", Type: FieldString, Options: []string{"salamander", "gecko"}, Description: "QUIC obfuscation type (wiki: obfs). Mihomo and Loon support salamander and gecko."},
 			{Path: "obfs-password", Label: "Obfs Password", Type: FieldSecret, Description: "Obfuscation password (wiki: obfs-password); must match client."},
+			{Path: "obfs-min-packet-size", Label: "Obfs Min Packet Size", Type: FieldInteger, Description: "Gecko-only minimum packet size in bytes (mihomo: obfs-min-packet-size). Ignored unless obfs is gecko."},
+			{Path: "obfs-max-packet-size", Label: "Obfs Max Packet Size", Type: FieldInteger, Description: "Gecko-only maximum packet size in bytes (mihomo: obfs-max-packet-size). Must be >= the minimum."},
 			{Path: "masquerade", Label: "Masquerade", Type: FieldString, Description: "HTTP masquerade URL/path (wiki: masquerade) for browser-like probes."},
 			{Path: "alpn", Label: "ALPN", Type: FieldStringList, Description: "QUIC/TLS ALPN (wiki: alpn)."},
 		},

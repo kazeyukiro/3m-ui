@@ -174,7 +174,7 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 	"hysteria2": {
 		Protocol: "hysteria2",
 		Fields: listenerFields(
-			"users", "up", "down", "ignore-client-bandwidth", "obfs", "obfs-password", "masquerade", "realm-opts", "bbr-profile", "alpn", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "mux-option",
+			"users", "up", "down", "ignore-client-bandwidth", "obfs", "obfs-password", "obfs-min-packet-size", "obfs-max-packet-size", "masquerade", "realm-opts", "bbr-profile", "alpn", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "mux-option",
 		),
 		NestedFields: listenerNested(
 			"realm-opts.enable", "realm-opts.server-url", "realm-opts.token", "realm-opts.realm-id", "realm-opts.stun-servers", "realm-opts.proxy", "realm-opts.sni", "realm-opts.skip-cert-verify", "realm-opts.fingerprint", "realm-opts.certificate", "realm-opts.private-key", "realm-opts.alpn", "realm-opts.name-cert-verify",

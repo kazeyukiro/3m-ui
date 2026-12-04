@@ -382,7 +382,7 @@ export function configToFormValues(raw: string | undefined | null): Record<strin
 const FORM_OWNED_KEYS = new Set([
   'cipher', 'password', 'psk', 'version', 'alterId', 'flow', 'decryption', 'encryption',
   'ws-path', 'grpc-service-name', 'ss-option',
-  'up', 'down', 'ignore-client-bandwidth', 'obfs', 'obfs-password',
+  'up', 'down', 'ignore-client-bandwidth', 'obfs', 'obfs-password', 'obfs-min-packet-size', 'obfs-max-packet-size',
   'masquerade', 'alpn', 'max-idle-time', 'handshake-timeout', 'token', 'congestion-controller',
   'authentication-timeout', 'max-udp-relay-packet-size', 'zero-rtt', 'padding-scheme', 'transport',
   'key', 'aead-method', 'padding-min', 'padding-max', 'table-type', 'enable-pure-downlink',
@@ -553,6 +553,13 @@ export function formValuesToConfig(
       if (values['ignore-client-bandwidth'] === true) cfg['ignore-client-bandwidth'] = true;
       set('obfs', values.obfs);
       set('obfs-password', values['obfs-password']);
+      // Gecko-only (mihomo listener/sing_hysteria2/server.go copies these two
+      // into the gecko obfuscator). Never persist them for salamander: the
+      // backend rejects that combination and mihomo would ignore it anyway.
+      if (values.obfs === 'gecko') {
+        set('obfs-min-packet-size', toInt(values['obfs-min-packet-size']));
+        set('obfs-max-packet-size', toInt(values['obfs-max-packet-size']));
+      }
       set('masquerade', values.masquerade);
       set('alpn', values.alpn);
       // HIGH-1 / HIGH-2: max-idle-time + handshake-timeout removed from hy2 —
@@ -974,6 +981,9 @@ type Props = { protocol?: string; autoSelectReality?: boolean };
 const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = false }) => {
   const { t } = useI18n();
   const form = Form.useFormInstance();
+  // gecko-only packet sizing: mihomo copies these two values into the gecko
+  // obfuscator; they have no effect on salamander.
+  const hy2Obfs = Form.useWatch('obfs', form);
   const gen = async (kind: string, cipher?: string) => {
     try {
       const data = await generateMaterial({ kind, cipher });
@@ -1273,6 +1283,37 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           <Form.Item name="obfs-password" label={t('listeners.obfsPassword')} tooltip={fieldTip(t, 'listeners.obfs-passwordHint')}>
             <Input.Password />
           </Form.Item>
+          {hy2Obfs === 'gecko' && (
+            <>
+              <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+                {t('listeners.obfsPacketSizeHint')}
+              </Text>
+              <Form.Item
+                name="obfs-min-packet-size"
+                label={t('listeners.obfsMinPacketSize')}
+                tooltip={fieldTip(t, 'listeners.obfsPacketSizeHint')}
+              >
+                <InputNumber min={1} precision={0} style={{ width: '100%' }} />
+              </Form.Item>
+              <Form.Item
+                name="obfs-max-packet-size"
+                label={t('listeners.obfsMaxPacketSize')}
+                dependencies={['obfs-min-packet-size']}
+                tooltip={fieldTip(t, 'listeners.obfsPacketSizeHint')}
+                rules={[
+                  ({ getFieldValue }) => ({
+                    validator(_, value) {
+                      const min = Number(getFieldValue('obfs-min-packet-size'));
+                      if (!value || !min || Number(value) >= min) return Promise.resolve();
+                      return Promise.reject(new Error(t('listeners.obfsPacketRange')));
+                    },
+                  }),
+                ]}
+              >
+                <InputNumber min={1} precision={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </>
+          )}
           <Form.Item name="masquerade" label={t('listeners.masquerade')} tooltip={fieldTip(t, 'listeners.masqueradeHint')}>
             <Input placeholder="https://www.example.com" />
           </Form.Item>

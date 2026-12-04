@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "أدنى حجم لحزمة التمويه",
     "obfsOptsHost": "مضيف التمويه",
     "obfsOptsMode": "وضع التمويه",
+    "obfsPacketRange": "يجب أن يكون الحجم الأقصى أكبر من أو يساوي الحد الأدنى.",
+    "obfsPacketSizeHint": "لـ gecko فقط. حجم الحزمة بالبايت لتشويش gecko؛ يجب ألا يتجاوز الحد الأدنى الحد الأقصى. اتركه فارغًا لاستخدام قيمة mihomo الافتراضية.",
     "obfsPassword": "كلمة مرور التمويه",
     "paddingMax": "أقصى حشو",
     "paddingMin": "أدنى حشو",

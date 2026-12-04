@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "Obfs min. Paketgröße",
     "obfsOptsHost": "Obfs-Host",
     "obfsOptsMode": "Obfs-Modus",
+    "obfsPacketRange": "Die maximale Paketgröße muss größer oder gleich dem Minimum sein.",
+    "obfsPacketSizeHint": "Nur für gecko. Paketgröße in Bytes für die gecko-Obfuskation; Min. darf Max. nicht überschreiten. Leer lassen, um den mihomo-Standard zu verwenden.",
     "obfsPassword": "Obfs-Passwort",
     "paddingMax": "Padding max.",
     "paddingMin": "Padding min.",

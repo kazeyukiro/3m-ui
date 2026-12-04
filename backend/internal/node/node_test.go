@@ -89,3 +89,19 @@ func TestGenerateConfigYAML(t *testing.T) {
 		t.Fatal("expected numeric port for single-port listener")
 	}
 }
+
+func TestGenerateHysteria2GeckoPacketSizesInYAML(t *testing.T) {
+	yamlText, err := node.GenerateConfigYAML([]models.Listener{{
+		Name: "hy2-gecko", Protocol: "hysteria2", Type: "hysteria2",
+		Port: "443", BindAddress: "0.0.0.0", Enabled: true,
+		Config: `{"users":{"alice":"secret"},"certificate":"cert","private-key":"key","obfs":"gecko","obfs-password":"pw","obfs-min-packet-size":500,"obfs-max-packet-size":1200}`,
+	}})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	for _, want := range []string{"obfs: gecko", "obfs-min-packet-size: 500", "obfs-max-packet-size: 1200"} {
+		if !strings.Contains(yamlText, want) {
+			t.Fatalf("generated YAML missing %q:\n%s", want, yamlText)
+		}
+	}
+}

@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "混淆最小包",
     "obfsOptsHost": "混淆 Host",
     "obfsOptsMode": "混淆模式",
+    "obfsPacketRange": "最大封包不可小於最小封包。",
+    "obfsPacketSizeHint": "僅 gecko 生效。gecko 混淆的封包大小（位元組），最小封包不可大於最大封包；留空使用 mihomo 預設值。",
     "obfsPassword": "混淆密碼",
     "paddingMax": "填充最大",
     "paddingMin": "填充最小",

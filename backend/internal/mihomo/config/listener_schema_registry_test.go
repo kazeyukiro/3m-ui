@@ -32,7 +32,7 @@ func TestMihomoListenerSchemaIncludesFieldsUsedByForms(t *testing.T) {
 		"vless":       {"users", "ws-path", "grpc-service-name", "xhttp-config", "reality-config"},
 		"vmess":       {"users", "ws-path", "grpc-service-name", "mekya-config", "mkcp-config", "reality-config"},
 		"trojan":      {"users", "ws-path", "grpc-service-name", "reality-config", "ss-option"},
-		"hysteria2":   {"users", "obfs", "certificate", "private-key", "alpn"},
+		"hysteria2":   {"users", "obfs", "obfs-password", "obfs-min-packet-size", "obfs-max-packet-size", "certificate", "private-key", "alpn"},
 		"tuic":        {"users", "token", "certificate", "private-key", "congestion-controller"},
 		"anytls":      {"users", "certificate", "private-key", "padding-scheme"},
 		"http":        {"users", "certificate", "private-key"},

@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "Obfs min. paket boyutu",
     "obfsOptsHost": "Obfs Host",
     "obfsOptsMode": "Obfs modu",
+    "obfsPacketRange": "Maksimum paket boyutu minimumdan büyük veya eşit olmalıdır.",
+    "obfsPacketSizeHint": "Yalnızca gecko. gecko gizlemesi için bayt cinsinden paket boyutu; minimum, maksimumu aşamaz. mihomo varsayılanı için boş bırakın.",
     "obfsPassword": "Obfs parolası",
     "paddingMax": "Maks. dolgu",
     "paddingMin": "Min. dolgu",

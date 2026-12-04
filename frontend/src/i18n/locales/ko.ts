@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "난독화 최소 패킷",
     "obfsOptsHost": "난독화 호스트",
     "obfsOptsMode": "난독화 모드",
+    "obfsPacketRange": "최대 패킷 크기는 최솟값 이상이어야 합니다.",
+    "obfsPacketSizeHint": "gecko 전용입니다. gecko 난독화 패킷 크기(바이트)이며 최솟값은 최댓값을 초과할 수 없습니다. 비워 두면 mihomo 기본값을 사용합니다.",
     "obfsPassword": "난독화 비밀번호",
     "paddingMax": "최대 패딩",
     "paddingMin": "최소 패딩",

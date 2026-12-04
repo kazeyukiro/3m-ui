@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "Gói obfs tối thiểu",
     "obfsOptsHost": "Host obfs",
     "obfsOptsMode": "Chế độ obfs",
+    "obfsPacketRange": "Kích thước gói tối đa phải lớn hơn hoặc bằng mức tối thiểu.",
+    "obfsPacketSizeHint": "Chỉ áp dụng cho gecko. Kích thước gói tin tính bằng byte cho obfuscation gecko; giá trị nhỏ nhất không được vượt quá lớn nhất. Để trống để dùng mặc định của mihomo.",
     "obfsPassword": "Mật khẩu obfs",
     "paddingMax": "Đệm tối đa",
     "paddingMin": "Đệm tối thiểu",

@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "न्यूनतम obfs पैकेट",
     "obfsOptsHost": "obfs होस्ट",
     "obfsOptsMode": "obfs मोड",
+    "obfsPacketRange": "अधिकतम पैकेट आकार न्यूनतम के बराबर या उससे बड़ा होना चाहिए।",
+    "obfsPacketSizeHint": "केवल gecko के लिए। gecko obfuscation के लिए बाइट में पैकेट आकार; न्यूनतम अधिकतम से बड़ा नहीं होना चाहिए। mihomo डिफ़ॉल्ट उपयोग के लिए खाली छोड़ें।",
     "obfsPassword": "obfs पासवर्ड",
     "paddingMax": "अधिकतम पैडिंग",
     "paddingMin": "न्यूनतम पैडिंग",

@@ -467,6 +467,8 @@ export default {
     "obfsMinPacketSize": "Obfs min packet",
     "obfsOptsHost": "Obfs host",
     "obfsOptsMode": "Obfs mode",
+    "obfsPacketRange": "Max packet size must be greater than or equal to min.",
+    "obfsPacketSizeHint": "Gecko only. Packet size in bytes for the gecko obfuscator; min must not exceed max. Leave empty to use mihomo's default.",
     "obfsPassword": "Obfs password",
     "paddingMax": "Padding max",
     "paddingMin": "Padding min",

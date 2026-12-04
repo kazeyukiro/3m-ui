@@ -167,3 +167,49 @@ func TestValidateProtocolSpecificMieruAndTrustTunnel(t *testing.T) {
 		t.Fatal("expected invalid TrustTunnel network to be rejected")
 	}
 }
+
+func TestValidateProtocolSpecificHysteria2GeckoPacketSize(t *testing.T) {
+	base := map[string]interface{}{
+		"users":       map[string]interface{}{"alice": "secret"},
+		"certificate": "cert",
+		"private-key": "key",
+	}
+	with := func(extra map[string]interface{}) map[string]interface{} {
+		cfg := map[string]interface{}{}
+		for k, v := range base {
+			cfg[k] = v
+		}
+		for k, v := range extra {
+			cfg[k] = v
+		}
+		return cfg
+	}
+	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
+		"obfs": "gecko", "obfs-min-packet-size": float64(500), "obfs-max-packet-size": float64(1200),
+	})); err != nil {
+		t.Fatalf("valid gecko packet sizes rejected: %v", err)
+	}
+	// mihomo only wires the two values into the gecko obfuscator.
+	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
+		"obfs": "salamander", "obfs-min-packet-size": float64(500),
+	})); err == nil || !strings.Contains(err.Error(), "require obfs=gecko") {
+		t.Fatalf("expected packet size without gecko to be rejected, got %v", err)
+	}
+	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
+		"obfs": "gecko", "obfs-min-packet-size": float64(0),
+	})); err == nil || !strings.Contains(err.Error(), "positive integer") {
+		t.Fatalf("expected zero packet size to be rejected, got %v", err)
+	}
+	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
+		"obfs": "gecko", "obfs-min-packet-size": float64(1400), "obfs-max-packet-size": float64(1200),
+	})); err == nil || !strings.Contains(err.Error(), "must not exceed") {
+		t.Fatalf("expected inverted range to be rejected, got %v", err)
+	}
+}
+
+func TestValidateNodeAcceptsHysteria2GeckoPacketSizes(t *testing.T) {
+	cfg := `{"users":{"alice":"secret"},"certificate":"cert","private-key":"key","obfs":"gecko","obfs-password":"pw","obfs-min-packet-size":500,"obfs-max-packet-size":1200}`
+	if err := ValidateNode(validNode("hysteria2", cfg)); err != nil {
+		t.Fatalf("schema should accept gecko packet sizes: %v", err)
+	}
+}

@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "Ukuran paket obfs min",
     "obfsOptsHost": "Host obfs",
     "obfsOptsMode": "Mode obfs",
+    "obfsPacketRange": "Ukuran paket maksimum harus lebih besar atau sama dengan minimum.",
+    "obfsPacketSizeHint": "Hanya gecko. Ukuran paket dalam byte untuk obfuscation gecko; nilai minimum tidak boleh melebihi maksimum. Biarkan kosong untuk memakai default mihomo.",
     "obfsPassword": "Kata sandi obfs",
     "paddingMax": "Padding maks",
     "paddingMin": "Padding minimum",

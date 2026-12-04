@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "Paquete ofuscado mín.",
     "obfsOptsHost": "Host de ofuscación",
     "obfsOptsMode": "Modo de ofuscación",
+    "obfsPacketRange": "El tamaño máximo debe ser mayor o igual que el mínimo.",
+    "obfsPacketSizeHint": "Solo gecko. Tamaño de paquete en bytes para la ofuscación gecko; el mínimo no debe superar el máximo. Déjalo vacío para usar el valor predeterminado de mihomo.",
     "obfsPassword": "Contraseña de ofuscación",
     "paddingMax": "Relleno máx.",
     "paddingMin": "Relleno mín.",

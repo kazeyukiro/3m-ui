@@ -439,6 +439,8 @@ export default {
     "obfsMinPacketSize": "難読化パケット最小サイズ",
     "obfsOptsHost": "難読化ホスト",
     "obfsOptsMode": "難読化モード",
+    "obfsPacketRange": "最大パケットサイズは最小値以上である必要があります。",
+    "obfsPacketSizeHint": "gecko 専用。gecko 難読化のパケットサイズ（バイト）。最小値は最大値を超えられません。空欄の場合は mihomo の既定値を使用します。",
     "obfsPassword": "難読化パスワード",
     "paddingMax": "最大パディング",
     "paddingMin": "最小パディング",
