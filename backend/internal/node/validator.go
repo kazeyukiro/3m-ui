@@ -223,7 +223,6 @@ func validateProtocolSpecific(proto string, cfg map[string]interface{}) error {
 		// (ObfsTypeSalamander, ObfsTypeGecko); Loon exports them as
 		// salamander-password / gecko-password.
 		obfsType, _ := cfg["obfs"].(string)
-		obfsType = strings.ToLower(strings.TrimSpace(obfsType))
 		if obfsType != "" && obfsType != "salamander" && obfsType != "gecko" {
 			return fmt.Errorf("hysteria2 obfs must be salamander or gecko")
 		}

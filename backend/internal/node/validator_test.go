@@ -205,6 +205,10 @@ func TestValidateProtocolSpecificHysteria2GeckoPacketSize(t *testing.T) {
 	})); err == nil || !strings.Contains(err.Error(), "must not exceed") {
 		t.Fatalf("expected inverted range to be rejected, got %v", err)
 	}
+	// mihomo switches on the exact string; "Gecko" would crash the core at startup.
+	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{"obfs": "Gecko"})); err == nil {
+		t.Fatal("expected case-mismatched obfs to be rejected")
+	}
 }
 
 func TestValidateNodeAcceptsHysteria2GeckoPacketSizes(t *testing.T) {
