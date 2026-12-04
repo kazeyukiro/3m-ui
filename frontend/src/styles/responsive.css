@@ -335,6 +335,18 @@ body {
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
+  /* Mobile card rows lose the table header, so keep the field names visible. */
+  .mobile-field-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .mobile-field-label {
+    flex: 0 0 64px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
   .mobile-entity-title {
     font-weight: 600;
     font-size: 15px;

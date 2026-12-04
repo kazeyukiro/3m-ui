@@ -97,7 +97,17 @@ export default function Outbounds() {
       {mobile ? <Space orientation="vertical" style={{ width: '100%' }}>
         {rows.length === 0 && <Typography.Text type="secondary">{t('outbounds.empty')}</Typography.Text>}
         {rows.map(entry => <Card key={entry.proxy.name} size="small" title={<Space>{!entry.managed && <Checkbox checked={selected.includes(entry.proxy.name)} onChange={e => setSelected(keys => e.target.checked ? [...keys, entry.proxy.name] : keys.filter(k => k !== entry.proxy.name))} />}<span>{entry.proxy.name}</span></Space>} extra={enabledSwitch(entry)}>
-          <Space orientation="vertical"><Tag>{entry.proxy.type}</Tag><Typography.Text>{entry.proxy.server || '—'}{entry.proxy.port ? `:${entry.proxy.port}` : ''}</Typography.Text>{connectionTest(entry)}{actions(entry)}</Space>
+          <Space orientation="vertical" size={6} style={{ width: '100%' }}>
+            <div className="mobile-field-row">
+              <Typography.Text type="secondary" className="mobile-field-label">{t('listeners.protocol')}</Typography.Text>
+              <Tag>{entry.proxy.type}</Tag>
+            </div>
+            <div className="mobile-field-row">
+              <Typography.Text type="secondary" className="mobile-field-label">{t('outbounds.fields.server')}</Typography.Text>
+              <Typography.Text>{entry.proxy.server || '—'}{entry.proxy.port ? `:${entry.proxy.port}` : ''}</Typography.Text>
+            </div>
+            {connectionTest(entry)}{actions(entry)}
+          </Space>
         </Card>)}
       </Space> : <Table rowKey={entry => entry.proxy.name} loading={store.loading} dataSource={rows} scroll={{ x: 720 }}
         rowSelection={{ selectedRowKeys: selected, onChange: setSelected, getCheckboxProps: entry => ({ disabled: entry.managed }) }}

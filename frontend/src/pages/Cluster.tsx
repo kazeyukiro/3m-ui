@@ -1,7 +1,7 @@
 import client from '../api/client';
 import { fetchListeners, type Listener, normalizeId } from '../api/nodes';
 import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Space, Modal, Form, Input, Switch, message, Popconfirm, Tag, Typography, Select } from 'antd';
+import { Card, Table, Button, Space, Modal, Form, Input, Switch, message, Popconfirm, Tag, Typography, Select, Dropdown } from 'antd';
 import {
   IconAddNode,
   IconAddRemote,
@@ -17,6 +17,7 @@ import {
   IconNavUsers,
   IconDisk,
   IconLogin,
+  IconMore,
   IconPlay,
   IconRefreshList,
   IconRestart,
@@ -287,9 +288,83 @@ const ClusterPage: React.FC = () => {
     }
   };
 
+  const rowMoreMenu = (r: RemoteServer) => ({
+    items: [
+      {
+        key: 'dashboard',
+        icon: <IconDesktop />,
+        label: t('cluster.dashboard') || 'Dashboard',
+        onClick: async () => {
+          try {
+            setCtrlId(r.id);
+            setDashData(await fetchRemoteDashboard(r.id));
+            setDashOpen(true);
+          } catch (e: any) {
+            message.error(errMsg(e, t));
+          }
+        },
+      },
+      {
+        key: 'nodes',
+        icon: <IconDisk />,
+        label: t('cluster.remoteNodes') || 'Nodes',
+        onClick: () => loadRemoteNodes(r.id),
+      },
+      {
+        key: 'sync',
+        icon: <IconSync />,
+        label: t('cluster.syncNodes') || 'Sync',
+        onClick: async () => {
+          try {
+            await syncRemoteNodes(r.id);
+            message.success(t('cluster.syncDone') || 'Synced');
+          } catch (e: any) {
+            message.error(errMsg(e, t));
+          }
+        },
+      },
+      {
+        key: 'push',
+        icon: <IconSend />,
+        label: t('cluster.pushNode') || 'Push',
+        onClick: () => openPushModal(r),
+      },
+      {
+        key: 'users',
+        icon: <IconNavUsers />,
+        label: t('cluster.users') || 'Users',
+        onClick: async () => {
+          try {
+            setCtrlId(r.id);
+            const u = await fetchRemoteUsers(r.id);
+            setRemoteUsers(Array.isArray(u) ? u : u?.items || []);
+            setUsersOpen(true);
+          } catch (e: any) {
+            message.error(errMsg(e, t));
+          }
+        },
+      },
+      { type: 'divider' as const },
+      {
+        key: 'restart',
+        danger: true,
+        icon: <IconRefreshList />,
+        label: t('cluster.restartCore') || 'Restart',
+        onClick: async () => {
+          try {
+            await remoteRestartCore(r.id);
+            message.success(t('cluster.restarted') || 'Core restarted');
+          } catch (e: any) {
+            message.error(errMsg(e, t));
+          }
+        },
+      },
+    ],
+  });
+
   const columns = [
-    { title: t('cluster.colName') || 'Name', dataIndex: 'name', ellipsis: true },
-    { title: t('cluster.colBaseURL') || 'Panel URL', dataIndex: 'base_url', ellipsis: true },
+    { title: t('cluster.colName') || 'Name', dataIndex: 'name', ellipsis: true, width: isMobile ? 120 : 160 },
+    { title: t('cluster.colBaseURL') || 'Panel URL', dataIndex: 'base_url', ellipsis: true, width: isMobile ? 160 : 210 },
     {
       title: t('cluster.colStatus') || 'Status',
       dataIndex: 'last_status',
@@ -315,14 +390,15 @@ const ClusterPage: React.FC = () => {
       title: t('cluster.colError') || 'Last error',
       dataIndex: 'last_error',
       ellipsis: true,
+      width: 120,
       render: (s: string) => (s ? <Typography.Text type="danger" style={{ fontSize: 12 }}>{s}</Typography.Text> : '-'),
     },
     {
       title: t('common.actions') || 'Actions',
       key: 'actions',
-      width: isMobile ? 200 : 420,
+      width: isMobile ? 180 : 390,
       render: (_: unknown, r: RemoteServer) => (
-        <Space size={[4, 4]} wrap>
+        <Space size={[2, 2]} wrap>
           <Button
             size="small"
             icon={<IconHealth />}
@@ -336,79 +412,32 @@ const ClusterPage: React.FC = () => {
               }
             }}
           >
-            {t('cluster.health') || 'Health'}
-          </Button>
-          <Button size="small" icon={<IconLogin />} onClick={() => openLogin(r.id)}>
-            {t('cluster.login') || 'Login'}
+            {isMobile ? null : (t('cluster.health') || 'Health')}
           </Button>
           <Button
             size="small"
-            icon={<IconDesktop />}
-            onClick={async () => {
-              try {
-                setCtrlId(r.id);
-                setDashData(await fetchRemoteDashboard(r.id));
-                setDashOpen(true);
-              } catch (e: any) {
-                message.error(errMsg(e, t));
-              }
-            }}
+            icon={<IconLogin />}
+            title={t('cluster.login') || 'Login'}
+            aria-label={t('cluster.login') || 'Login'}
+            onClick={() => openLogin(r.id)}
           >
-            {t('cluster.dashboard') || 'Dashboard'}
+            {isMobile ? null : (t('cluster.login') || 'Login')}
           </Button>
-          <Button size="small" icon={<IconDisk />} onClick={() => loadRemoteNodes(r.id)}>
-            {t('cluster.remoteNodes') || 'Nodes'}
-          </Button>
-          <Button
-            size="small"
-            icon={<IconSync />}
-            onClick={async () => {
-              try {
-                await syncRemoteNodes(r.id);
-                message.success(t('cluster.syncDone') || 'Synced');
-              } catch (e: any) {
-                message.error(errMsg(e, t));
-              }
-            }}
-          >
-            {t('cluster.syncNodes') || 'Sync'}
-          </Button>
-          <Button size="small" icon={<IconSend />} onClick={() => openPushModal(r)}>
-            {t('cluster.pushNode') || 'Push'}
-          </Button>
-          <Button
-            size="small"
-            icon={<IconNavUsers />}
-            onClick={async () => {
-              try {
-                setCtrlId(r.id);
-                const u = await fetchRemoteUsers(r.id);
-                setRemoteUsers(Array.isArray(u) ? u : u?.items || []);
-                setUsersOpen(true);
-              } catch (e: any) {
-                message.error(errMsg(e, t));
-              }
-            }}
-          >
-            {t('cluster.users') || 'Users'}
-          </Button>
-          <Button
-            size="small"
-            icon={<IconRefreshList />}
-            onClick={async () => {
-              try {
-                await remoteRestartCore(r.id);
-                message.success(t('cluster.restarted') || 'Core restarted');
-              } catch (e: any) {
-                message.error(errMsg(e, t));
-              }
-            }}
-          >
-            {t('cluster.restartCore') || 'Restart'}
-          </Button>
+          <Dropdown menu={rowMoreMenu(r)} trigger={['click']}>
+            <Button
+              size="small"
+              icon={<IconMore />}
+              title={t('common.more') || 'More'}
+              aria-label={t('common.more') || 'More'}
+            >
+              {isMobile ? null : (t('common.more') || 'More')}
+            </Button>
+          </Dropdown>
           <Button
             size="small"
             icon={<IconEditAlt />}
+            title={t('common.edit')}
+            aria-label={t('common.edit')}
             onClick={() => {
               setEditing(r);
               form.setFieldsValue({ ...r, api_token: undefined });
@@ -478,7 +507,7 @@ const ClusterPage: React.FC = () => {
           loading={loading}
           dataSource={data}
           columns={columns}
-          scroll={{ x: true }}
+          scroll={{ x: isMobile ? 880 : 1130 }}
           pagination={{ pageSize: 10 }}
         />
       </Card>

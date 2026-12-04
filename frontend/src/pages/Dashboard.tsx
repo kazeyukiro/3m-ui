@@ -5,7 +5,6 @@ import {
   Col,
   Progress,
   Row,
-  Space,
   Table,
   Typography,
   message,
@@ -25,10 +24,11 @@ import {
 import { isCanceledError } from '../api/client';
 import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
+import PageHeader from '../components/PageHeader';
 import { formatBytes } from '../utils/format';
 import { startVisiblePolling } from '../utils/visiblePolling';
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 const DASHBOARD_POLL_MS = 1000;
 const HISTORY_LEN = 90;
@@ -226,49 +226,35 @@ const DashboardPage: React.FC = () => {
   const showLoading = loading && !data;
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-      {/* Header — m-ui: title + subtitle + controls */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: 12,
-          marginBottom: isMobile ? 14 : 20,
-        }}
-      >
-        <div>
-          <Title level={3} style={{ margin: 0, fontWeight: 700, letterSpacing: '-0.02em' }}>
-            {t('dashboard.title') || t('nav.dashboard') || '仪表盘'}
-          </Title>
-          <Text type="secondary" style={{ fontSize: 13 }}>
-            {t('dashboard.subtitle') || '运行时、系统监控与流量概览'}
-          </Text>
-        </div>
-        <Space wrap size={8}>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {t('dashboard.lastUpdated') || '最后更新'}: {timeStr}
-          </Text>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {autoRefresh
-              ? `${t('dashboard.autoRefresh') || '自动刷新'}: ${DASHBOARD_POLL_MS / 1000}s`
-              : t('dashboard.autoRefreshPaused') || '自动刷新已暂停'}
-          </Text>
-          <Button size="small" onClick={() => setAutoRefresh((v) => !v)}>
-            {autoRefresh ? t('dashboard.pause') || '暂停' : t('dashboard.autoRefresh') || '自动刷新'}
-          </Button>
-          <Tag
-            color={running ? 'success' : 'default'}
-            style={{ margin: 0, lineHeight: '24px', borderRadius: 6 }}
-          >
-            {running ? t('dashboard.running') || '运行中' : t('dashboard.stopped') || '已停止'}
-          </Tag>
-          <Button size="small" onClick={() => load()} loading={loading && !!data}>
-            {t('common.refresh') || '刷新'}
-          </Button>
-        </Space>
-      </div>
+    <div>
+      <PageHeader
+        title={t('dashboard.title') || t('nav.dashboard') || '仪表盘'}
+        subtitle={t('dashboard.subtitle') || '运行时、系统监控与流量概览'}
+        extra={(
+          <>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {t('dashboard.lastUpdated') || '最后更新'}: {timeStr}
+            </Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {autoRefresh
+                ? `${t('dashboard.autoRefresh') || '自动刷新'}: ${DASHBOARD_POLL_MS / 1000}s`
+                : t('dashboard.autoRefreshPaused') || '自动刷新已暂停'}
+            </Text>
+            <Button size="small" onClick={() => setAutoRefresh((v) => !v)}>
+              {autoRefresh ? t('dashboard.pause') || '暂停' : t('dashboard.autoRefresh') || '自动刷新'}
+            </Button>
+            <Tag
+              color={running ? 'success' : 'default'}
+              style={{ margin: 0, lineHeight: '24px', borderRadius: 6 }}
+            >
+              {running ? t('dashboard.running') || '运行中' : t('dashboard.stopped') || '已停止'}
+            </Tag>
+            <Button size="small" onClick={() => load()} loading={loading && !!data}>
+              {t('common.refresh') || '刷新'}
+            </Button>
+          </>
+        )}
+      />
 
       {/* Row 1 — system metrics (m-ui 4 cards) */}
       <Row gutter={gutter} style={{ marginBottom: gutter[1] }}>

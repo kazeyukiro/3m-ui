@@ -229,25 +229,28 @@ const SharePage: React.FC = () => {
 
   return (
     <div>
-      <div style={{ marginBottom: 12 }}>
-        <Button
-          onClick={async () => {
-            try {
-              const res = await exportUserLinks();
-              const lines = (res.items || []).map((it: any) =>
-                [it.username, it.group || '', it.subscription || ''].join('\t'),
-              );
-              await copyText(lines.join('\n'));
-              message.success(`${t('share.exported', 'Exported subscription links')} (${res.count})`);
-            } catch (e: any) {
-              message.error(e?.message || t('share.exportFailed'));
-            }
-          }}
-        >
-          {t('share.exportAll', 'Export all subscription links')}
-        </Button>
-      </div>
-      <PageHeader title={t('share.title')} subtitle={t('share.subtitle') || undefined} />
+      <PageHeader
+        title={t('share.title')}
+        subtitle={t('share.subtitle') || undefined}
+        extra={(
+          <Button
+            onClick={async () => {
+              try {
+                const res = await exportUserLinks();
+                const lines = (res.items || []).map((it: any) =>
+                  [it.username, it.group || '', it.subscription || ''].join('\t'),
+                );
+                await copyText(lines.join('\n'));
+                message.success(`${t('share.exported', 'Exported subscription links')} (${res.count})`);
+              } catch (e: any) {
+                message.error(e?.message || t('share.exportFailed'));
+              }
+            }}
+          >
+            {t('share.exportAll', 'Export all subscription links')}
+          </Button>
+        )}
+      />
 
       <Card size="small" style={{ marginBottom: isMobile ? 10 : 16 }}>
         <Space wrap style={{ width: '100%' }} align="center">

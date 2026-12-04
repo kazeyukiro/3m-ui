@@ -283,7 +283,7 @@ const Listeners: React.FC = () => {
   }, [data, keyword]);
 
 const columns = [
-    { title: t('listeners.name'), dataIndex: 'name', key: 'name', ellipsis: true, width: 150 },
+    { title: t('listeners.name'), dataIndex: 'name', key: 'name', ellipsis: true, width: 220 },
     { title: t('listeners.protocol'), dataIndex: 'protocol', key: 'protocol', width: 100, render: (p: string) => <Tag>{p}</Tag> },
     { title: t('listeners.trafficMultiplier') || '×', dataIndex: 'traffic_multiplier', width: 72, render: (v: number) => (v != null && v > 0 ? v : 1) },
       { title: t('listeners.port'), dataIndex: 'port', key: 'port', width: 90 },
