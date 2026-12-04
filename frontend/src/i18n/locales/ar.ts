@@ -546,7 +546,7 @@ export default {
     "masqueradeHint": "تخفي HTTP (wiki: masquerade) لتمويه الفحوصات.",
     "muxHint": "خيارات تعدد الإرسال (wiki smux/mux). متقدم.",
     "nameHint": "اسم مستمع فريد → listeners[].name في تكوين Mihomo.",
-    "obfsHint": "نوع التمويه (wiki: obfs)، مثلاً salamander لـ Hysteria2.",
+    "obfsHint": "نوع التمويه (wiki: obfs)، مثلاً salamander / gecko لـ Hysteria2.",
     "obfs_passwordHint": "كلمة مرور التمويه (wiki: obfs-password)؛ يجب أن تطابق العميل.",
     "paddingHint": "خيار متعلق بالحشو عندما يدعمه البروتوكول.",
     "passwordHint": "Password for this user/node (wiki users / password).",

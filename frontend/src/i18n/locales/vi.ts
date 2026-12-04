@@ -546,7 +546,7 @@ export default {
     "masqueradeHint": "Ngụy trang HTTP (wiki: masquerade) để che giấu việc dò quét.",
     "muxHint": "Tùy chọn ghép kênh (wiki smux/mux). Nâng cao.",
     "nameHint": "Tên listener duy nhất → listeners[].name trong cấu hình Mihomo.",
-    "obfsHint": "Kiểu làm rối (wiki: obfs), ví dụ: salamander cho Hysteria2.",
+    "obfsHint": "Kiểu làm rối (wiki: obfs), ví dụ: salamander / gecko cho Hysteria2.",
     "obfs_passwordHint": "Mật khẩu làm rối (wiki: obfs-password); phải khớp với máy khách.",
     "paddingHint": "Tùy chọn liên quan đến đệm khi giao thức hỗ trợ.",
     "passwordHint": "Password for this user/node (wiki users / password).",

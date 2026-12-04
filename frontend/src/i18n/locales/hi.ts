@@ -546,7 +546,7 @@ export default {
     "masqueradeHint": "जाँच छिपाने के लिए HTTP छद्मावरण (wiki: masquerade)।",
     "muxHint": "मल्टीप्लेक्सिंग विकल्प (wiki smux/mux)। उन्नत।",
     "nameHint": "अद्वितीय सुनने वाला नाम → Mihomo कॉन्फ़िग में listeners[].name।",
-    "obfsHint": "टमोह प्रकार (wiki: obfs), जैसे Hysteria2 के लिए salamander।",
+    "obfsHint": "टमोह प्रकार (wiki: obfs), जैसे Hysteria2 के लिए salamander / gecko।",
     "obfs_passwordHint": "टमोह पासवर्ड (wiki: obfs-password); क्लाइंट से मेल खाना चाहिए।",
     "paddingHint": "जब प्रोटोकॉल समर्थन करे तो पैडिंग संबंधी विकल्प।",
     "passwordHint": "Password for this user/node (wiki users / password).",

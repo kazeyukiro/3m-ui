@@ -546,7 +546,7 @@ export default {
     "masqueradeHint": "HTTP maskelemesi (wiki: masquerade), yoklamalara karşı kamuflaj için.",
     "muxHint": "Çoklama seçenekleri (wiki smux/mux). Gelişmiş.",
     "nameHint": "Benzersiz listener adı → Mihomo yapılandırmasındaki listeners[].name.",
-    "obfsHint": "Gizleme türü (wiki: obfs), örn. Hysteria2 için salamander.",
+    "obfsHint": "Gizleme türü (wiki: obfs), örn. Hysteria2 için salamander / gecko.",
     "obfs_passwordHint": "Gizleme parolası (wiki: obfs-password); istemciyle eşleşmelidir.",
     "paddingHint": "Protokol destekliyorsa dolguyla ilgili seçenek.",
     "passwordHint": "Password for this user/node (wiki users / password).",

@@ -546,7 +546,7 @@ export default {
     "masqueradeHint": "プローブ対策の HTTP マスカレード（wiki: masquerade）。",
     "muxHint": "多重化オプション（wiki smux/mux）。上級者向け。",
     "nameHint": "一意のリスナー名 → Mihomo 設定の listeners[].name。",
-    "obfsHint": "難読化の種類（wiki: obfs）。例: Hysteria2 では salamander。",
+    "obfsHint": "難読化の種類（wiki: obfs）。例: Hysteria2 では salamander / gecko。",
     "obfs_passwordHint": "難読化パスワード（wiki: obfs-password）。クライアントと一致させてください。",
     "paddingHint": "プロトコルが対応している場合のパディング関連オプションです。",
     "passwordHint": "Password for this user/node (wiki users / password).",

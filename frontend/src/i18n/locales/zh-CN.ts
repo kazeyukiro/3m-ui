@@ -311,7 +311,7 @@ export default {
     "client_fingerprintHint": "uTLS 指纹（wiki: client-fingerprint）。",
     "public_portHint": "NAT 映射后给客户端的端口（可与监听端口不同）。",
     "masqueradeHint": "HTTP 伪装（wiki: masquerade）。",
-    "obfsHint": "混淆类型（wiki: obfs），如 salamander。",
+    "obfsHint": "混淆类型（wiki: obfs），如 salamander / gecko。",
     "downHint": "Hysteria2 下行带宽上限（wiki: down）。",
     "upHint": "Hysteria2 上行带宽上限（wiki: up）。",
     "service-nameHint": "gRPC service name。",

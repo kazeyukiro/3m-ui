@@ -546,7 +546,7 @@ export default {
     "masqueradeHint": "프로브 위장을 위한 HTTP 위장 (wiki: masquerade).",
     "muxHint": "멀티플렉싱 옵션 (wiki smux/mux). 고급.",
     "nameHint": "고유한 리스너 이름 → Mihomo 설정의 listeners[].name.",
-    "obfsHint": "난독화 유형 (wiki: obfs). 예: Hysteria2용 salamander.",
+    "obfsHint": "난독화 유형 (wiki: obfs). 예: Hysteria2용 salamander / gecko.",
     "obfs_passwordHint": "난독화 비밀번호 (wiki: obfs-password); 클라이언트와 일치해야 합니다.",
     "paddingHint": "프로토콜이 지원할 때의 패딩 관련 옵션.",
     "passwordHint": "Password for this user/node (wiki users / password).",

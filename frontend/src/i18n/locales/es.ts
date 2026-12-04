@@ -546,7 +546,7 @@ export default {
     "masqueradeHint": "Enmascaramiento HTTP (wiki: masquerade) para camuflar sondeos.",
     "muxHint": "Opciones de multiplexación (wiki smux/mux). Avanzado.",
     "nameHint": "Nombre único del listener → listeners[].name en la configuración de Mihomo.",
-    "obfsHint": "Tipo de ofuscación (wiki: obfs), p. ej. salamander para Hysteria2.",
+    "obfsHint": "Tipo de ofuscación (wiki: obfs), p. ej. salamander / gecko para Hysteria2.",
     "obfs_passwordHint": "Contraseña de ofuscación (wiki: obfs-password); debe coincidir con el cliente.",
     "paddingHint": "Opción de relleno cuando el protocolo la admite.",
     "passwordHint": "Password for this user/node (wiki users / password).",

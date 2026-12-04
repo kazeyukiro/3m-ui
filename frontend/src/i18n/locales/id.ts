@@ -546,7 +546,7 @@ export default {
     "masqueradeHint": "Masquerade HTTP (wiki: masquerade) untuk menyamarkan probing.",
     "muxHint": "Opsi multiplexing (wiki smux/mux). Lanjutan.",
     "nameHint": "Nama listener unik → listeners[].name pada konfigurasi Mihomo.",
-    "obfsHint": "Jenis obfuscation (wiki: obfs), mis. salamander untuk Hysteria2.",
+    "obfsHint": "Jenis obfuscation (wiki: obfs), mis. salamander / gecko untuk Hysteria2.",
     "obfs_passwordHint": "Kata sandi obfuscation (wiki: obfs-password); harus cocok dengan klien.",
     "paddingHint": "Opsi padding bila protokol mendukungnya.",
     "passwordHint": "Password for this user/node (wiki users / password).",

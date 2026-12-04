@@ -546,7 +546,7 @@ export default {
     "masqueradeHint": "HTTP-маскировка (wiki: masquerade) для скрытия от проб.",
     "muxHint": "Параметры мультиплексирования (wiki smux/mux). Расширенные.",
     "nameHint": "Уникальное имя слушателя → listeners[].name в конфигурации Mihomo.",
-    "obfsHint": "Тип обфускации (wiki: obfs), например salamander для Hysteria2.",
+    "obfsHint": "Тип обфускации (wiki: obfs), например salamander / gecko для Hysteria2.",
     "obfs_passwordHint": "Пароль обфускации (wiki: obfs-password); должен совпадать с клиентом.",
     "paddingHint": "Опция дополнения, если протокол её поддерживает.",
     "passwordHint": "Password for this user/node (wiki users / password).",

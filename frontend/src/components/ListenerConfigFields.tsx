@@ -1268,7 +1268,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
             <Switch />
           </Form.Item>
           <Form.Item name="obfs" label={t('listeners.obfs')} tooltip={fieldTip(t, 'listeners.obfsHint')}>
-            <Select allowClear options={[{ value: 'salamander', label: 'salamander' }]} />
+            <Select allowClear options={[{ value: 'salamander', label: 'salamander' }, { value: 'gecko', label: 'gecko' }]} />
           </Form.Item>
           <Form.Item name="obfs-password" label={t('listeners.obfsPassword')} tooltip={fieldTip(t, 'listeners.obfs-passwordHint')}>
             <Input.Password />

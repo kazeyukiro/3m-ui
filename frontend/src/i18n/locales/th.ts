@@ -546,7 +546,7 @@ export default {
     "masqueradeHint": "การพรางตัว HTTP (wiki: masquerade) เพื่อซ่อนจากการตรวจสอบ",
     "muxHint": "ตัวเลือกมัลติเพล็กซิง (wiki smux/mux) ขั้นสูง",
     "nameHint": "ชื่อ listener ที่ไม่ซ้ำ → listeners[].name ในคอนฟิก Mihomo",
-    "obfsHint": "ประเภทการพราง (wiki: obfs) เช่น salamander สำหรับ Hysteria2",
+    "obfsHint": "ประเภทการพราง (wiki: obfs) เช่น salamander / gecko สำหรับ Hysteria2",
     "obfs_passwordHint": "รหัสผ่านการพราง (wiki: obfs-password) ต้องตรงกับไคลเอนต์",
     "paddingHint": "ตัวเลือกที่เกี่ยวข้องกับการเติมเมื่อโปรโตคอลรองรับ",
     "passwordHint": "Password for this user/node (wiki users / password).",

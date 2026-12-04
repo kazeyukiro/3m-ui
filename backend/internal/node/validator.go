@@ -218,8 +218,11 @@ func validateProtocolSpecific(proto string, cfg map[string]interface{}) error {
 			}
 		}
 	case "hysteria2":
-		if obfs, ok := cfg["obfs"].(string); ok && obfs != "" && obfs != "salamander" {
-			return fmt.Errorf("hysteria2 obfs must be salamander")
+		// Mihomo listener/inbound/hysteria2.go accepts both obfs types
+		// (ObfsTypeSalamander, ObfsTypeGecko); Loon exports them as
+		// salamander-password / gecko-password.
+		if obfs, ok := cfg["obfs"].(string); ok && obfs != "" && obfs != "salamander" && obfs != "gecko" {
+			return fmt.Errorf("hysteria2 obfs must be salamander or gecko")
 		}
 		// Official mihomo Hysteria2 inbound requires certificate/private-key; there is no allow-insecure field.
 		if !hasCertificatePair(cfg) {
