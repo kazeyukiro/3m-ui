@@ -16,6 +16,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/export"
 	mihomocfg "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/netutil"
+	protocolutil "github.com/kazeyukiro/3m-ui/backend/internal/protocol"
 	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 	"golang.org/x/crypto/curve25519"
 	"gopkg.in/yaml.v3"
@@ -146,7 +147,7 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 		if len(cfgCreds) > 0 {
 			credentials = cfgCreds
 		}
-	case "shadowsocks", "snell", "sudoku":
+	case "shadowsocks":
 		// Single-secret protocols. Resolve EXACTLY like the runtime compiler
 		// (protocol.resolveSingleSecret) so exports never disagree with the
 		// running listener (P1-1: exported SS used the config password while
@@ -155,6 +156,26 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 		//   config secret absent  → fall back to the subscriber's own secret
 		// Resolution must not depend on the bound-user count: the export path
 		// only sees the subscribing user, while the runtime sees them all.
+		//
+		// An explicit `users` map is the exception: `password` is then the
+		// 2022 server PSK, not the client secret, so the subscriber's
+		// username has to survive for ResolveSSClientPassword below.
+		if _, multi := protocolutil.SSConfigUsers(opts); multi {
+			if len(credentials) == 0 {
+				credentials = cfgCreds
+			}
+			if len(credentials) > 1 {
+				credentials = credentials[:1]
+			}
+			break
+		}
+		switch {
+		case len(cfgCreds) > 0:
+			credentials = cfgCreds
+		case len(credentials) > 1:
+			credentials = credentials[:1]
+		}
+	case "snell", "sudoku":
 		switch {
 		case len(cfgCreds) > 0:
 			credentials = cfgCreds
@@ -221,6 +242,18 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			p["password"] = credentials[0].Password
 		} else if value, ok := opts["password"]; ok {
 			p["password"] = value
+		}
+		// Explicit multi-user listener: `password` is the server PSK (2022)
+		// or empty (legacy AEAD), and the real client secret lives in
+		// `users`. The subscription used to emit the server PSK alone, so a
+		// 2022 node authenticated with "iPSK" instead of "iPSK:uPSK" and
+		// every converted client (Loon via sub-store, Mihomo, sing-box)
+		// failed the handshake while the panel's own Loon export — which
+		// goes through the share URI — worked.
+		if _, multi := protocolutil.SSConfigUsers(opts); multi && len(credentials) > 0 {
+			if pass, ok := protocolutil.ResolveSSClientPassword(opts, credentials[0].Username); ok {
+				p["password"] = pass
+			}
 		}
 		if value, ok := opts["simple-obfs"].(map[string]interface{}); ok && boolValue(value["enable"]) {
 			// Listener uses simple-obfs; client proxies/ss.md uses plugin: obfs.

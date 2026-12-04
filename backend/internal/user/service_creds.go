@@ -145,6 +145,16 @@ func credentialsFromListenerConfig(protocol, raw string) []Credential {
 				result = append(result, Credential{Username: username, Password: fmt.Sprint(value), UUID: username})
 			}
 		}
+	case "shadowsocks":
+		// Multi-user Shadowsocks keeps the per-user PSK in `users` and the
+		// server PSK in `password`. Keep the username so the subscription
+		// builder can emit the real client secret ("serverPSK:userPSK" for
+		// 2022 ciphers, the user PSK alone for legacy AEAD).
+		if m, ok := users.(map[string]interface{}); ok {
+			for username, value := range m {
+				result = append(result, Credential{Username: username, Password: fmt.Sprint(value)})
+			}
+		}
 	default:
 		if list, ok := users.([]interface{}); ok {
 			for _, value := range list {

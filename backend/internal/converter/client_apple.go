@@ -758,6 +758,10 @@ func renderLoonNode(n *shareNode) string {
 				parts = append(parts, "host="+host)
 			}
 		}
+		// VLESS Encryption (docs/Node): mode/rtt/public keys. Emitted before
+		// the TLS tail so the line reads like the official example, which
+		// puts encryption-* ahead of flow.
+		parts = append(parts, loonVLESSEncryption(n.Params)...)
 		b.WriteString(loonTLSTail(parts, n.Params, flow, alpn, xhttpMode))
 	case "trojan":
 		parts := []string{tag, "Trojan", n.Host, n.Port, docQuote(n.Password)}
@@ -890,6 +894,77 @@ func loonGRPCArgs(params map[string]string) []string {
 // non-applicable lines so no undocumented parameter reaches a policy line.
 // `public-key` is a REALITY parameter (docs/Node: "public-key 和 short-id 用于
 // Reality") and is never emitted for a plain TLS node.
+// loonVLESSEncryption splits the Mihomo/Xray client string
+// `mlkem768x25519plus.<mode>.<rtt>[.<padding len>.<padding gap>].<key>...`
+// into Loon's documented arguments (docs/Node "VLESS Encryption"):
+// encryption-mode, encryption-rtt, encryption-public-keys and the optional
+// encryption-padding. Loon wants the public keys joined by dots, which is how
+// they already appear after the handshake segment. A value outside that
+// grammar is dropped rather than emitted raw: an unknown encryption-mode makes
+// Loon reject the whole node, which is worse than a node without Encryption.
+func loonVLESSEncryption(params map[string]string) []string {
+	raw := strings.TrimSpace(shareParam(params, "encryption"))
+	if raw == "" || strings.EqualFold(raw, "none") {
+		return nil
+	}
+	fields := strings.Split(raw, ".")
+	if len(fields) < 4 || !strings.EqualFold(strings.TrimSpace(fields[0]), "mlkem768x25519plus") {
+		return nil
+	}
+	mode := strings.ToLower(strings.TrimSpace(fields[1]))
+	if mode != "native" && mode != "xorpub" && mode != "random" {
+		return nil
+	}
+	rtt := strings.ToLower(strings.TrimSpace(fields[2]))
+	if rtt != "0rtt" && rtt != "1rtt" {
+		return nil
+	}
+	padding := make([]string, 0, 2)
+	keys := make([]string, 0, len(fields)-3)
+	for _, f := range fields[3:] {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		if loonPaddingTriple(f) {
+			padding = append(padding, f)
+			continue
+		}
+		keys = append(keys, f)
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	out := []string{
+		"encryption-mode=" + mode,
+		"encryption-rtt=" + rtt,
+		"encryption-public-keys=" + strings.Join(keys, "."),
+	}
+	if len(padding) > 0 {
+		out = append(out, "encryption-padding="+strings.Join(padding, "."))
+	}
+	return out
+}
+
+// loonPaddingTriple matches Loon's "probability-from-to" padding segment.
+func loonPaddingTriple(v string) bool {
+	parts := strings.Split(v, "-")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return false
+		}
+		for _, c := range p {
+			if c < '0' || c > '9' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func loonTLSTail(parts []string, params map[string]string, flow, alpn, xhttpMode string) string {
 	security := strings.ToLower(strings.TrimSpace(params["security"]))
 	if flow != "" {

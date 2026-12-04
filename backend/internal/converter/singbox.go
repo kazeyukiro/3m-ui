@@ -474,7 +474,7 @@ func mihomoProxyToSingbox(p map[string]interface{}) (map[string]interface{}, str
 			}
 		}
 		// 官方 hysteria2 outbound 的 obfs.type 只接受 salamander / gecko。
-		// 面板目前只生成 salamander；写入闭集外的值会让内核拒绝整份订阅，
+		// 面板两种都允许；写入闭集外的值会让内核拒绝整份订阅，
 		// 因此仅在闭集内输出 obfs 对象，其余情况省略（等同不混淆）。
 		if obfs, ok := p["obfs"].(string); ok {
 			obfs = strings.ToLower(strings.TrimSpace(obfs))
