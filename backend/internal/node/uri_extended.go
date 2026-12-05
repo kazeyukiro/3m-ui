@@ -18,9 +18,15 @@ func snellURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 	for k, v := range shadowTLSURIParams(cfg) {
 		params[k] = v
 	}
-	if v := stringValue(cfg["version"], "4"); v != "" {
-		params["version"] = v
+	// `version` is stored as a JSON number. A string-only lookup fell back to
+	// 4 for every v5 (and v6) listener, and the Loon/Surge rows read the
+	// version back from this link, so both the share link and the subscription
+	// rows were wrong for any node that was not v4.
+	version := valueString(cfg["version"])
+	if version == "" {
+		version = "4"
 	}
+	params["version"] = version
 	if obfs, ok := cfg["obfs-opts"].(map[string]interface{}); ok {
 		if mode := stringValue(obfs["mode"], ""); mode != "" {
 			params["obfs"] = mode
