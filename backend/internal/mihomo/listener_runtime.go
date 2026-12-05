@@ -217,7 +217,112 @@ func (s *Service) waitForListeners(content string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	return waitForListenerSockets(ctx, listeners, expected, s.runtimePID, ownedConnections)
+	started := time.Now()
+	if err := waitForListenerSockets(ctx, listeners, expected, s.runtimePID, ownedConnections); err != nil {
+		return s.withListenerLog(err, started)
+	}
+	return nil
+}
+
+// withListenerLog attaches the core's own listener error to the generic
+// "did not start" message. A failed listener does not stop the Mihomo process,
+// so the socket check is the only detector; the reason (bad certificate path,
+// permission, port conflict) exists solely in the log. Without it the panel can
+// only guess, and "check port conflicts" actively misleads when the real cause
+// is a certificate outside SAFE_PATHS.
+func (s *Service) withListenerLog(err error, since time.Time) error {
+	if err == nil || s == nil || s.pm == nil {
+		return err
+	}
+	if detail := listenerErrorFromLogs(s.pm.Logs(), listenerNameFromError(err), since); detail != "" {
+		return fmt.Errorf("%w; mihomo: %s%s", err, detail, listenerErrorHint(detail))
+	}
+	return err
+}
+
+// listenerNameFromError reads the name out of `listener "x" did not start ...`.
+func listenerNameFromError(err error) string {
+	const prefix = `listener "`
+	text := err.Error()
+	i := strings.Index(text, prefix)
+	if i < 0 {
+		return ""
+	}
+	rest := text[i+len(prefix):]
+	j := strings.IndexByte(rest, '"')
+	if j < 0 {
+		return ""
+	}
+	return rest[:j]
+}
+
+// listenerErrorFromLogs returns the detail after "listen err:" from the newest
+// matching core log line. When the listener name is known only a line for that
+// listener is accepted; the fallback is for messages whose name could not be
+// parsed.
+func listenerErrorFromLogs(logs []string, listener string, since time.Time) string {
+	const marker = "listen err:"
+	fallback := ""
+	for i := len(logs) - 1; i >= 0; i-- {
+		line := logs[i]
+		if !since.IsZero() && !logAfter(line, since) {
+			continue
+		}
+		idx := strings.Index(line, marker)
+		if idx < 0 {
+			continue
+		}
+		detail := strings.TrimSpace(line[idx+len(marker):])
+		detail = strings.TrimSuffix(detail, `"`)
+		detail = strings.ReplaceAll(detail, `\n`, "; ")
+		if detail == "" {
+			continue
+		}
+		if len(detail) > 400 {
+			detail = detail[:400] + "…"
+		}
+		if listener != "" {
+			// Another listener's failure must not be blamed on this one.
+			if strings.Contains(line, "Listener "+listener+" ") {
+				return detail
+			}
+			continue
+		}
+		if fallback == "" {
+			fallback = detail
+		}
+	}
+	return fallback
+}
+
+// logAfter reports whether a stored log line was written after since. The
+// buffer keeps lines from previous applies; without this filter an old error
+// could be blamed on the current listener. Unparseable lines are kept.
+func logAfter(line string, since time.Time) bool {
+	field, _, ok := strings.Cut(line, " ")
+	if !ok {
+		return true
+	}
+	ts, err := time.Parse(time.RFC3339, field)
+	if err != nil {
+		return true
+	}
+	return !ts.Before(since.Add(-time.Second))
+}
+
+// listenerErrorHint turns the raw core error into a concrete next step.
+func listenerErrorHint(detail string) string {
+	lower := strings.ToLower(detail)
+	switch {
+	case strings.Contains(lower, "safe_paths"), strings.Contains(lower, "not subpath"),
+		strings.Contains(lower, "parse certificate failed"):
+		return " (certificate path is outside Mihomo's allowed roots; upload it under the core directory or add its parent directory to the SAFE_PATHS environment of the 3m-ui service)"
+	case strings.Contains(lower, "address already in use"):
+		return " (another process already holds this port)"
+	case strings.Contains(lower, "permission denied"):
+		return " (binding this port needs extra privileges)"
+	}
+	return ""
 }
 
 func waitForListenerSockets(ctx context.Context, listeners []runtimeListener, expected [][]RuntimeEndpoint, pidFunc func() int, inspect func(context.Context, int) ([]runtimeConnection, error)) error {
@@ -245,7 +350,9 @@ func waitForListenerSockets(ctx context.Context, listeners []runtimeListener, ex
 		for i, l := range listeners {
 			for _, endpoint := range expected[i] {
 				if sockets[endpointKey(endpoint.Network, endpoint.Address, endpoint.Port)] == 0 {
-					missing = fmt.Sprintf("listener %q did not start on %s %s; check port conflicts and binding permissions", l.Name, endpoint.Network, net.JoinHostPort(endpoint.Address, strconv.Itoa(int(endpoint.Port))))
+					// Do not guess a cause here: withListenerLog appends the
+					// core's own error when one is available.
+					missing = fmt.Sprintf("listener %q did not start on %s %s", l.Name, endpoint.Network, net.JoinHostPort(endpoint.Address, strconv.Itoa(int(endpoint.Port))))
 					break
 				}
 			}

@@ -347,3 +347,75 @@ func TestOwnedConnectionsRealLinuxWildcards(t *testing.T) {
 		})
 	}
 }
+
+func TestListenerFailureSurfacesCoreCause(t *testing.T) {
+	pm := NewProcessManager("mihomo", filepath.Join(t.TempDir(), "config.yaml"))
+	pm.logs = []string{
+		`2026-12-05T22:00:00+08:00 time="2026-12-05T22:00:00+08:00" level=error msg="Listener hy2-2096 listen err: parse certificate failed: open /etc/caddy/certs/wildcard.nite07.com.crt: path is not subpath of home directory or SAFE_PATHS: /etc/caddy/certs/wildcard.nite07.com.crt; allowed paths: [/var/lib/3m-ui/mihomo]"`,
+	}
+	svc := &Service{pm: pm}
+	err := svc.withListenerLog(fmt.Errorf(`listener "hy2-2096" did not start on udp 0.0.0.0:2096`), time.Time{})
+	msg := err.Error()
+	for _, want := range []string{"parse certificate failed", "/etc/caddy/certs/wildcard.nite07.com.crt", "SAFE_PATHS"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("cause %q missing from %q", want, msg)
+		}
+	}
+	if strings.Contains(msg, "port conflicts") {
+		t.Fatalf("misleading port-conflict hint kept: %q", msg)
+	}
+	if strings.Contains(msg, `\n`) || strings.HasSuffix(msg, `"`) {
+		t.Fatalf("log formatting leaked into the message: %q", msg)
+	}
+}
+
+func TestListenerFailureUsesMatchingListenerLog(t *testing.T) {
+	pm := NewProcessManager("mihomo", filepath.Join(t.TempDir(), "config.yaml"))
+	pm.logs = []string{
+		`time="..." level=error msg="Listener old listen err: address already in use"`,
+		`time="..." level=error msg="Listener hy2-2096 listen err: permission denied"`,
+	}
+	svc := &Service{pm: pm}
+	msg := svc.withListenerLog(fmt.Errorf(`listener "hy2-2096" did not start on udp 0.0.0.0:2096`), time.Time{}).Error()
+	if !strings.Contains(msg, "permission denied") || strings.Contains(msg, "address already in use") {
+		t.Fatalf("picked the wrong listener log: %q", msg)
+	}
+	if !strings.Contains(msg, "extra privileges") {
+		t.Fatalf("permission hint missing: %q", msg)
+	}
+}
+
+func TestListenerFailureWithoutLogKeepsGenericMessage(t *testing.T) {
+	svc := &Service{pm: NewProcessManager("mihomo", filepath.Join(t.TempDir(), "config.yaml"))}
+	base := fmt.Errorf(`listener "hy2-2096" did not start on udp 0.0.0.0:2096`)
+	if got := svc.withListenerLog(base, time.Time{}).Error(); got != base.Error() {
+		t.Fatalf("message changed without evidence: %q", got)
+	}
+}
+
+func TestListenerFailureIgnoresLogsFromPreviousApply(t *testing.T) {
+	pm := NewProcessManager("mihomo", filepath.Join(t.TempDir(), "config.yaml"))
+	old := time.Now().Add(-time.Minute).Format(time.RFC3339)
+	now := time.Now().Format(time.RFC3339)
+	pm.logs = []string{
+		old + ` time="..." level=error msg="Listener hy2-2096 listen err: parse certificate failed: path is not subpath of home directory"`,
+		now + ` time="..." level=error msg="Listener hy2-2096 listen err: address already in use"`,
+	}
+	svc := &Service{pm: pm}
+	msg := svc.withListenerLog(fmt.Errorf(`listener "hy2-2096" did not start on udp 0.0.0.0:2096`), time.Now().Add(-2*time.Second)).Error()
+	if !strings.Contains(msg, "address already in use") || strings.Contains(msg, "parse certificate failed") {
+		t.Fatalf("stale log line was reused: %q", msg)
+	}
+}
+
+func TestListenerFailureDoesNotBorrowAnotherListenersError(t *testing.T) {
+	pm := NewProcessManager("mihomo", filepath.Join(t.TempDir(), "config.yaml"))
+	pm.logs = []string{
+		time.Now().Format(time.RFC3339) + ` time="..." level=error msg="Listener other listen err: address already in use"`,
+	}
+	svc := &Service{pm: pm}
+	base := fmt.Errorf(`listener "hy2-2096" did not start on udp 0.0.0.0:2096`)
+	if got := svc.withListenerLog(base, time.Time{}).Error(); got != base.Error() {
+		t.Fatalf("borrowed unrelated listener error: %q", got)
+	}
+}
