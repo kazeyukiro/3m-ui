@@ -15,6 +15,9 @@ func snellURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 		return nil, fmt.Errorf("snell listener requires psk for URI export")
 	}
 	params := map[string]string{"psk": psk}
+	for k, v := range shadowTLSURIParams(cfg) {
+		params[k] = v
+	}
 	if v := stringValue(cfg["version"], "4"); v != "" {
 		params["version"] = v
 	}

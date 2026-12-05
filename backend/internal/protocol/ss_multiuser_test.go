@@ -199,3 +199,39 @@ func TestSS_ShareURI_2022MultiUser(t *testing.T) {
 		t.Fatalf("2022 share URI must carry serverPSK:userPSK, got %s", uri)
 	}
 }
+
+// The panel binds subscriptions to ProxyUser rows (panel account names), while
+// the listener `users` keys are free text. A single-entry map is unambiguous:
+// the subscriber is that account even when the names differ. Multiple entries
+// with no match stay unresolved instead of guessing a key.
+func TestResolveSSClientPasswordForSubscription(t *testing.T) {
+	only := map[string]interface{}{
+		"cipher": "2022-blake3-aes-128-gcm", "password": "srv",
+		"users": map[string]interface{}{"ss-user": "u-psk"},
+	}
+	if pass, ok := ResolveSSClientPasswordForSubscription(only, "alice"); !ok || pass != "srv:u-psk" {
+		t.Fatalf("single-entry fallback = %q, %v; want srv:u-psk", pass, ok)
+	}
+	if pass, ok := ResolveSSClientPasswordForSubscription(only, ""); !ok || pass != "srv:u-psk" {
+		t.Fatalf("empty username with one entry = %q, %v; want srv:u-psk", pass, ok)
+	}
+
+	aeadOnly := map[string]interface{}{
+		"cipher": "aes-128-gcm",
+		"users":  map[string]interface{}{"ss-user": "u-psk"},
+	}
+	if pass, ok := ResolveSSClientPasswordForSubscription(aeadOnly, "alice"); !ok || pass != "u-psk" {
+		t.Fatalf("AEAD single-entry fallback = %q, %v; want u-psk", pass, ok)
+	}
+
+	multi := map[string]interface{}{
+		"cipher": "2022-blake3-aes-128-gcm", "password": "srv",
+		"users": map[string]interface{}{"alice": "a-psk", "bob": "b-psk"},
+	}
+	if _, ok := ResolveSSClientPasswordForSubscription(multi, "carol"); ok {
+		t.Fatal("ambiguous multi-entry map must not resolve an unknown subscriber")
+	}
+	if pass, ok := ResolveSSClientPasswordForSubscription(multi, "bob"); !ok || pass != "srv:b-psk" {
+		t.Fatalf("exact match must still win, got %q, %v", pass, ok)
+	}
+}

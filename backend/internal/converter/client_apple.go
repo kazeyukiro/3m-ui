@@ -62,6 +62,12 @@ type vmessLink struct {
 	PS   string `json:"ps"`
 	Pbk  string `json:"pbk"`
 	Sid  string `json:"sid"`
+	// ShadowTLS wrapper parameters. The panel's vmess builder writes them into
+	// the JSON object; other clients ignore unknown keys, Loon needs them to
+	// render the wrapper instead of a bare TLS node.
+	STPassword string `json:"shadow-tls-password"`
+	STSni      string `json:"shadow-tls-sni"`
+	STVersion  string `json:"shadow-tls-version"`
 }
 
 // parseShareURI decodes one of the panel's own share links. It is intentionally
@@ -197,6 +203,15 @@ func parseShareURI(uri string) (*shareNode, error) {
 			}
 			if obj.Sid != "" {
 				n.Params["sid"] = obj.Sid
+			}
+		}
+		if obj.STPassword != "" {
+			n.Params["shadow-tls-password"] = obj.STPassword
+			if obj.STSni != "" {
+				n.Params["shadow-tls-sni"] = obj.STSni
+			}
+			if obj.STVersion != "" {
+				n.Params["shadow-tls-version"] = obj.STVersion
 			}
 		}
 		return n, nil
@@ -529,10 +544,77 @@ func docQuote(v string) string {
 	return `"` + strings.ReplaceAll(v, `"`, "") + `"`
 }
 
+// shadowTLSNodeParams extracts an enabled ShadowTLS wrapper from a share node.
+// VMess/VLESS/Trojan/AnyTLS/Snell carry it as query params (vmess: JSON keys);
+// SS carries the same data inside its SIP003 plugin string.
+func shadowTLSNodeParams(n *shareNode) (password, sni, version string, ok bool) {
+	if n == nil {
+		return "", "", "", false
+	}
+	password = strings.TrimSpace(n.Params["shadow-tls-password"])
+	sni = strings.TrimSpace(n.Params["shadow-tls-sni"])
+	version = strings.TrimSpace(n.Params["shadow-tls-version"])
+	if password == "" {
+		plugin := strings.TrimSpace(n.Params["plugin"])
+		if strings.HasPrefix(strings.ToLower(plugin), "shadow-tls") {
+			for _, seg := range strings.Split(plugin, ";") {
+				k, v, found := strings.Cut(strings.TrimSpace(seg), "=")
+				if !found {
+					continue
+				}
+				switch strings.ToLower(strings.TrimSpace(k)) {
+				case "password", "shadow-tls-password":
+					password = strings.TrimSpace(v)
+				case "host", "sni":
+					sni = strings.TrimSpace(v)
+				case "version":
+					version = strings.TrimSpace(v)
+				}
+			}
+		}
+	}
+	if password == "" {
+		return "", "", "", false
+	}
+	if version == "" {
+		version = "3"
+	}
+	return password, sni, version, true
+}
+
+// loonShadowTLSArgs renders the documented Loon ShadowTLS parameters.
+func loonShadowTLSArgs(password, sni, version string) []string {
+	args := []string{"shadow-tls-password=" + docQuote(password)}
+	if sni != "" {
+		args = append(args, "shadow-tls-sni="+sni)
+	}
+	if version != "" {
+		args = append(args, "shadow-tls-version="+version)
+	}
+	return args
+}
+
 // loonSkipMsg reports nodes Loon cannot express per docs/Node. The two
 // empirical behaviours (single-port server-ports, Trojan REALITY over-tls)
 // are deliberately kept - see renderLoonNode.
 func loonSkipMsg(n *shareNode) (string, bool) {
+	// docs/Node documents ShadowTLS for Shadowsocks, SOCKS5, VMess and VLESS
+	// only. Any other protocol wrapped in ShadowTLS would render as a plain
+	// TLS node that can never authenticate, so name it instead.
+	if _, _, _, hasST := shadowTLSNodeParams(n); hasST {
+		switch n.Protocol {
+		case "ss", "vmess", "vless":
+			// supported
+		default:
+			return "Loon 的 " + strings.ToUpper(n.Protocol) + " 不支持 ShadowTLS", true
+		}
+		if n.Protocol == "vmess" || n.Protocol == "vless" {
+			// docs/Node: ShadowTLS examples use transport=tcp + over-tls=false.
+			if t := strings.ToLower(strings.TrimSpace(n.Params["type"])); t != "" && t != "tcp" && t != "none" {
+				return "Loon 的 ShadowTLS 仅支持 TCP 传输", true
+			}
+		}
+	}
 	switch n.Protocol {
 	case "tuic":
 		// docs/Node lists no TUIC policy at all.
@@ -682,7 +764,15 @@ func renderLoonNode(n *shareNode) string {
 			return ""
 		}
 		parts := []string{tag, "Shadowsocks", n.Host, n.Port, n.Method, docQuote(n.Password)}
-		parts = append(parts, loonSSPlugin(n.Params["plugin"])...)
+		// docs/Node SS-ShadowTLS: ShadowTLS and simple-obfs are mutually
+		// exclusive transports. A shadow-tls plugin string used to be ignored
+		// by loonSSPlugin (it only knows obfs keys), which emitted a bare SS
+		// node that the server's wrapper would reject.
+		if pwd, sni, version, hasST := shadowTLSNodeParams(n); hasST {
+			parts = append(parts, loonShadowTLSArgs(pwd, sni, version)...)
+		} else {
+			parts = append(parts, loonSSPlugin(n.Params["plugin"])...)
+		}
 		parts = append(parts, "udp=true", "block-quic=false")
 		b.WriteString(joinNodeLine(parts))
 	case "vmess":
@@ -721,6 +811,15 @@ func renderLoonNode(n *shareNode) string {
 		// docs/Node defines `flow` under VLESS only - VMess never emits it.
 		// `alpn` and `xhttp-mode` appear on the XHTTP examples; pass "" for
 		// non-XHTTP lines so no undocumented parameter reaches the policy.
+		if pwd, sni, version, hasST := shadowTLSNodeParams(n); hasST {
+			// docs/Node VMess-ShadowTLS: the wrapper owns TLS, so the node
+			// says over-tls=false and carries shadow-tls-* instead of sni.
+			parts = append(parts, "over-tls=false")
+			parts = append(parts, loonShadowTLSArgs(pwd, sni, version)...)
+			parts = append(parts, "udp=true", "block-quic=false")
+			b.WriteString(joinNodeLine(parts))
+			break
+		}
 		b.WriteString(loonTLSTail(parts, n.Params, "", alpn, xhttpMode))
 	case "vless":
 		parts := []string{tag, "VLESS", n.Host, n.Port, docQuote(n.Password)}
@@ -762,6 +861,15 @@ func renderLoonNode(n *shareNode) string {
 		// the TLS tail so the line reads like the official example, which
 		// puts encryption-* ahead of flow.
 		parts = append(parts, loonVLESSEncryption(n.Params)...)
+		if pwd, sni, version, hasST := shadowTLSNodeParams(n); hasST {
+			// docs/Node VLESS-ShadowTLS: transport=tcp + over-tls=false; Vision
+			// flow needs TLS and is therefore dropped with the wrapper.
+			parts = append(parts, "over-tls=false")
+			parts = append(parts, loonShadowTLSArgs(pwd, sni, version)...)
+			parts = append(parts, "udp=true", "block-quic=false")
+			b.WriteString(joinNodeLine(parts))
+			break
+		}
 		b.WriteString(loonTLSTail(parts, n.Params, flow, alpn, xhttpMode))
 	case "trojan":
 		parts := []string{tag, "Trojan", n.Host, n.Port, docQuote(n.Password)}
@@ -1873,6 +1981,12 @@ func surgeVLESSUnsupported(n *shareNode) (string, bool) {
 // a documented constraint, and the renderer calls this too, so a value
 // outside a documented closed set can never appear on a policy line.
 func surgeSkipMsg(n *shareNode) (string, bool) {
+	// manual.nssurge.com documents no ShadowTLS parameter for any policy
+	// (ss/vmess/vless all list only TLS/REALITY). Emitting the node would
+	// bypass the server's wrapper and fail every handshake.
+	if _, _, _, hasST := shadowTLSNodeParams(n); hasST {
+		return "Surge 不支持 ShadowTLS", true
+	}
 	switch n.Protocol {
 	case "shadowquic":
 		return "Surge 暂不支持 ShadowQUIC 协议", true
@@ -1964,6 +2078,11 @@ func GenerateUserSurgeSubscription(db *gorm.DB, pu models.ProxyUser, req *http.R
 // shadowsocks, vmess, vless, http, socks5, trojan and anytls; emitting any
 // other protocol with third-party field names would invent a format.
 func quanxSkipMsg(n *shareNode) (string, bool) {
+	// sample.conf has no ShadowTLS syntax; a plain node would silently skip
+	// the wrapper the server actually requires.
+	if _, _, _, hasST := shadowTLSNodeParams(n); hasST {
+		return "Quantumult X 不支持 ShadowTLS", true
+	}
 	switch n.Protocol {
 	case "hysteria2":
 		return "Quantumult X 官方 sample.conf 未定义 Hysteria 2 节点语法，注释降级", true

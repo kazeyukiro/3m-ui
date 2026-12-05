@@ -115,6 +115,14 @@ func decodeConfig(raw string) (map[string]interface{}, error) {
 }
 
 func validateSchema(proto string, cfg map[string]interface{}) error {
+	// Explain the two combinations users most often expect but Mihomo cannot
+	// run, instead of falling through to a generic "unsupported field" error.
+	if _, ok := cfg["reality-config"]; ok && proto == "anytls" {
+		return fmt.Errorf("anytls listener: mihomo does not support REALITY on AnyTLS; reality-config is only valid for vmess/vless/trojan")
+	}
+	if _, ok := cfg["xhttp-config"]; ok && (proto == "vmess" || proto == "trojan") {
+		return fmt.Errorf("%s listener: mihomo only supports XHTTP on VLESS; xhttp-config is not accepted for %s", proto, proto)
+	}
 	schema, ok := mihomoConfig.GetMihomoListenerSchema(proto)
 	if !ok {
 		return fmt.Errorf("no listener schema registered for protocol %s", proto)

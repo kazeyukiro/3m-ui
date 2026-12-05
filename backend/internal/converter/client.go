@@ -238,11 +238,6 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 		// (one bound user wins; otherwise config password / first user). The
 		// old "Shadowsocks can export only one password" hard error made the
 		// whole node vanish from the subscription when admins bound two users.
-		if len(credentials) >= 1 && credentials[0].Password != "" {
-			p["password"] = credentials[0].Password
-		} else if value, ok := opts["password"]; ok {
-			p["password"] = value
-		}
 		// Explicit multi-user listener: `password` is the server PSK (2022)
 		// or empty (legacy AEAD), and the real client secret lives in
 		// `users`. The subscription used to emit the server PSK alone, so a
@@ -250,10 +245,27 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 		// every converted client (Loon via sub-store, Mihomo, sing-box)
 		// failed the handshake while the panel's own Loon export — which
 		// goes through the share URI — worked.
-		if _, multi := protocolutil.SSConfigUsers(opts); multi && len(credentials) > 0 {
-			if pass, ok := protocolutil.ResolveSSClientPassword(opts, credentials[0].Username); ok {
-				p["password"] = pass
+		//
+		// The panel account password is never the SS secret: in multi-user
+		// mode it must not leak into the proxy at all, otherwise a users map
+		// whose keys do not equal the panel usernames exports a key that no
+		// server-side account accepts.
+		if _, multi := protocolutil.SSConfigUsers(opts); multi {
+			username := ""
+			if len(credentials) > 0 {
+				username = credentials[0].Username
 			}
+			if pass, ok := protocolutil.ResolveSSClientPasswordForSubscription(opts, username); ok {
+				p["password"] = pass
+			} else if value, ok := opts["password"]; ok {
+				// Ambiguous users map (several entries, none matching this
+				// subscriber): keep the server PSK rather than a random key.
+				p["password"] = value
+			}
+		} else if len(credentials) >= 1 && credentials[0].Password != "" {
+			p["password"] = credentials[0].Password
+		} else if value, ok := opts["password"]; ok {
+			p["password"] = value
 		}
 		if value, ok := opts["simple-obfs"].(map[string]interface{}); ok && boolValue(value["enable"]) {
 			// Listener uses simple-obfs; client proxies/ss.md uses plugin: obfs.
@@ -1199,7 +1211,11 @@ func ensureClientAccessTLS(p map[string]interface{}, l models.Listener, server s
 	}
 
 	// Reality keeps servername from reality-config.server-names — do not overwrite.
-	if _, isReality := p["reality-opts"]; !isReality {
+	// TLS wrappers (shadow-tls / res-tls / jls) likewise own the TLS identity:
+	// their handshake target, not the listener certificate, is the valid SNI.
+	_, isReality := p["reality-opts"]
+	wrapperSNI := wrapperServerName(opts)
+	if !isReality && wrapperSNI == "" {
 		if resolved != "" {
 			p["sni"] = resolved
 			p["servername"] = resolved
@@ -1218,6 +1234,12 @@ func ensureClientAccessTLS(p map[string]interface{}, l models.Listener, server s
 				p["sni"] = strings.TrimSpace(s)
 			}
 		}
+	}
+	if wrapperSNI != "" {
+		// The wrapper's masquerade host is authoritative even if copyClientTLS
+		// already derived a different identity from the listener certificate.
+		p["sni"] = wrapperSNI
+		p["servername"] = wrapperSNI
 	}
 
 	switch typ {
@@ -1248,15 +1270,19 @@ func ensureClientAccessTLS(p map[string]interface{}, l models.Listener, server s
 		// leaves headers empty in that case, and the resolved hint fills it here
 		// once BuildProfile has consulted the certificate / access_sni.
 		if h, _ := headers["Host"].(string); domainHint && (strings.TrimSpace(h) == "" || net.ParseIP(strings.Trim(h, "[]")) != nil) {
-			headers["Host"] = hint
+			if wrapperSNI != "" {
+				headers["Host"] = wrapperSNI
+			} else {
+				headers["Host"] = hint
+			}
 			ws["headers"] = headers
 		}
 	}
 
 	// ALPN: listener.access_alpn is the client-facing override and must reach
 	// every plain-TLS client (YAML, sing-box). Reality keeps its own pairing
-	// from reality-config, so it is left untouched.
-	if _, isReality := p["reality-opts"]; !isReality {
+	// from reality-config; a TLS wrapper keeps the masquerade site's pairing.
+	if _, isReality := p["reality-opts"]; !isReality && wrapperSNI == "" {
 		if list := splitALPNList(l.AccessALPN); len(list) > 0 {
 			p["alpn"] = list
 		}
@@ -1331,16 +1357,12 @@ func copyClientTLS(dst, src map[string]interface{}) {
 			}
 		}
 		if dst["servername"] == nil {
-			if jls, ok := src["jls-config"].(map[string]interface{}); ok {
-				if sni, ok := jls["sni"].(string); ok && sni != "" {
-					dst["servername"] = sni
-				} else if dest, ok := jls["dest"].(string); ok && dest != "" {
-					host := dest
-					if h, _, err := net.SplitHostPort(dest); err == nil {
-						host = h
-					}
-					dst["servername"] = host
-				}
+			// ShadowTLS / Restls / JLS terminate TLS at the masquerade host;
+			// the listener's own certificate never participates in the client
+			// handshake, so the wrapper's target is the only valid SNI.
+			if sni := wrapperServerName(src); sni != "" {
+				dst["servername"] = sni
+				dst["sni"] = sni
 			}
 		}
 	}
@@ -1366,6 +1388,36 @@ func copyClientTLS(dst, src map[string]interface{}) {
 	if v, ok := src["ech-opts"]; ok {
 		dst["ech-opts"] = v
 	}
+}
+
+// wrapperServerName returns the TLS identity imposed by an enabled TLS wrapper
+// (ShadowTLS / Restls / JLS). These wrappers terminate TLS at the masquerade
+// host, so a client must send that host as SNI — the listener's certificate or
+// access_sni is irrelevant and produces a handshake failure. jls-config already
+// followed this rule; shadow-tls and res-tls were silently ignored, which made
+// every exported wrapper node dial the wrong SNI.
+func wrapperServerName(src map[string]interface{}) string {
+	if stls, ok := src["shadow-tls"].(map[string]interface{}); ok && enabledWrapper(src, "shadow-tls") {
+		if hs, ok := stls["handshake"].(map[string]interface{}); ok {
+			if dest, ok := hs["dest"].(string); ok && strings.TrimSpace(dest) != "" {
+				return stripHostPort(dest)
+			}
+		}
+	}
+	if restls, ok := src["res-tls"].(map[string]interface{}); ok && enabledWrapper(src, "res-tls") {
+		if dest, ok := restls["dest"].(string); ok && strings.TrimSpace(dest) != "" {
+			return stripHostPort(dest)
+		}
+	}
+	if jls, ok := src["jls-config"].(map[string]interface{}); ok && enabledWrapper(src, "jls-config") {
+		if sni, ok := jls["sni"].(string); ok && strings.TrimSpace(sni) != "" {
+			return strings.TrimSpace(sni)
+		}
+		if dest, ok := jls["dest"].(string); ok && strings.TrimSpace(dest) != "" {
+			return stripHostPort(dest)
+		}
+	}
+	return ""
 }
 
 func enabledWrapper(src map[string]interface{}, key string) bool {

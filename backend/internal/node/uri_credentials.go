@@ -110,9 +110,9 @@ func ClientURIsWithCredentials(listener models.Listener, host string, credential
 					if len(credentials) > 0 {
 						username = credentials[0].Username
 					}
-					pass, found := protocol.ResolveSSClientPassword(cfg, username)
+					pass, found := protocol.ResolveSSClientPasswordForSubscription(cfg, username)
 					if !found {
-						return nil, fmt.Errorf("shadowsocks multi-user: no password configured for subscriber %q", username)
+						return nil, fmt.Errorf("shadowsocks multi-user: no password configured for subscriber %q (users keys must match the panel username, or the listener must have exactly one user)", username)
 					}
 					cfg["password"] = pass
 					delete(cfg, "users")

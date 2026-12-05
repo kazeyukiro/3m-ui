@@ -124,12 +124,16 @@ func AutofillListenerDefaults(l *models.Listener) error {
 	// unless an alternate security wrapper (REALITY / shadow-tls / …) is configured.
 	// Empty strings are treated as unset (Mihomo rejects present-but-empty fields).
 	// Restore durable certs before autofill so we never rotate on save/update.
+	// Only protocols that actually terminate TLS may inherit them: after a
+	// protocol switch (e.g. VLESS → Shadowsocks) the stored pair would
+	// otherwise be re-injected into a config whose schema has no certificate
+	// field, and the save failed with "field certificate is not supported".
 	cert0, _ := cfg["certificate"].(string)
 	key0, _ := cfg["private-key"].(string)
 	if key0 == "" {
 		key0, _ = cfg["private_key"].(string)
 	}
-	if (strings.TrimSpace(cert0) == "" || strings.TrimSpace(key0) == "") && l.ID != 0 {
+	if (strings.TrimSpace(cert0) == "" || strings.TrimSpace(key0) == "") && l.ID != 0 && protocolNeedsServerCertificate(proto, cfg) {
 		if c, k, ok := certstore.Load(l.ID); ok {
 			cfg["certificate"] = c
 			cfg["private-key"] = k

@@ -162,6 +162,33 @@ func ResolveSSClientPassword(cfg map[string]interface{}, username string) (strin
 	return userPSK, true
 }
 
+// ResolveSSClientPasswordForSubscription is the export-path variant of
+// ResolveSSClientPassword. The panel binds subscriptions to ProxyUser rows
+// whose Username is the panel account name, while the listener `users` map
+// keys are whatever the admin typed into the listener form. When the two
+// disagree, emitting the bare server PSK makes every 2022 client fail the
+// handshake with no visible reason, so:
+//
+//  1. exact username match wins (the normal, documented layout);
+//  2. a users map with exactly one entry is treated as "this is the only
+//     account on the listener" and resolved by position — there is no other
+//     subscriber it could belong to;
+//  3. anything ambiguous (multiple entries, no match) falls back to nothing so
+//     the caller can keep the config secret instead of inventing a key.
+func ResolveSSClientPasswordForSubscription(cfg map[string]interface{}, username string) (string, bool) {
+	if pass, ok := ResolveSSClientPassword(cfg, username); ok {
+		return pass, true
+	}
+	users, ok := SSConfigUsers(cfg)
+	if !ok || len(users) != 1 {
+		return "", false
+	}
+	for name := range users {
+		return ResolveSSClientPassword(cfg, name)
+	}
+	return "", false
+}
+
 func strValue(v interface{}) string {
 	s, _ := v.(string)
 	return s

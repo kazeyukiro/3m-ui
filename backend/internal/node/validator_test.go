@@ -50,8 +50,20 @@ func TestValidateNodeRejectsTuicV4V5Mix(t *testing.T) {
 }
 func TestValidateNodeRejectsAnyTLSReality(t *testing.T) {
 	err := ValidateNode(validNode("anytls", `{"users":{"u":"password"},"reality-config":{"dest":"example.com:443"}}`))
-	if err == nil || !strings.Contains(err.Error(), "unsupported field") {
-		t.Fatalf("expected AnyTLS schema rejection, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "mihomo does not support REALITY on AnyTLS") {
+		t.Fatalf("expected AnyTLS REALITY kernel-boundary error, got %v", err)
+	}
+}
+func TestValidateNodeRejectsVmessXHTTP(t *testing.T) {
+	err := ValidateNode(validNode("vmess", `{"users":[{"username":"u","uuid":"00000000-0000-0000-0000-000000000001"}],"xhttp-config":{"path":"/x"}}`))
+	if err == nil || !strings.Contains(err.Error(), "mihomo only supports XHTTP on VLESS") {
+		t.Fatalf("expected VMess XHTTP kernel-boundary error, got %v", err)
+	}
+}
+func TestValidateNodeRejectsTrojanXHTTP(t *testing.T) {
+	err := ValidateNode(validNode("trojan", `{"users":[{"username":"u","password":"p"}],"xhttp-config":{"path":"/x"}}`))
+	if err == nil || !strings.Contains(err.Error(), "mihomo only supports XHTTP on VLESS") {
+		t.Fatalf("expected Trojan XHTTP kernel-boundary error, got %v", err)
 	}
 }
 func TestValidateNodeAcceptsVlessReality(t *testing.T) {

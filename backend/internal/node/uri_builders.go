@@ -218,6 +218,14 @@ func transportParams(cfg map[string]interface{}) map[string]string {
 func shadowsocksURIs(name, host, port string, cfg map[string]interface{}) ([]string, error) {
 	cipher, _ := cfg["cipher"].(string)
 	password, _ := cfg["password"].(string)
+	// Multi-user listeners keep the per-subscriber key in `users`. A link on
+	// the listener page has no subscriber identity, so only an unambiguous
+	// users map (exactly one entry) can be resolved: 2022 then needs
+	// "serverPSK:userPSK" and legacy AEAD needs the user PSK alone. With
+	// several users the subscription path resolves per username instead.
+	if pass, ok := protocol.ResolveSSClientPasswordForSubscription(cfg, ""); ok {
+		password = pass
+	}
 	if cipher == "" || password == "" {
 		return nil, fmt.Errorf("shadowsocks listener requires cipher and password for URI export")
 	}
@@ -233,6 +241,42 @@ func shadowsocksURIs(name, host, port string, cfg map[string]interface{}) ([]str
 		params["plugin"] = plugin
 	}
 	return []string{addName(query("ss://"+encoded+"@"+netutil.JoinHostPort(host, port), params), name)}, nil
+}
+
+// shadowTLSURIParams exposes an enabled ShadowTLS wrapper using the parameter
+// names Loon documents (shadow-tls-password / -sni / -version). Other clients
+// ignore unknown query fields; Loon needs them or it renders a plain TLS node
+// that never completes the wrapper handshake. SS keeps carrying the same data
+// in its SIP003 plugin string, so this is only used by the non-SS protocols.
+func shadowTLSURIParams(cfg map[string]interface{}) map[string]string {
+	stls, ok := cfg["shadow-tls"].(map[string]interface{})
+	if !ok || !cfgBool(stls["enable"]) {
+		return nil
+	}
+	out := map[string]string{}
+	if pwd := configString(stls, "password"); pwd != "" {
+		out["shadow-tls-password"] = pwd
+	} else if users, ok := stls["users"].([]interface{}); ok && len(users) > 0 {
+		if u, ok := users[0].(map[string]interface{}); ok {
+			if pwd := configString(u, "password"); pwd != "" {
+				out["shadow-tls-password"] = pwd
+			}
+		}
+	}
+	if out["shadow-tls-password"] == "" {
+		return nil
+	}
+	if hs, ok := stls["handshake"].(map[string]interface{}); ok {
+		if dest := configString(hs, "dest"); dest != "" {
+			out["shadow-tls-sni"] = stripURIHostPort(dest)
+		}
+	}
+	if version := configString(stls, "version"); version != "" {
+		out["shadow-tls-version"] = version
+	} else {
+		out["shadow-tls-version"] = "3"
+	}
+	return out
 }
 
 // shadowsocksPluginValue builds the SIP003 plugin string for the wrappers a
@@ -413,6 +457,9 @@ func vlessURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 		for k, v := range transportParams(cfg) {
 			params[k] = v
 		}
+		for k, v := range shadowTLSURIParams(cfg) {
+			params[k] = v
+		}
 		// Vision flow is TCP-only. Ask the transport rather than the config: a
 		// listener switched to ws/grpc/xhttp keeps its old flow in storage, and
 		// exporting it produces a link no client can use.
@@ -468,6 +515,9 @@ func vmessURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 		}
 		cipher := stringValue(cfg["cipher"], "auto")
 		obj := map[string]string{"v": "2", "ps": name, "add": host, "port": port, "id": uuid, "aid": aid, "scy": cipher, "net": "tcp", "type": "none"}
+		for k, v := range shadowTLSURIParams(cfg) {
+			obj[k] = v
+		}
 		tlsOpts := tlsParams(cfg, host)
 		if tlsOpts["security"] == "tls" {
 			obj["tls"] = "tls"
@@ -546,6 +596,9 @@ func trojanURIs(name, host, port string, cfg map[string]interface{}) ([]string, 
 		}
 		params := tlsParams(cfg, host)
 		for k, v := range transportParams(cfg) {
+			params[k] = v
+		}
+		for k, v := range shadowTLSURIParams(cfg) {
 			params[k] = v
 		}
 		if params["security"] == "" {
@@ -798,6 +851,9 @@ func anytlsURIs(name, host, port string, cfg map[string]interface{}) ([]string, 
 			return nil, fmt.Errorf("anytls user %q has empty password", username)
 		}
 		params := map[string]string{}
+		for k, v := range shadowTLSURIParams(cfg) {
+			params[k] = v
+		}
 		if sni != "" {
 			params["sni"] = sni
 		}

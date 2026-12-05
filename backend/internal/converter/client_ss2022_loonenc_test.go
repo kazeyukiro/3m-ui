@@ -68,6 +68,47 @@ func TestListenerToProxiesSSWithoutUsersKeepsConfigSecret(t *testing.T) {
 	}
 }
 
+// A listener whose users key differs from the panel account name still has
+// exactly one subscriber, so the export must resolve it by position instead
+// of silently emitting the server PSK alone (clients then failed to
+// authenticate with no visible reason).
+func TestListenerToProxiesSS2022SingleUserMismatchedName(t *testing.T) {
+	l := models.Listener{
+		Name:     "ss-2022",
+		Protocol: "shadowsocks",
+		Port:     "21003",
+		Config:   `{"cipher":"2022-blake3-aes-128-gcm","password":"srv-psk","users":{"ss-node-user":"u-psk"}}`,
+	}
+	creds := []user.Credential{{Username: "alice", Password: "panel-pw"}}
+	proxies, err := listenerToProxies(l, "1.2.3.4", creds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := proxies[0]["password"]; got != "srv-psk:u-psk" {
+		t.Fatalf("password = %v, want srv-psk:u-psk", got)
+	}
+}
+
+// With several users and no name match the key is ambiguous. The export must
+// keep the server PSK — never the panel account password, which no
+// server-side SS account accepts.
+func TestListenerToProxiesSSMultiUserAmbiguousKeepsServerPSK(t *testing.T) {
+	l := models.Listener{
+		Name:     "ss-2022",
+		Protocol: "shadowsocks",
+		Port:     "21003",
+		Config:   `{"cipher":"2022-blake3-aes-128-gcm","password":"srv-psk","users":{"a":"a-psk","b":"b-psk"}}`,
+	}
+	creds := []user.Credential{{Username: "alice", Password: "panel-pw"}}
+	proxies, err := listenerToProxies(l, "1.2.3.4", creds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := proxies[0]["password"]; got != "srv-psk" {
+		t.Fatalf("password = %v, want the server PSK (never the panel password)", got)
+	}
+}
+
 // docs/Node "VLESS Encryption" example: mode, rtt, padding and public keys are
 // separate Loon arguments; the client string keeps them dot-joined.
 func TestRenderLoonVLESSEncryption(t *testing.T) {

@@ -272,15 +272,16 @@ func (ShadowsocksCompiler) BuildShare(in ShareInput) (Share, error) {
 		// Explicit multi-user (mihomo v1.19.34): the client password comes
 		// from the users map, not from the panel user credential. For
 		// 2022-blake3-aes-* the client uses "serverPSK:userPSK".
-		userPSK, ok := spec.Users[strings.TrimSpace(in.User.Username)]
-		if !ok || userPSK == "" {
-			return Share{}, fmt.Errorf("shadowsocks multi-user: no password configured for %q", in.User.Username)
+		cfg := map[string]interface{}{
+			"cipher":   spec.Cipher,
+			"password": spec.Password,
+			"users":    spec.Users,
 		}
-		if IsSS2022MultiUserCipher(spec.Cipher) {
-			pass = spec.Password + ":" + userPSK
-		} else {
-			pass = userPSK
+		resolved, ok := ResolveSSClientPasswordForSubscription(cfg, in.User.Username)
+		if !ok {
+			return Share{}, fmt.Errorf("shadowsocks multi-user: no password configured for %q (users keys must match the panel username, or the listener must have exactly one user)", in.User.Username)
 		}
+		pass = resolved
 	} else if pass == "" {
 		pass = spec.Password
 	}

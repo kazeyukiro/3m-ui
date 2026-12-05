@@ -406,6 +406,15 @@ func mihomoProxyToSingbox(p map[string]interface{}) (map[string]interface{}, str
 	if name == "" {
 		name = "proxy"
 	}
+	// sing-box has no ShadowTLS transport (the ss plugin list is obfs-local /
+	// v2ray-plugin only). A node emitted without the wrapper cannot connect,
+	// so return nil and let the caller list it as skipped.
+	if _, ok := p["shadow-tls-opts"]; ok {
+		return nil, ""
+	}
+	if plugin, _ := p["plugin"].(string); strings.EqualFold(strings.TrimSpace(plugin), "shadow-tls") {
+		return nil, ""
+	}
 	server, _ := p["server"].(string)
 	port := toInt(p["port"])
 	if server == "" || port == 0 {
