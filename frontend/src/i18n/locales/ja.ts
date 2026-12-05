@@ -345,6 +345,7 @@ export default {
     "cloned": "複製しました",
     "templateCreated": "テンプレートを作成しました",
     "instantiated": "テンプレートからリスナーを作成しました",
+    "batch": "一括操作",
     "batchDone": "一括操作が完了しました",
     "templates": "リスナーテンプレート",
     "templateName": "テンプレート名",

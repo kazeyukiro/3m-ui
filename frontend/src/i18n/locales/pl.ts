@@ -345,6 +345,7 @@ export default {
     "cloned": "Sklonowano",
     "templateCreated": "Utworzono szablon",
     "instantiated": "Utworzono listener z szablonu",
+    "batch": "Wsadowo",
     "batchDone": "Operacja zbiorcza zakończona",
     "templates": "Szablony listenerów",
     "templateName": "Nazwa szablonu",

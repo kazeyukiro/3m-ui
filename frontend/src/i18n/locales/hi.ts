@@ -345,6 +345,7 @@ export default {
     "cloned": "क्लोन किया गया",
     "templateCreated": "टेम्पलेट बनाया गया",
     "instantiated": "टेम्पलेट से सुनने वाला बनाया गया",
+    "batch": "बैच",
     "batchDone": "बैच ऑपरेशन पूरा हुआ",
     "templates": "सुनने वाले टेम्पलेट",
     "templateName": "टेम्पलेट नाम",

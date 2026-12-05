@@ -423,8 +423,57 @@ const Users: React.FC = () => {
     </Button>
   );
 
-  // Plain block (not antd Space) so `.page-toolbar`'s phone grid applies:
-  // search spans a row, the primary action spans a row, the rest split 2-up.
+  // Six batch buttons used to wrap onto a second line at 1280px and push the
+  // create actions down with them. Collapse them into one menu so search +
+  // create always share a single row; on phones the menu takes one grid cell.
+  const batchMenuItems = [
+    { key: 'enable', label: t('users.batchEnable') || 'Enable', disabled: !selectedRowKeys.length, onClick: () => onBatch('enable') },
+    { key: 'disable', label: t('users.batchDisable') || 'Disable', disabled: !selectedRowKeys.length, onClick: () => onBatch('disable') },
+    { key: 'reset', label: t('users.batchResetTraffic') || 'Reset traffic', disabled: !selectedRowKeys.length, onClick: () => onBatch('reset-traffic') },
+    {
+      key: 'extend',
+      label: t('users.batchExtend') || 'Extend days',
+      disabled: !selectedRowKeys.length,
+      onClick: () => {
+        const days = Number(window.prompt(t('users.batchExtendPrompt') || 'Extend by how many days?', '30') || 0);
+        if (days > 0) onBatch('extend-days', { days });
+      },
+    },
+    {
+      key: 'addtf',
+      label: t('users.batchAddTraffic') || 'Add traffic',
+      disabled: !selectedRowKeys.length,
+      onClick: () => {
+        const gb = Number(window.prompt(t('users.batchAddTrafficPrompt') || 'Add how many GiB to limit?', '10') || 0);
+        if (gb > 0) onBatch('add-traffic', { traffic_gb: gb });
+      },
+    },
+    { type: 'divider' as const },
+    {
+      key: 'del',
+      danger: true,
+      label: t('users.batchDelete') || 'Delete selected',
+      disabled: !selectedRowKeys.length,
+      onClick: () => {
+        Modal.confirm({
+          title: t('users.batchDeleteConfirm') || 'Delete selected users?',
+          onOk: () => onBatch('delete'),
+        });
+      },
+    },
+    {
+      key: 'depleted',
+      danger: true,
+      label: t('users.deleteDepleted') || 'Delete depleted',
+      onClick: () => {
+        Modal.confirm({
+          title: t('users.deleteDepletedConfirm') || 'Delete all expired / over-quota users?',
+          onOk: onDeleteDepleted,
+        });
+      },
+    },
+  ];
+
   const userToolbar = (
     <div className={`page-toolbar users-toolbar${isMobile ? '' : ' card-extra-toolbar'}`}>
       <Input.Search
@@ -434,107 +483,11 @@ const Users: React.FC = () => {
         onChange={(e) => { if (!e.target.value) setKeyword(''); }}
         style={{ width: isMobile ? '100%' : 200 }}
       />
-      {isMobile ? (
-        <>
-          {quickCreateButton}
-          {createUserButton}
-          <Dropdown
-            menu={{
-              items: [
-                { key: 'enable', label: t('users.batchEnable') || 'Enable', disabled: !selectedRowKeys.length, onClick: () => onBatch('enable') },
-                { key: 'disable', label: t('users.batchDisable') || 'Disable', disabled: !selectedRowKeys.length, onClick: () => onBatch('disable') },
-                { key: 'reset', label: t('users.batchResetTraffic') || 'Reset traffic', disabled: !selectedRowKeys.length, onClick: () => onBatch('reset-traffic') },
-                {
-                  key: 'extend',
-                  label: t('users.batchExtend') || 'Extend days',
-                  disabled: !selectedRowKeys.length,
-                  onClick: () => {
-                    const days = Number(window.prompt(t('users.batchExtendPrompt') || 'Extend by how many days?', '30') || 0);
-                    if (days > 0) onBatch('extend-days', { days });
-                  },
-                },
-                {
-                  key: 'addtf',
-                  label: t('users.batchAddTraffic') || 'Add traffic',
-                  disabled: !selectedRowKeys.length,
-                  onClick: () => {
-                    const gb = Number(window.prompt(t('users.batchAddTrafficPrompt') || 'Add how many GiB to limit?', '10') || 0);
-                    if (gb > 0) onBatch('add-traffic', { traffic_gb: gb });
-                  },
-                },
-                { type: 'divider' },
-                {
-                  key: 'del',
-                  danger: true,
-                  label: t('users.batchDelete') || 'Delete selected',
-                  disabled: !selectedRowKeys.length,
-                  onClick: () => {
-                    Modal.confirm({
-                      title: t('users.batchDeleteConfirm') || 'Delete selected users?',
-                      onOk: () => onBatch('delete'),
-                    });
-                  },
-                },
-                {
-                  key: 'depleted',
-                  danger: true,
-                  label: t('users.deleteDepleted') || 'Delete depleted',
-                  onClick: () => {
-                    Modal.confirm({
-                      title: t('users.deleteDepletedConfirm') || 'Delete all expired / over-quota users?',
-                      onOk: onDeleteDepleted,
-                    });
-                  },
-                },
-              ],
-            }}
-          >
-            <Button>{t('users.batch') || 'Batch'} ({selectedRowKeys.length})</Button>
-          </Dropdown>
-        </>
-      ) : (
-        <>
-          {selectedRowKeys.length > 0 && (
-            <>
-              <Button onClick={() => onBatch('enable')}>{t('users.batchEnable') || 'Enable'}</Button>
-              <Button onClick={() => onBatch('disable')}>{t('users.batchDisable') || 'Disable'}</Button>
-              <Button onClick={() => onBatch('reset-traffic')}>{t('users.batchResetTraffic') || 'Reset traffic'}</Button>
-              <Button
-                onClick={() => {
-                  const days = Number(window.prompt(t('users.batchExtendPrompt') || 'Extend by how many days?', '30') || 0);
-                  if (days > 0) onBatch('extend-days', { days });
-                }}
-              >
-                {t('users.batchExtend') || 'Extend days'}
-              </Button>
-              <Button
-                onClick={() => {
-                  const gb = Number(window.prompt(t('users.batchAddTrafficPrompt') || 'Add how many GiB to limit?', '10') || 0);
-                  if (gb > 0) onBatch('add-traffic', { traffic_gb: gb });
-                }}
-              >
-                {t('users.batchAddTraffic') || 'Add traffic'}
-              </Button>
-              <Popconfirm
-                title={t('users.batchDeleteConfirm') || 'Delete selected users?'}
-                onConfirm={() => onBatch('delete')}
-              >
-                <Button danger icon={<IconDelete />}>{t('users.batchDelete') || 'Delete selected'}</Button>
-              </Popconfirm>
-            </>
-          )}
-          <Popconfirm
-            title={t('users.deleteDepletedConfirm') || 'Delete all expired / over-quota users?'}
-            onConfirm={onDeleteDepleted}
-          >
-            <Button danger icon={<IconDelete />}>
-              {t('users.deleteDepleted') || 'Delete depleted'}
-            </Button>
-          </Popconfirm>
-          {createUserButton}
-          {quickCreateButton}
-        </>
-      )}
+      <Dropdown menu={{ items: batchMenuItems }} trigger={['click']}>
+        <Button>{t('users.batch') || 'Batch'} ({selectedRowKeys.length})</Button>
+      </Dropdown>
+      {createUserButton}
+      {quickCreateButton}
     </div>
   );
 

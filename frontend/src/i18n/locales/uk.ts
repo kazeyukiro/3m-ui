@@ -345,6 +345,7 @@ export default {
     "cloned": "Склоновано",
     "templateCreated": "Шаблон створено",
     "instantiated": "Слухача створено зі шаблону",
+    "batch": "Пакетно",
     "batchDone": "Пакетну операцію завершено",
     "templates": "Шаблони слухачів",
     "templateName": "Назва шаблону",

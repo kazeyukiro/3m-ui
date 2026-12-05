@@ -345,6 +345,7 @@ export default {
     "cloned": "Geklont",
     "templateCreated": "Vorlage erstellt",
     "instantiated": "Listener aus Vorlage erstellt",
+    "batch": "Stapel",
     "batchDone": "Stapelvorgang abgeschlossen",
     "templates": "Listener-Vorlagen",
     "templateName": "Vorlagenname",

@@ -345,6 +345,7 @@ export default {
     "cloned": "Klonlandı",
     "templateCreated": "Şablon oluşturuldu",
     "instantiated": "Şablondan listener oluşturuldu",
+    "batch": "Toplu",
     "batchDone": "Toplu işlem tamamlandı",
     "templates": "Listener şablonları",
     "templateName": "Şablon adı",

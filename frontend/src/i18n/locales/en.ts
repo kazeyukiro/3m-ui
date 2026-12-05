@@ -373,6 +373,7 @@ export default {
     "cloned": "Cloned",
     "templateCreated": "Template created",
     "instantiated": "Listener created from template",
+    "batch": "Batch",
     "batchDone": "Batch operation completed",
     "templates": "Listener Templates",
     "templateName": "Template name",

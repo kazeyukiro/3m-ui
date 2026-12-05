@@ -345,6 +345,7 @@ export default {
     "cloned": "โคลนแล้ว",
     "templateCreated": "สร้างเทมเพลตแล้ว",
     "instantiated": "สร้าง listener จากเทมเพลตแล้ว",
+    "batch": "ชุด",
     "batchDone": "ดำเนินการแบบกลุ่มเสร็จแล้ว",
     "templates": "เทมเพลต listener",
     "templateName": "ชื่อเทมเพลต",

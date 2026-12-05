@@ -345,6 +345,7 @@ export default {
     "cloned": "복제되었습니다",
     "templateCreated": "템플릿이 생성되었습니다",
     "instantiated": "템플릿에서 리스너를 생성했습니다",
+    "batch": "일괄 작업",
     "batchDone": "일괄 작업이 완료되었습니다",
     "templates": "리스너 템플릿",
     "templateName": "템플릿 이름",

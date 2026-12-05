@@ -191,7 +191,10 @@ const Listeners: React.FC = () => {
       if (e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED') return;
       const msg = e?.message || t('common.error');
       setSubmitError(msg);
-      message.error(msg);
+      // The alert inside the modal carries the full core error. A toast with
+      // the same long text would span the viewport and repeat it, so only short
+      // errors (validation, name conflicts) keep their detail in the toast.
+      message.error(msg.length > 160 ? runtimeText.failed : msg);
       void load(false);
     } finally {
       submittingRef.current = false;
@@ -305,15 +308,56 @@ const columns = [
   const listenerToolbar = (
     <div className={`page-toolbar listener-toolbar${headerToolbar ? ' card-extra-toolbar' : ''}`}>
       <Input.Search allowClear placeholder={t('common.search')} onSearch={setKeyword} onChange={(e) => { if (!e.target.value) setKeyword(''); }} style={{ width: isMobile ? '100%' : 180 }} />
-      {selectedRowKeys.length > 0 && <div className="listener-batch">
-        <Button icon={<IconCert />} onClick={() => { certForm.resetFields(); setCertModalOpen(true); }}>{t('listeners.applyCert') || 'Apply cert'}</Button>
-        <Button icon={<IconPower />} onClick={() => batchEnabled(true)}>{t('listeners.enableSelected')}</Button>
-        <Button icon={<IconBan />} onClick={() => batchEnabled(false)}>{t('listeners.disableSelected')}</Button>
-      </div>}
-      <Button onClick={() => { load(); }} icon={<IconRefreshList />}>{t('common.refresh')}</Button>
-      <Button icon={<IconRocket />} onClick={() => setOneClickOpen(true)}>{t('listeners.oneClick')}</Button>
-      <Button icon={<IconQuickCreate />} onClick={openQuick}>{t('listeners.quickCreate', 'Quick create')}</Button>
-      <Button icon={<IconAddNode />} onClick={openCreate}>{t('listeners.create')}</Button>
+      {selectedRowKeys.length > 0 && (isMobile ? (
+        <div className="listener-batch">
+          <Button icon={<IconCert />} onClick={() => { certForm.resetFields(); setCertModalOpen(true); }}>{t('listeners.applyCert') || 'Apply cert'}</Button>
+          <Button icon={<IconPower />} onClick={() => batchEnabled(true)}>{t('listeners.enableSelected')}</Button>
+          <Button icon={<IconBan />} onClick={() => batchEnabled(false)}>{t('listeners.disableSelected')}</Button>
+        </div>
+      ) : (
+        <Dropdown
+          trigger={['click']}
+          menu={{
+            items: [
+              { key: 'cert', icon: <IconCert />, label: t('listeners.applyCert') || 'Apply cert', onClick: () => { certForm.resetFields(); setCertModalOpen(true); } },
+              { key: 'enable', icon: <IconPower />, label: t('listeners.enableSelected'), onClick: () => batchEnabled(true) },
+              { key: 'disable', icon: <IconBan />, label: t('listeners.disableSelected'), onClick: () => batchEnabled(false) },
+            ],
+          }}
+        >
+          <Button>{t('listeners.batch', 'Batch')} ({selectedRowKeys.length})</Button>
+        </Dropdown>
+      ))}
+      <Button
+        onClick={() => { load(); }}
+        icon={<IconRefreshList />}
+        title={t('common.refresh')}
+        aria-label={t('common.refresh')}
+      >
+        {t('common.refresh')}
+      </Button>
+      {isMobile ? (
+        <>
+          <Button icon={<IconRocket />} onClick={() => setOneClickOpen(true)}>{t('listeners.oneClick')}</Button>
+          <Button icon={<IconQuickCreate />} onClick={openQuick}>{t('listeners.quickCreate', 'Quick create')}</Button>
+          <Button icon={<IconAddNode />} onClick={openCreate}>{t('listeners.create')}</Button>
+        </>
+      ) : (
+        // Three overlapping create paths wrap the toolbar on 1080p and in
+        // long locales; one menu keeps search + refresh reachable.
+        <Dropdown
+          trigger={['click']}
+          menu={{
+            items: [
+              { key: 'oneclick', icon: <IconRocket />, label: t('listeners.oneClick'), onClick: () => setOneClickOpen(true) },
+              { key: 'quick', icon: <IconQuickCreate />, label: t('listeners.quickCreate', 'Quick create'), onClick: openQuick },
+              { key: 'create', icon: <IconAddNode />, label: t('listeners.create'), onClick: openCreate },
+            ],
+          }}
+        >
+          <Button icon={<IconAddNode />}>{t('common.create')}</Button>
+        </Dropdown>
+      )}
     </div>
   );
   return <div>

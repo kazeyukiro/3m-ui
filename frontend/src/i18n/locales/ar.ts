@@ -345,6 +345,7 @@ export default {
     "cloned": "تم الاستنساخ",
     "templateCreated": "تم إنشاء القالب",
     "instantiated": "تم إنشاء المستمع من القالب",
+    "batch": "دفعة",
     "batchDone": "اكتملت العملية الجماعية",
     "templates": "قوالب المستمعين",
     "templateName": "اسم القالب",

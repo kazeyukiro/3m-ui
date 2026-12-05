@@ -345,6 +345,7 @@ export default {
     "cloned": "Dikloning",
     "templateCreated": "Templat dibuat",
     "instantiated": "Listener dibuat dari templat",
+    "batch": "Massal",
     "batchDone": "Operasi batch selesai",
     "templates": "Templat listener",
     "templateName": "Nama templat",

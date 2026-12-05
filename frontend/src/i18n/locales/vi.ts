@@ -345,6 +345,7 @@ export default {
     "cloned": "Đã nhân bản",
     "templateCreated": "Đã tạo mẫu",
     "instantiated": "Đã tạo listener từ mẫu",
+    "batch": "Hàng loạt",
     "batchDone": "Thao tác hàng loạt hoàn tất",
     "templates": "Mẫu listener",
     "templateName": "Tên mẫu",

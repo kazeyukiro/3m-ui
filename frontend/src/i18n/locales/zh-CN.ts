@@ -373,6 +373,7 @@ export default {
     "cloned": "克隆成功",
     "templateCreated": "模板创建成功",
     "instantiated": "已从模板创建入站",
+    "batch": "批量操作",
     "batchDone": "批量操作完成",
     "templates": "入站模板",
     "templateName": "模板名称",

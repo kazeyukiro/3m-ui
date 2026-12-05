@@ -345,6 +345,7 @@ export default {
     "cloned": "克隆成功",
     "templateCreated": "範本建立成功",
     "instantiated": "已从範本建立入站",
+    "batch": "批量操作",
     "batchDone": "批量操作完成",
     "templates": "入站範本",
     "templateName": "範本名称",

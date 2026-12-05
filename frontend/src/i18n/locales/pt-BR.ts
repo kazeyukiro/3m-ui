@@ -345,6 +345,7 @@ export default {
     "cloned": "Clonado",
     "templateCreated": "Modelo criado",
     "instantiated": "Listener criado a partir do modelo",
+    "batch": "Lote",
     "batchDone": "Operação em lote concluída",
     "templates": "Modelos de listener",
     "templateName": "Nome do modelo",

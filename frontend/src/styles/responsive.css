@@ -1039,8 +1039,18 @@ html.dark .app-header-bar,
 /* Listeners: when the toolbar sits in the card body and the window is too
    narrow for one line, the search field takes its own row so the four
    actions stay together instead of leaving one button orphaned. */
-@media (min-width: 768px) and (max-width: 1049px) {
+@media (min-width: 768px) and (max-width: 859px) {
   .page-toolbar.listener-toolbar:not(.card-extra-toolbar) .ant-input-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+
+/* Users: at 768–859 the card header is too narrow for search + batch + both
+   create buttons; give search its own row so the three buttons stay together
+   instead of orphaning the primary action. */
+@media (min-width: 768px) and (max-width: 859px) {
+  .page-toolbar.users-toolbar .ant-input-search {
     flex: 1 1 100%;
     max-width: none;
   }
