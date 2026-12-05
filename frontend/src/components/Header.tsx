@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layout, Button, Space, Tag, Dropdown, Typography } from 'antd';
+import { Layout, Button, Tag, Dropdown, Typography } from 'antd';
 import {
   IconMenuClose,
   IconMenuOpen,

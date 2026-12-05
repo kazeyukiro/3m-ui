@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Card, Table, Tag, Space, Statistic, Row, Col, message, Button } from 'antd';
 import { IconRefreshList } from '../icons';
 import { fetchTrafficStatus, fetchTrafficUsers, fetchConnections, UserTraffic, ConnectionView, TrafficStatus } from '../api/traffic';
@@ -6,6 +6,7 @@ import { useI18n } from '../i18n';
 import PageHeader from '../components/PageHeader';
 import useIsMobile from '../hooks/useIsMobile';
 import { formatBytes } from '../utils/format';
+import { startVisiblePolling } from '../utils/visiblePolling';
 
 const TrafficPage: React.FC = () => {
   const { t } = useI18n();
@@ -15,25 +16,30 @@ const TrafficPage: React.FC = () => {
   const [connections, setConnections] = useState<ConnectionView[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const load = async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [s, u, c] = await Promise.all([fetchTrafficStatus(), fetchTrafficUsers(), fetchConnections()]);
       setStatus(s);
       setUsers(u || []);
       setConnections(c || []);
     } catch (e: any) {
-      message.error(e.message || t('common.error'));
+      // A failing 8s poll used to raise the same toast forever. Keep the last
+      // snapshot on screen and only report failures for explicit refreshes.
+      if (!silent) message.error(e.message || t('common.error'));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [t]);
 
   useEffect(() => {
-    load();
-    const id = window.setInterval(load, 8000);
-    return () => window.clearInterval(id);
-  }, []);
+    void load();
+  }, [load]);
+
+  useEffect(
+    () => startVisiblePolling(() => load(true), 8000),
+    [load],
+  );
 
   const userColumns = [
     { title: t('users.username'), dataIndex: 'username', key: 'username' },
@@ -100,38 +106,38 @@ const TrafficPage: React.FC = () => {
     <div>
       <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 16 }}>
         <PageHeader title={t('traffic.title')} subtitle={t('traffic.subtitle')} />
-        <Button icon={<IconRefreshList />} onClick={load} loading={loading}>
+        <Button icon={<IconRefreshList />} onClick={() => void load()} loading={loading}>
           {t('common.refresh')}
         </Button>
       </Space>
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} md={6}>
-          <Card size={isMobile ? "small" : "default"}>
+          <Card size={isMobile ? "small" : "medium"}>
             <Statistic title={t('traffic.uploadRate')} value={formatBytes(status?.upload_rate || 0) + '/s'} />
           </Card>
         </Col>
         <Col xs={12} md={6}>
-          <Card size={isMobile ? "small" : "default"}>
+          <Card size={isMobile ? "small" : "medium"}>
             <Statistic title={t('traffic.downloadRate')} value={formatBytes(status?.download_rate || 0) + '/s'} />
           </Card>
         </Col>
         <Col xs={12} md={6}>
-          <Card size={isMobile ? "small" : "default"}>
+          <Card size={isMobile ? "small" : "medium"}>
             <Statistic title={t('traffic.connections')} value={status?.connections || connections.length} />
           </Card>
         </Col>
         <Col xs={12} md={6}>
-          <Card size={isMobile ? "small" : "default"}>
+          <Card size={isMobile ? "small" : "medium"}>
             <Statistic title={t('traffic.onlineUsers')} value={users.filter((u) => u.online).length} />
           </Card>
         </Col>
       </Row>
-      <Card size={isMobile ? "small" : "default"} title={t('traffic.byUser')} style={{ marginBottom: 16 }}>
+      <Card size={isMobile ? "small" : "medium"} title={t('traffic.byUser')} style={{ marginBottom: 16 }}>
         <Table rowKey="user_id" loading={loading} dataSource={users} columns={userColumns} scroll={{ x: 720 }} size={isMobile ? "small" : "middle"} />
       </Card>
-      <Card size={isMobile ? "small" : "default"} title={t('traffic.connections')}>
+      <Card size={isMobile ? "small" : "medium"} title={t('traffic.connections')}>
         <Table
-          rowKey={(r, i) => r.id || String(i)}
+          rowKey={(r) => r.id || `${r.username || ""}-${r.start || ""}-${r.listener_id ?? ""}-${r.rule || ""}`}
           loading={loading}
           dataSource={connections}
           columns={connColumns}

@@ -16,7 +16,6 @@ import { useI18n, fieldTip } from '../i18n';
 import PageHeader from '../components/PageHeader';
 import useIsMobile from '../hooks/useIsMobile';
 import { useNavigate } from 'react-router-dom';
-import { copyText } from '../utils/clipboard';
 import { formatBytes } from '../utils/format';
 
 const Users: React.FC = () => {
@@ -50,13 +49,22 @@ const Users: React.FC = () => {
   const [selectedRemoteIds, setSelectedRemoteIds] = useState<number[]>([]);
   const [bindLoading, setBindLoading] = useState(false);
 
+  // "Online" is derived from last_seen < 5 min. Reading Date.now() during
+  // render is impure and, worse, never expires while the page sits idle. A
+  // once-a-minute tick keeps the badge honest after a user disconnects.
+  const [nowTs, setNowTs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const isUserOnline = (r: ProxyUser) => {
     if (r.online) return true;
     const ls = (r as any).last_seen || (r as any).last_seen_at;
     if (!ls) return false;
     const t0 = new Date(ls).getTime();
     if (!Number.isFinite(t0)) return false;
-    return Date.now() - t0 < 5 * 60_000;
+    return nowTs - t0 < 5 * 60_000;
   };
 
     const load = async () => {
@@ -202,6 +210,11 @@ const Users: React.FC = () => {
   };
 
   const openEdit = (record: ProxyUser) => {
+    // Reset the in-flight guard as well: a previous failed submit can leave it
+    // set, and every edit entry point (desktop row, mobile card, mobile menu)
+    // must start from the same clean state.
+    submittingRef.current = false;
+    setSubmitting(false);
     setEditing(record);
     const limitGB =
       record.traffic_limit && record.traffic_limit > 0
@@ -522,31 +535,7 @@ const Users: React.FC = () => {
                       />
                       <div
                         className="mobile-entity-card-body"
-                        onClick={() => {
-                          submittingRef.current = false;
-    setSubmitting(false);
-    setEditing(record);
-                          form.setFieldsValue({
-                            username: record.username,
-                            password: undefined,
-                            enabled: record.enabled,
-                            traffic_limit: record.traffic_limit
-                              ? Number((record.traffic_limit / (1024 ** 3)).toFixed(2))
-                              : 0,
-                            expire_time:
-                              record.expire_time && !String(record.expire_time).startsWith('0001')
-                                ? dayjs(record.expire_time)
-                                : undefined,
-                            ip_limit: record.ip_limit || 0,
-                                                        sub_pull_limit: record.sub_pull_limit || 0,
-                            remark: record.remark,
-                            group: record.group || '',
-                            tags: record.tags || '',
-                            traffic_reset_days: record.traffic_reset_days || 0,
-                            expire_renew_days: record.expire_renew_days || 0,
-                          });
-                          setModalOpen(true);
-                        }}
+                        onClick={() => openEdit(record)}
                       >
                         <div className="mobile-entity-title">
                           {record.username}
@@ -594,29 +583,7 @@ const Users: React.FC = () => {
                               key: 'edit',
                               icon: <IconEdit />,
                               label: t('common.edit'),
-                              onClick: () => {
-                                setEditing(record);
-                                form.setFieldsValue({
-                                  username: record.username,
-                                  password: undefined,
-                                  enabled: record.enabled,
-                                  traffic_limit: record.traffic_limit
-                                    ? Number((record.traffic_limit / (1024 ** 3)).toFixed(2))
-                                    : 0,
-                                  expire_time:
-                                    record.expire_time && !String(record.expire_time).startsWith('0001')
-                                      ? dayjs(record.expire_time)
-                                      : undefined,
-                                  ip_limit: record.ip_limit || 0,
-                                  sub_pull_limit: record.sub_pull_limit || 0,
-                                  remark: record.remark,
-                                  group: record.group || '',
-                                  tags: record.tags || '',
-                                  traffic_reset_days: record.traffic_reset_days || 0,
-                                  expire_renew_days: record.expire_renew_days || 0,
-                                });
-                                setModalOpen(true);
-                              },
+                              onClick: () => openEdit(record),
                             },
                             {
                               key: 'nodeTraffic',
@@ -687,9 +654,9 @@ const Users: React.FC = () => {
         confirmLoading={submitting}
         okButtonProps={{ disabled: submitting }}
         cancelButtonProps={{ disabled: submitting }}
-        maskClosable={!submitting}
+        mask={{ closable: !submitting }}
         keyboard={!submitting}
-        destroyOnClose
+        destroyOnHidden
         width={isMobile ? '100%' : 520}
         style={isMobile ? { top: 8, maxWidth: '100vw' } : undefined}
         className={isMobile ? 'mobile-full-modal' : undefined}
@@ -766,7 +733,7 @@ const Users: React.FC = () => {
         }}
         onOk={onBindSave}
         confirmLoading={bindLoading}
-        destroyOnClose
+        destroyOnHidden
         width={560}
       >
         <p style={{ marginBottom: 12, opacity: 0.65 }}>{t('users.bindHint')}</p>
@@ -814,7 +781,7 @@ const Users: React.FC = () => {
         onCancel={() => setNodeTrafficOpen(false)}
         footer={<Button onClick={() => setNodeTrafficOpen(false)}>{t('common.close') || 'Close'}</Button>}
         width={720}
-        destroyOnClose
+        destroyOnHidden
       >
         <p style={{ marginBottom: 12, color: 'var(--ant-color-text-secondary)', fontSize: 13 }}>
           {t('users.nodeTrafficHint') || 'Raw bytes per node; billed = raw × node traffic multiplier (counts toward user quota).'}
@@ -845,7 +812,7 @@ const Users: React.FC = () => {
         onOk={doQuickCreate}
         confirmLoading={quickSubmitting}
         okText={t('common.create', 'Create')}
-        destroyOnClose
+        destroyOnHidden
         width={isMobile ? '100%' : 480}
         style={isMobile ? { top: 12 } : undefined}
       >
@@ -875,11 +842,11 @@ const Users: React.FC = () => {
         onOk={() => setCredModal(false)}
         okText={t('common.close', 'Close')}
         cancelButtonProps={{ style: { display: 'none' } }}
-        destroyOnClose
+        destroyOnHidden
         width={isMobile ? '100%' : 520}
       >
         {credInfo && (
-          <Space direction="vertical" style={{ width: '100%' }} size="small">
+          <Space orientation="vertical" style={{ width: '100%' }} size="small">
             <div>
               <Typography.Text type="secondary">{t('users.username')}</Typography.Text>
               <Input

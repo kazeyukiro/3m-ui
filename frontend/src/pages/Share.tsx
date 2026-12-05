@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Button, Card, Collapse, Empty, Input, Select, Space, Spin, Tabs, Tag, Typography, message,
+  Alert, Button, Card, Collapse, Empty, Input, Select, Space, Spin, Tabs, Tag, message,
 } from 'antd';
-import { IconCopyAlt, IconQr, IconRotateToken, IconExternal, IconRefreshList } from '../icons';
+import { IconCopyAlt, IconRotateToken, IconExternal, IconRefreshList } from '../icons';
 import { useSearchParams } from 'react-router-dom';
 import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
@@ -15,8 +15,6 @@ import {
 } from '../api/users';
 import { exportNodeURI } from '../api/nodes';
 import QRCode from '../components/QRCode';
-
-const { Title, Paragraph } = Typography;
 
 function withTarget(base: string, target: string) {
   if (!base) return '';
@@ -67,6 +65,7 @@ const SharePage: React.FC = () => {
   const [uriMap, setUriMap] = useState<Record<number, { uris: string[]; hint?: string; loading?: boolean; error?: string }>>({});
   const [loading, setLoading] = useState(false);
   const [subLoading, setSubLoading] = useState(false);
+  const shareReqRef = useRef(0);
   const [shareTab, setShareTab] = useState(searchParams.get('tab') === 'uri' ? 'uri' : 'sub');
   useEffect(() => {
     const tab = searchParams.get('tab');
@@ -80,24 +79,32 @@ const SharePage: React.FC = () => {
     try {
       const list = await fetchUsers();
       setUsers(list || []);
-      const q = Number(searchParams.get('user') || 0);
+      // Read the initial ?user= from the live URL instead of closing over
+      // searchParams: making this callback depend on searchParams re-ran the
+      // whole user fetch every time the tab or selected user changed the query
+      // string (and could bounce the selection back to the first user).
+      const q = Number(new URLSearchParams(window.location.search).get('user') || 0);
       if (q > 0 && (list || []).some((u) => u.id === q)) {
         setUserId(q);
-      } else if (!userId && list?.length) {
-        setUserId(list[0].id);
+      } else if (list?.length) {
+        setUserId((current) => current ?? list[0].id);
       }
     } catch (e: any) {
       message.error(e.message || t('common.error'));
     } finally {
       setLoading(false);
     }
-  }, [searchParams, t]); // eslint-disable-line
+  }, [t]);
 
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
 
   const loadShare = useCallback(async (id: number) => {
+    // Switching users quickly used to let an older response land last and
+    // overwrite the newly selected user's URL/nodes. Only the latest request
+    // may commit its result.
+    const req = ++shareReqRef.current;
     setSubLoading(true);
     setShareUrl('');
     setNodes([]);
@@ -107,19 +114,29 @@ const SharePage: React.FC = () => {
         fetchUserSubscription(id),
         fetchUserNodes(id),
       ]);
+      if (req !== shareReqRef.current) return;
       setShareUrl(sub.url || '');
       setNodes(bound || []);
     } catch (e: any) {
+      if (req !== shareReqRef.current) return;
       message.error(e.message || t('common.error'));
     } finally {
-      setSubLoading(false);
+      if (req === shareReqRef.current) setSubLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
     if (userId) {
       loadShare(userId);
-      setSearchParams({ user: String(userId) }, { replace: true });
+      // Preserve ?tab= when switching users: replacing the whole query string
+      // used to silently drop the active tab from the URL, so a refresh (or a
+      // shared link) jumped back to the subscription tab.
+      setSearchParams((prev) => {
+        if (prev.get('user') === String(userId)) return prev;
+        const next = new URLSearchParams(prev);
+        next.set('user', String(userId));
+        return next;
+      }, { replace: true });
     }
   }, [userId]); // eslint-disable-line
 
@@ -164,7 +181,7 @@ const SharePage: React.FC = () => {
             type="info"
             showIcon
             style={{ marginBottom: isMobile ? 10 : 16 }}
-            message={t('share.subHint') || 'Copy into the client. Without ?target=, format follows User-Agent (Clash/Mihomo → YAML, v2rayNG → Base64, sing-box → JSON, Loon/Surge/Quantumult X → their native formats). Headers include traffic/expiry (Subscription-Userinfo).'}
+            title={t('share.subHint') || 'Copy into the client. Without ?target=, format follows User-Agent (Clash/Mihomo → YAML, v2rayNG → Base64, sing-box → JSON, Loon/Surge/Quantumult X → their native formats). Headers include traffic/expiry (Subscription-Userinfo).'}
           />
           <CopyField label={t('users.subMihomo') || 'Mihomo / Clash YAML'} value={shareUrl} qr />
           <CopyField label={t('users.subV2ray') || 'V2Ray / Base64'} value={withTarget(shareUrl, 'v2ray')} />
@@ -207,9 +224,9 @@ const SharePage: React.FC = () => {
             children: (
               <div>
                 {uriMap[n.id]?.loading && <Spin />}
-                {uriMap[n.id]?.error && <Alert type="error" message={uriMap[n.id].error} />}
+                {uriMap[n.id]?.error && <Alert type="error" title={uriMap[n.id].error} />}
                 {uriMap[n.id]?.hint && (
-                  <Alert type="warning" showIcon style={{ marginBottom: 8 }} message={uriMap[n.id].hint} />
+                  <Alert type="warning" showIcon style={{ marginBottom: 8 }} title={uriMap[n.id].hint} />
                 )}
                 {(uriMap[n.id]?.uris || []).map((uri, i) => (
                   <CopyField key={i} label={`${t('share.uri') || 'URI'} #${i + 1}`} value={uri} qr={i === 0} />

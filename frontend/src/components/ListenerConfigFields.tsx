@@ -1006,19 +1006,19 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
   };
   if (!protocol) {
     return (
-      <Alert type="info" showIcon message={t('listeners.selectProtocolFirst')} style={{ marginBottom: 16 }} />
+      <Alert type="info" showIcon title={t('listeners.selectProtocolFirst')} style={{ marginBottom: 16 }} />
     );
   }
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }} size="middle">
-      <Alert type="info" showIcon message={t('listeners.usersHint')} />
+    <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+      <Alert type="info" showIcon title={t('listeners.usersHint')} />
 
       {(protocol === 'http' || protocol === 'socks') && (
         <Alert
           type="info"
           showIcon
-          message={
+          title={
             protocol === 'socks'
               ? (t('listeners.socksHint') ||
                 'SOCKS inbound (wiki: type socks). Auth uses bound panel users (username/password). Enable UDP for UDP associate. Optional TLS via Security → TLS.')
@@ -1040,8 +1040,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                 ? (t('listeners.transportXhttpHint') || 'XHTTP is available for VLESS.')
                 : (t('listeners.transportExclusiveHint') || 'One transport only. mKCP/Mekya (VMess) require TCP.')
             }
-           tooltip={fieldTip(t, 'listeners.transport_layerHint')}>
-            <Radio.Group
+           tooltip={fieldTip(t, 'listeners.transport_layerHint')}>            <Radio.Group
               optionType="button"
               buttonStyle="solid"
               onChange={(e) => {
@@ -1058,6 +1057,14 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
               {XHTTP_PROTOCOLS.has(protocol) && <Radio.Button value="xhttp">XHTTP</Radio.Button>}
             </Radio.Group>
           </Form.Item>
+          {(protocol === 'vmess' || protocol === 'trojan') && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 8 }}
+              title={t('listeners.xhttpVlessOnlyHint') || 'XHTTP is only implemented on the VLESS inbound in mihomo, so VMess/Trojan listeners cannot use it. Pick WebSocket or gRPC instead.'}
+            />
+          )}
         </>
       )}
       {OPTIONAL_SECURITY_PROTOCOLS.has(protocol) && (
@@ -1072,12 +1079,20 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           </Form.Item>
         </>
       )}
+      {protocol === 'anytls' && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 8 }}
+          title={t('listeners.anytlsNoRealityHint') || 'AnyTLS is TLS-only in mihomo: its inbound has no REALITY fields. Use a VLESS, VMess or Trojan listener when you need REALITY.'}
+        />
+      )}
       {ALWAYS_TLS_PROTOCOLS.has(protocol) && (
         <Alert
           type="info"
           showIcon
           style={{ marginBottom: 8 }}
-          message={t('listeners.alwaysTlsHint') || 'This protocol requires TLS. Leave certificate empty to auto-generate a panel self-signed pair on save.'}
+          title={t('listeners.alwaysTlsHint') || 'This protocol requires TLS. Leave certificate empty to auto-generate a panel self-signed pair on save.'}
         />
       )}
 
@@ -1111,7 +1126,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           </Form.Item>
           <Form.Item noStyle dependencies={['version']}>
             {({ getFieldValue }) => (Number(getFieldValue('version')) === 6 ? (
-              <Alert type="warning" showIcon style={{ marginBottom: 8 }} message={t('listeners.snellV6Hint') || 'Snell version 6 does not support obfs-opts http/tls and requires a psk of 12 to 255 bytes.'} />
+              <Alert type="warning" showIcon style={{ marginBottom: 8 }} title={t('listeners.snellV6Hint') || 'Snell version 6 does not support obfs-opts http/tls and requires a psk of 12 to 255 bytes.'} />
             ) : null)}
           </Form.Item>
           <Form.Item name="obfs_opts_mode" label={t('listeners.obfsOptsMode')} tooltip={fieldTip(t, 'listeners.obfsOptsHint', 'Leave both empty to disable. Mode and host must be set together.')}>
@@ -1649,6 +1664,12 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           label={t('listeners.sectionShadowTLS')}
           hint={t('listeners.shadowTlsHint')}
         >
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 8 }}
+            title={t('listeners.shadowTlsLoonHint') || 'Loon only accepts ShadowTLS on Shadowsocks, VMess and VLESS listeners, and VMess/VLESS must stay on TCP. Surge and Quantumult X have no ShadowTLS field at all, so those exports skip the node instead of producing one that cannot connect.'}
+          />
           <Form.Item name="shadow_tls_version" label={t('listeners.shadowTlsVersion')} tooltip={fieldTip(t, 'listeners.shadow_tls_versionHint')}>
             <Select options={[1, 2, 3].map((v) => ({ value: v, label: `v${v}` }))} />
           </Form.Item>

@@ -13,17 +13,15 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="3m-ui" />
     <!--
-      Security headers.
-      Note: <meta http-equiv> CSP is a defense-in-depth baseline; the
-      authoritative policy should still be sent by the backend / reverse
-      proxy as a real HTTP `Content-Security-Policy` response header
-      (meta tags cannot express `frame-ancestors`, but we set
-      X-Frame-Options DENY here as a belt-and-braces fallback).
+      Security baseline (defense in depth).
+      The authoritative policy (including frame-ancestors / X-Frame-Options,
+      which browsers only honour as real HTTP headers) is sent by the Go
+      router — see internal/router/cors.go. Keep the meta policy here in sync
+      with that header, but do not repeat directives that are ignored in a
+      <meta> element: frame-ancestors and X-Frame-Options only produce console
+      errors and provide no protection.
     -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none';" />
-    <meta name="referrer" content="same-origin" />
-    <meta http-equiv="X-Frame-Options" content="DENY" />
-    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none';" /><meta name="referrer" content="same-origin" />
     <meta http-equiv="Referrer-Policy" content="same-origin" />
     <title>3m-ui · Mihomo Core Manager UI</title>
   </head>

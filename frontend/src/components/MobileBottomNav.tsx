@@ -116,7 +116,7 @@ const MobileBottomNav: React.FC = () => {
         placement="bottom"
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
-        height="auto"
+        size="auto"
         title={t('nav.more', 'More')}
         styles={{
           body: { padding: '8px 12px 16px' },

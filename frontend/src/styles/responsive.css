@@ -287,7 +287,12 @@ body {
     border-radius: 0 0 12px 12px;
   }
   .mobile-full-modal .ant-modal-body {
-    max-height: calc(100dvh - 110px) !important;
+    /* Reserve room for the header and footer so the Save button stays on
+       screen; without an inner scroller the whole dialog scrolled and the
+       footer sat below the viewport on long forms. */
+    max-height: calc(100dvh - 160px) !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .ant-dropdown-menu-item {
@@ -1006,6 +1011,15 @@ html.dark .app-header-bar,
 .page-toolbar .ant-input-search,
 .page-toolbar .ant-input-affix-wrapper {
   max-width: 280px;
+}
+/* Card headers lay out title + extra in a shrinking flex row, which used to
+   squeeze the 200px search box down to ~130px even at 1440px. Keep the
+   controls at their declared width and let the header wrap instead. */
+.page-toolbar .ant-input-search {
+  flex-shrink: 0;
+}
+.page-toolbar.card-extra-toolbar {
+  flex-shrink: 0;
 }
 
 /* Card-header variant: the toolbar sits in .ant-card-extra, so it must not

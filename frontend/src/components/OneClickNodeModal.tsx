@@ -129,7 +129,7 @@ export default function OneClickNodeModal({ open, onClose, onCreated }: Props) {
       destroyOnHidden
       afterOpenChange={(visible) => { if (visible) resetForm(); }}
       closable={!submitting}
-      maskClosable={!submitting}
+      mask={{ closable: !submitting }}
       keyboard={!submitting}
     >
       {result ? (

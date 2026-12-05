@@ -84,7 +84,7 @@ const MetricCard: React.FC<{
           showInfo={false}
           size="small"
           strokeColor={progressColor || token.colorPrimary}
-          trailColor={token.colorFillSecondary}
+          railColor={token.colorFillSecondary}
           style={{ marginTop: 12, marginBottom: 0 }}
         />
       ) : null}

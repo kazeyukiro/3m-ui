@@ -16,7 +16,6 @@ import {
   Typography,
   Dropdown,
   Tooltip,
-  Divider,
   Tabs,
   Alert,
 } from 'antd';
@@ -53,9 +52,7 @@ import {
   type RuleRow,
   emptyRule,
   parseRulesText,
-  expandWarpDomainLines,
   mergeWarpDomainRules,
-  isManagedWarpDomainRule,
   serializeRules,
   validateRules,
   applyTemplate,
@@ -513,7 +510,7 @@ const RoutingPage: React.FC = () => {
         type="info"
         showIcon
         style={{ marginBottom: isMobile ? 8 : 12 }}
-        message={
+        title={
           scope === 'server'
             ? (t('routing.serverHint') ||
               'Server egress: rules applied to the panel Mihomo process (for panel Mihomo egress). Affects traffic after it hits your listeners. Save then Apply.')
@@ -588,7 +585,7 @@ const RoutingPage: React.FC = () => {
           {ruleProviders.length === 0 ? (
             <Typography.Text type="secondary">{t('routing.rpEmpty') || 'No rule providers yet'}</Typography.Text>
           ) : (
-            <Space direction="vertical" style={{ width: '100%' }} size="small">
+            <Space orientation="vertical" style={{ width: '100%' }} size="small">
               {ruleProviders.map((rp) => (
                 <div
                   key={rp.name}
@@ -746,7 +743,7 @@ const RoutingPage: React.FC = () => {
           loading={loading}
           pagination={false}
           scroll={isMobile ? { x: 480 } : undefined}
-          rowKey={(_, i) => String(i)}
+          rowKey="key"
           dataSource={groups}
           columns={[
             { title: t('common.name'), dataIndex: 'name', ellipsis: true },
@@ -786,7 +783,7 @@ const RoutingPage: React.FC = () => {
               }}
             >
               {row.raw ? (
-                <Space direction="vertical" style={{ width: '100%' }} size={8}>
+                <Space orientation="vertical" style={{ width: '100%' }} size={8}>
                   <Typography.Text type="warning">
                     {t('routing.rawRule') || 'Advanced / unparsed rule (saved as-is)'}
                   </Typography.Text>
@@ -797,7 +794,7 @@ const RoutingPage: React.FC = () => {
                   />
                 </Space>
               ) : (
-                <Space direction={isMobile ? 'vertical' : 'horizontal'} wrap style={{ width: '100%' }} size={8}>
+                <Space orientation={isMobile ? 'vertical' : 'horizontal'} wrap style={{ width: '100%' }} size={8}>
                   <Select
                     style={{ width: isMobile ? '100%' : 160 }}
                     value={row.type}
@@ -883,7 +880,7 @@ const RoutingPage: React.FC = () => {
         cancelText={importPreview ? t('routing.importBack') || 'Back' : t('common.cancel')}
         onCancel={() => (importPreview ? setImportPreview(null) : closeImport())}
         width={isMobile ? '100%' : 640}
-        destroyOnClose
+        destroyOnHidden
       >
         {!importPreview ? (
           <>
@@ -891,7 +888,7 @@ const RoutingPage: React.FC = () => {
               type="info"
               showIcon
               style={{ marginBottom: 12 }}
-              message={t('routing.importHintTitle') || 'One rule per line — mihomo official syntax'}
+              title={t('routing.importHintTitle') || 'One rule per line — mihomo official syntax'}
               description={<span style={{ whiteSpace: 'pre-line' }}>{t('routing.importHintBody') || ''}</span>}
             />
             <Input.TextArea
@@ -910,7 +907,7 @@ const RoutingPage: React.FC = () => {
               type={importPreview.issues.length ? 'warning' : 'success'}
               showIcon
               style={{ marginBottom: 12 }}
-              message={
+              title={
                 (t('routing.importPreviewTitle') || 'Parsed {n} rules').replace('{n}', String(importPreview.rules.length)) +
                 (importPreview.duplicates > 0
                   ? ' · ' +
@@ -986,7 +983,7 @@ const RoutingPage: React.FC = () => {
         title={t('routing.addGroup')}
         onCancel={() => setGroupOpen(false)}
         onOk={() => form.submit()}
-        destroyOnClose
+        destroyOnHidden
         width={isMobile ? '100%' : 520}
         style={isMobile ? { top: 8 } : undefined}
       >

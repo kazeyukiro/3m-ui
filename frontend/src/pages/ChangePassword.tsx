@@ -52,7 +52,7 @@ const ChangePassword: React.FC = () => {
             type="info"
             showIcon
             style={{ marginBottom: 16 }}
-            message={t('password.requiredHint') || 'You must set a new password before using the panel.'}
+            title={t('password.requiredHint') || 'You must set a new password before using the panel.'}
           />
         ) : null}
         <Form layout="vertical" onFinish={onFinish}>

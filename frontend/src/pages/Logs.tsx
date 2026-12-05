@@ -1,12 +1,13 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Card, List, Tag, Button, Space, Empty, Spin, message, theme, Tabs, Input, Select } from 'antd';
 import { IconRefreshList, IconClear, IconDownload, IconSearch } from '../icons';
 import dayjs from 'dayjs';
-import client from '../api/client';
+import client, { isCanceledError } from '../api/client';
 import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
 import PageHeader from '../components/PageHeader';
 import { filterLogs, type LogEntry, type LogLevelFilter } from '../utils/logFilter';
+import { startVisiblePolling } from '../utils/visiblePolling';
 
 const levelColor: Record<string, string> = { debug: 'default', info: 'blue', warn: 'orange', warning: 'orange', error: 'red', fatal: 'red' };
 
@@ -22,25 +23,41 @@ const Logs: React.FC = () => {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState<LogLevelFilter>('all');
+  // Log lines that existed when the user pressed "Clear" must not reappear on
+  // the next 3s poll; only entries newer than this cutoff are kept. The core
+  // log buffer itself is not truncated by the panel.
+  const clearedAtRef = useRef(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (signal?: AbortSignal, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const path = source === 'panel' ? '/system/panel-logs' : '/mihomo/logs';
-      const { data } = await client.get<LogEntry[]>(path);
-      setLogs(Array.isArray(data) ? data : []);
+      const { data } = await client.get<LogEntry[]>(path, signal ? { signal } : undefined);
+      const cutoff = clearedAtRef.current;
+      const entries = (Array.isArray(data) ? data : []).filter((entry) => {
+        if (!cutoff) return true;
+        const ts = Date.parse(entry.timestamp);
+        return !Number.isFinite(ts) || ts > cutoff;
+      });
+      setLogs(entries);
     } catch (e: any) {
-      message.error(e.message || t('common.error'));
+      if (isCanceledError(e)) return;
+      // Polling failures are transient (core reload / proxy restart). Repeating
+      // the same toast every 3 seconds buried the UI; only manual refresh and
+      // the first load report errors.
+      if (!silent) message.error(e.message || t('common.error'));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [source, t]);
 
   useEffect(() => {
-    load();
+    void load();
+  }, [load]);
+
+  useEffect(() => {
     if (!autoRefresh) return;
-    const id = window.setInterval(load, 3000);
-    return () => clearInterval(id);
+    return startVisiblePolling((signal) => load(signal, true), 3000);
   }, [autoRefresh, load]);
 
   const filtered = useMemo(() => filterLogs(logs, search, level), [logs, search, level]);
@@ -63,7 +80,7 @@ const Logs: React.FC = () => {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     message.success(
       t('logs.exportSuccess', 'Exported {n} log lines').replace('{n}', String(filtered.length)),
     );
@@ -90,10 +107,11 @@ const Logs: React.FC = () => {
           { value: 'error', label: t('logs.levelError', 'ERROR') },
         ]}
       />
-      <Button icon={<IconRefreshList />} onClick={load}>{t('common.refresh')}</Button>
+      <Button icon={<IconRefreshList />} onClick={() => void load()}>{t('common.refresh')}</Button>
       <Button
         icon={<IconClear />}
         onClick={() => {
+          clearedAtRef.current = Date.now();
           setLogs([]);
           setSearch('');
           setLevel('all');
@@ -112,7 +130,7 @@ const Logs: React.FC = () => {
   );
 
   const list = (
-    <Card size={isMobile ? 'small' : 'default'}>
+    <Card size={isMobile ? 'small' : 'medium'}>
       {loading && logs.length === 0 ? (
         <Spin />
       ) : filtered.length === 0 ? (
@@ -149,7 +167,13 @@ const Logs: React.FC = () => {
       {toolbar}
       <Tabs
         activeKey={source}
-        onChange={(k) => { setSource(k as LogSource); setLogs([]); setSearch(''); setLevel('all'); }}
+        onChange={(k) => {
+          clearedAtRef.current = 0;
+          setSource(k as LogSource);
+          setLogs([]);
+          setSearch('');
+          setLevel('all');
+        }}
         items={[
           { key: 'mihomo', label: t('logs.tabCore') || 'Mihomo', children: list },
           { key: 'panel', label: t('logs.tabPanel') || 'Panel', children: list },

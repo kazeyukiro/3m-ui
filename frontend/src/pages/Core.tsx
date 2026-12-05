@@ -123,7 +123,7 @@ export default function Core() {
           </Card>
         </Space>
       )}
-      <Modal open={confirmation !== null} title={t(confirmation === 'rollback' ? 'core.updates.rollback' : 'core.updates.install')} okText={t('common.confirm')} cancelText={t('common.cancel')} confirmLoading={requesting} onOk={begin} onCancel={() => { if (!requesting) setConfirmation(null); }} closable={!requesting} maskClosable={!requesting} cancelButtonProps={{ disabled: requesting }}>
+      <Modal open={confirmation !== null} title={t(confirmation === 'rollback' ? 'core.updates.rollback' : 'core.updates.install')} okText={t('common.confirm')} cancelText={t('common.cancel')} confirmLoading={requesting} onOk={begin} onCancel={() => { if (!requesting) setConfirmation(null); }} closable={!requesting} mask={{ closable: !requesting }} cancelButtonProps={{ disabled: requesting }}>
         <p>{t('core.updates.confirm')} <strong>{confirmation === 'rollback' ? update?.previous_version : selected}</strong></p>
         {confirmation === 'install' && release?.prerelease && <p>{t('core.updates.preNotice')}</p>}
         <p>{t(status?.running ? 'core.updates.interruption' : 'core.updates.staysStopped')}</p>

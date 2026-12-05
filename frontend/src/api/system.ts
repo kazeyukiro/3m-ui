@@ -68,8 +68,11 @@ export const downloadBackup = async () => {
   const a = document.createElement('a');
   a.href = url;
   a.download = `3m-ui-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.zip`;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  // Revoking in the same tick can cancel the download in Safari/Firefox.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 export const restoreDatabase = (file: File) => {

@@ -63,7 +63,7 @@ const CapabilityFormFields: React.FC<Props> = ({ protocol, capability, showAdvan
   const defaultTransport = capability.layers?.find((l) => l.group === 'transport')?.default_component || 'raw';
   const defaultSecurity = capability.layers?.find((l) => l.group === 'security')?.default_component || 'none';
   return (
-    <Space direction="vertical" style={{ width: '100%' }} size="middle">
+    <Space orientation="vertical" style={{ width: '100%' }} size="middle">
       {transportComps.length > 0 && <>
         <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
         <Form.Item name="transport_layer" label={t('listeners.sectionTransport')} initialValue={defaultTransport}>

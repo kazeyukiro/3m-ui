@@ -14,7 +14,6 @@ import PageHeader from '../components/PageHeader';
 import DNSSettingsFields from '../components/DNSSettingsFields';
 import { cleanFormValue } from '../utils/formValues';
 
-const { TabPane } = Tabs;
 const { TextArea } = Input;
 
 const PROXY_TYPES = ['shadowsocks', 'vmess', 'vless', 'trojan', 'hysteria2', 'tuic', 'snell'];
@@ -261,8 +260,15 @@ const ConfigPage: React.FC = () => {
   return (
     <div>
       <PageHeader title={t('config.title')} subtitle={t('config.subtitle')} />
-      <Tabs activeKey={activeTab} onChange={selectTab}>
-        <TabPane tab={t('config.visual') || 'Visual'} key="visual">
+      <Tabs
+        activeKey={activeTab}
+        onChange={selectTab}
+        items={[
+          {
+            key: 'visual',
+            label: t('config.visual') || 'Visual',
+            children: (
+              <>
           <Card title={t('config.general') || 'General'} style={{ marginBottom: 16 }}>
             <Form form={generalForm} layout="vertical" onFinish={onSaveGeneral} disabled={!generalCfg}>
               <Row gutter={[16, 8]}>
@@ -360,7 +366,7 @@ const ConfigPage: React.FC = () => {
               </Button>
             }
           >
-            <Table size={isMobile ? "small" : "middle"} rowKey={(_, i) => String(i)} loading={loading} dataSource={proxies} columns={columns} pagination={false} />
+            <Table size={isMobile ? "small" : "middle"} rowKey={(r: any) => r.name || `${r.server || ""}:${r.port || ""}`} loading={loading} dataSource={proxies} columns={columns} pagination={false} />
           </Card>
           <Card style={{ marginTop: 16 }} title={t('config.yamlPreview') || 'YAML preview'} loading={yamlLoading}>
             {yamlEditor}
@@ -385,16 +391,24 @@ const ConfigPage: React.FC = () => {
                   const a = document.createElement('a');
                   a.href = url;
                   a.download = 'config.yaml';
+                  document.body.appendChild(a);
                   a.click();
-                  URL.revokeObjectURL(url);
+                  a.remove();
+                  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
                 }}
               >
                 {t('common.download')}
               </Button>
             </Space>
           </Card>
-        </TabPane>
-        <TabPane tab={t('config.yaml') || 'YAML'} key="yaml">
+              </>
+            ),
+          },
+          {
+            key: 'yaml',
+            label: t('config.yaml') || 'YAML',
+            children: (
+              <>
           <Card loading={yamlLoading}>{yamlEditor}</Card>
           <Space style={{ marginTop: 12 }} wrap>
             <Button type="default" icon={<IconFile />} loading={yamlLoading} onClick={handleGenerate}>
@@ -417,15 +431,20 @@ const ConfigPage: React.FC = () => {
                 const a = document.createElement('a');
                 a.href = url;
                 a.download = 'config.yaml';
+                document.body.appendChild(a);
                 a.click();
-                URL.revokeObjectURL(url);
+                a.remove();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
               }}
             >
               {t('common.download')}
             </Button>
           </Space>
-        </TabPane>
-      </Tabs>
+              </>
+            ),
+          },
+        ]}
+      />
 
       <Modal
         open={modalOpen}
@@ -436,7 +455,7 @@ const ConfigPage: React.FC = () => {
           form.resetFields();
         }}
         onOk={() => form.submit()}
-        destroyOnClose width={isMobile ? '100%' : 640} style={isMobile ? { top: 8 } : undefined}
+        destroyOnHidden width={isMobile ? '100%' : 640} style={isMobile ? { top: 8 } : undefined}
         styles={isMobile ? { body: { maxHeight: '78vh', overflowY: 'auto', paddingBottom: 8 } } : undefined}
       >
         <Form form={form} layout="vertical" onFinish={onSubmit}>
@@ -484,7 +503,7 @@ const ConfigPage: React.FC = () => {
             type="info"
             showIcon
             className="proxy-tcp-only-hint"
-            message={t('config.proxyTcpOnly')}
+            title={t('config.proxyTcpOnly')}
           />
         </Form>
       </Modal>

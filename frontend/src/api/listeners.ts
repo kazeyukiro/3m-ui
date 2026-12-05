@@ -1,5 +1,4 @@
 import client from './client';
-import type { Listener } from './nodes';
 
 export {
   fetchListeners,

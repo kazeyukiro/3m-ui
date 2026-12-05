@@ -19,7 +19,6 @@ import {
   Alert,
   Layout,
   Menu,
-  Tooltip,
   theme,
 } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -130,6 +129,15 @@ const Settings: React.FC = () => {
     hint?: string;
   }>({});
   const [panelForm] = Form.useForm();
+  // Settings sections are rendered one at a time. Forms that are not on screen
+  // are not mounted, so calling setFieldsValue on them during the initial load
+  // triggered React's "useForm is not connected" warning and relied on AntD's
+  // internal store to replay values later. Keep the raw payloads and fill each
+  // form when its section becomes active.
+  const [accessSettings, setAccessSettings] = useState<Record<string, any> | null>(null);
+  const [telegramSettings, setTelegramSettings] = useState<TelegramSettings | null>(null);
+  const [sslSettings, setSslSettings] = useState<Record<string, any> | null>(null);
+  const [subPageSettings, setSubPageSettings] = useState<Record<string, any> | null>(null);
   const { t, locale, setLocale } = useI18n();
   const [localBackups, setLocalBackups] = useState<LocalBackupItem[]>([]);
   const [backupTotalBytes, setBackupTotalBytes] = useState(0);
@@ -245,13 +253,7 @@ const Settings: React.FC = () => {
       .then((r) => {
         const day = Number(r.data?.traffic_reset_day || 0);
         if (!Number.isNaN(day)) setResetDay(day);
-        accessForm.setFieldsValue({
-          public_host: r.data?.['access_profile.public_host'] || '',
-          public_port: r.data?.['access_profile.public_port'] || '',
-          sni: r.data?.['access_profile.sni'] || '',
-          client_fingerprint: r.data?.['access_profile.client_fingerprint'] || 'chrome',
-          alpn: r.data?.['access_profile.alpn'] || '',
-        });
+        setAccessSettings(r.data || {});
       })
       .catch((e: any) => {
         message.error(e.message || t('common.error'));
@@ -259,31 +261,14 @@ const Settings: React.FC = () => {
 
     fetchTelegramSettings()
       .then((s: TelegramSettings) => {
-        tgForm.setFieldsValue({
-          ...s,
-          chat_ids: (s.chat_ids || []).join(','),
-          bot_token: s.bot_token || '',
-          traffic_warn_pct: s.traffic_warn_pct ?? 80,
-          expiry_warn_hours: s.expiry_warn_hours ?? 72,
-          notify_on_traffic: s.notify_on_traffic ?? true,
-          schedule: s.schedule || '@daily',
-          language: s.language || 'zh-CN',
-          enabled_events: s.enabled_events
-            ? s.enabled_events.split(',').map((x: string) => x.trim()).filter(Boolean)
-            : ['login', 'cpu', 'crash'],
-          expiry_warn_days: s.expiry_warn_days ?? 0,
-          traffic_warn_gb: s.traffic_warn_gb ?? 0,
-          attach_backup: s.attach_backup ?? false,
-          proxy_url: s.proxy_url || '',
-          api_server: s.api_server || '',
-        });
+        setTelegramSettings(s);
       })
       .catch(() => {});
 
     client
       .get('/system/ssl')
       .then((r) => {
-        sslForm.setFieldsValue(r.data || {});
+        setSslSettings(r.data || {});
       })
       .catch(() => {});
     client.get('/system/ssl/status').then((r) => setSslStatus(r.data)).catch(() => {});
@@ -291,10 +276,56 @@ const Settings: React.FC = () => {
     client
       .get('/system/subscription-page')
       .then((r) => {
-        subPageForm.setFieldsValue(r.data || {});
+        setSubPageSettings(r.data || {});
       })
       .catch(() => {});
   }, []);
+
+  // Fill each section's form once it is actually mounted (i.e. the section is
+  // active). This keeps the payload loading parallel to the initial render.
+  useEffect(() => {
+    if (section !== 'access' || !accessSettings) return;
+    accessForm.setFieldsValue({
+      public_host: accessSettings['access_profile.public_host'] || '',
+      public_port: accessSettings['access_profile.public_port'] || '',
+      sni: accessSettings['access_profile.sni'] || '',
+      client_fingerprint: accessSettings['access_profile.client_fingerprint'] || 'chrome',
+      alpn: accessSettings['access_profile.alpn'] || '',
+    });
+  }, [section, accessSettings, accessForm]);
+
+  useEffect(() => {
+    if (section !== 'telegram' || !telegramSettings) return;
+    const s = telegramSettings;
+    tgForm.setFieldsValue({
+      ...s,
+      chat_ids: (s.chat_ids || []).join(','),
+      bot_token: s.bot_token || '',
+      traffic_warn_pct: s.traffic_warn_pct ?? 80,
+      expiry_warn_hours: s.expiry_warn_hours ?? 72,
+      notify_on_traffic: s.notify_on_traffic ?? true,
+      schedule: s.schedule || '@daily',
+      language: s.language || 'zh-CN',
+      enabled_events: s.enabled_events
+        ? s.enabled_events.split(',').map((x: string) => x.trim()).filter(Boolean)
+        : ['login', 'cpu', 'crash'],
+      expiry_warn_days: s.expiry_warn_days ?? 0,
+      traffic_warn_gb: s.traffic_warn_gb ?? 0,
+      attach_backup: s.attach_backup ?? false,
+      proxy_url: s.proxy_url || '',
+      api_server: s.api_server || '',
+    });
+  }, [section, telegramSettings, tgForm]);
+
+  useEffect(() => {
+    if (section !== 'ssl' || !sslSettings) return;
+    sslForm.setFieldsValue(sslSettings);
+  }, [section, sslSettings, sslForm]);
+
+  useEffect(() => {
+    if (section !== 'subscription' || !subPageSettings) return;
+    subPageForm.setFieldsValue(subPageSettings);
+  }, [section, subPageSettings, subPageForm]);
 
   const menuItems = useMemo(
     () => [
@@ -422,7 +453,7 @@ const Settings: React.FC = () => {
 
         <Content style={{ minWidth: 0, flex: 1 }}>
           {section === 'panel' && (
-            <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={16} style={{ width: '100%' }}>
               <Card
                 title={t('settings.panelServer') || 'Panel / NAT'}
                 extra={
@@ -732,14 +763,14 @@ const Settings: React.FC = () => {
           )}
 
           {section === 'security' && (
-            <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={16} style={{ width: '100%' }}>
               <Card title={<><IconLock /> {t('settings.security')}</>}>
-                <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                <Space orientation="vertical" style={{ width: '100%' }} size="middle">
                   <Button type="primary" onClick={() => navigate('/change-password')}>
                     {t('settings.changePassword')}
                   </Button>
                   <div>
-                    <Space direction="vertical" size="small" style={{ width: '100%' }}>
+                    <Space orientation="vertical" size="small" style={{ width: '100%' }}>
                       <Space wrap align="center">
                         <IconShield />
                         <Typography.Text strong>{t('settings.totp', 'Two-factor (TOTP)')}</Typography.Text>
@@ -756,11 +787,11 @@ const Settings: React.FC = () => {
                         )}
                       </Typography.Text>
                       {totpEnabled ? (
-                        <Space direction="vertical" size="middle" style={{ width: '100%', maxWidth: 420 }}>
+                        <Space orientation="vertical" size="middle" style={{ width: '100%', maxWidth: 420 }}>
                           <Alert
                             type="warning"
                             showIcon
-                            message={t('settings.totpDisableHint', 'Enter password and a current code to disable 2FA.')}
+                            title={t('settings.totpDisableHint', 'Enter password and a current code to disable 2FA.')}
                           />
                           <Input.Password
                             placeholder={t('login.password')}
@@ -839,14 +870,14 @@ const Settings: React.FC = () => {
                         setTotpCode('');
                       }}
                       footer={null}
-                      destroyOnClose
+                      destroyOnHidden
                       width={440}
                     >
-                      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+                      <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
                         <Alert
                           type="info"
                           showIcon
-                          message={t('settings.totpSetup', 'Scan with authenticator')}
+                          title={t('settings.totpSetup', 'Scan with authenticator')}
                           description={t(
                             'settings.totpSetupSteps',
                             '1) Scan the QR code  2) Or enter the secret manually  3) Confirm with a 6-digit code',
@@ -1128,7 +1159,7 @@ const Settings: React.FC = () => {
                         type="warning"
                         showIcon
                         style={{ marginBottom: 12 }}
-                        message={t('settings.migrationNoticeTitle', 'Please read before importing')}
+                        title={t('settings.migrationNoticeTitle', 'Please read before importing')}
                         description={
                           <ul style={{ margin: 0, paddingLeft: 18 }}>
                             <li>{t('settings.migrationNotice1', 'Append-only: existing data is never replaced. A timestamped backup is created automatically before importing.')}</li>
@@ -1175,7 +1206,7 @@ const Settings: React.FC = () => {
                           type="warning"
                           showIcon
                           style={{ marginBottom: 12 }}
-                          message={t('settings.migrationWarnings', 'Warnings')}
+                          title={t('settings.migrationWarnings', 'Warnings')}
                           description={
                             <ul style={{ margin: 0, paddingLeft: 18 }}>
                               {migrationPreview.warnings!.map((w, i) => <li key={i}>{w}</li>)}
@@ -1187,7 +1218,7 @@ const Settings: React.FC = () => {
                         <Alert
                           type="info"
                           showIcon
-                          message={t('settings.migrationSkipped', 'Skipped')}
+                          title={t('settings.migrationSkipped', 'Skipped')}
                           description={
                             <ul style={{ margin: 0, paddingLeft: 18 }}>
                               {migrationPreview.skipped!.map((s, i) => <li key={i}>{s}</li>)}
@@ -1226,7 +1257,7 @@ const Settings: React.FC = () => {
                           type="info"
                           showIcon
                           style={{ marginBottom: 8 }}
-                          message={t('settings.migrationRenamed', 'Renamed due to conflicts')}
+                          title={t('settings.migrationRenamed', 'Renamed due to conflicts')}
                           description={
                             <ul style={{ margin: 0, paddingLeft: 18 }}>
                               {migrationResult.renamed!.map((r, i) => <li key={i}>{r}</li>)}
@@ -1239,7 +1270,7 @@ const Settings: React.FC = () => {
                           type="warning"
                           showIcon
                           style={{ marginBottom: 8 }}
-                          message={t('settings.migrationWarnings', 'Warnings')}
+                          title={t('settings.migrationWarnings', 'Warnings')}
                           description={
                             <ul style={{ margin: 0, paddingLeft: 18 }}>
                               {migrationResult.warnings!.map((w, i) => <li key={i}>{w}</li>)}
@@ -1251,7 +1282,7 @@ const Settings: React.FC = () => {
                         <Alert
                           type="info"
                           showIcon
-                          message={t('settings.migrationSkipped', 'Skipped')}
+                          title={t('settings.migrationSkipped', 'Skipped')}
                           description={
                             <ul style={{ margin: 0, paddingLeft: 18 }}>
                               {migrationResult.skipped!.map((s, i) => <li key={i}>{s}</li>)}
@@ -1263,7 +1294,7 @@ const Settings: React.FC = () => {
                         type="success"
                         showIcon
                         style={{ marginTop: 12 }}
-                        message={t('settings.migrationDisabledNote', 'Imported nodes are disabled. Review and enable them on the Listeners page.')}
+                        title={t('settings.migrationDisabledNote', 'Imported nodes are disabled. Review and enable them on the Listeners page.')}
                       />
                     </div>
                   )}
@@ -1402,7 +1433,7 @@ const Settings: React.FC = () => {
                 type="info"
                 showIcon
                 style={{ marginBottom: 12 }}
-                message={t('settings.subscriptionFormatHint') || 'Subscription auto-format'}
+                title={t('settings.subscriptionFormatHint') || 'Subscription auto-format'}
                 description={
                   t('settings.subscriptionFormatHintDesc') ||
                   'Clients are detected via User-Agent. Force format with ?target=clash|v2ray|singbox|html.'
@@ -1494,7 +1525,7 @@ const Settings: React.FC = () => {
           )}
 
           {section === 'ssl' && (
-            <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={16} style={{ width: '100%' }}>
               <Card title={t('settings.panelSSL') || 'Panel SSL (ACME)'}>
                 <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
                   {t('settings.panelSSLHint') ||
@@ -1513,7 +1544,7 @@ const Settings: React.FC = () => {
                     : t('settings.sslRuntimeOff');
                   const entry = sslStatus.runtime_entry_url ? String(sslStatus.runtime_entry_url) : '';
                   return (
-                    <Space direction="vertical" size={6} style={{ width: '100%', marginBottom: 12 }}>
+                    <Space orientation="vertical" size={6} style={{ width: '100%', marginBottom: 12 }}>
                       <Space size={8} wrap>
                         <Tag color={color}>{label}</Tag>
                         {sslStatus.runtime_listen_addr ? <Text code>{String(sslStatus.runtime_listen_addr)}</Text> : null}
@@ -1525,16 +1556,16 @@ const Settings: React.FC = () => {
                         </Text>
                       ) : null}
                       {sslStatus.runtime_fallback_err ? (
-                        <Alert type="warning" showIcon message={String(sslStatus.runtime_fallback_err)} />
+                        <Alert type="warning" showIcon title={String(sslStatus.runtime_fallback_err)} />
                       ) : null}
                     </Space>
                   );
                 })()}
                 {sslStatus ? (
-                  <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t('settings.sslPortNote')} />
+                  <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('settings.sslPortNote')} />
                 ) : null}
                 {String(sslChallenge || '') === 'dns-01' && sslStatus ? (
-                  <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t('settings.sslDns01Note')} />
+                  <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('settings.sslDns01Note')} />
                 ) : null}
                 <Form
                   form={sslForm}
@@ -1617,7 +1648,7 @@ const Settings: React.FC = () => {
 
               <Card title={t('settings.certWizard') || 'Certificate wizard'}>
                 {sslStatus ? (
-                  <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t('settings.sslCertbotNote')} />
+                  <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('settings.sslCertbotNote')} />
                 ) : null}
                 <Form
                   form={acmeForm}
@@ -1666,7 +1697,7 @@ const Settings: React.FC = () => {
           )}
 
           {section === 'network' && (
-            <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={16} style={{ width: '100%' }}>
               <Card title={t('settings.templates')}>
                 <Form
                   form={tplForm}
@@ -1724,7 +1755,7 @@ const Settings: React.FC = () => {
               </Card>
 
               <Card title={t('settings.warp', 'Cloudflare WARP')} style={{ marginTop: 16 }}>
-                <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                <Space orientation="vertical" style={{ width: '100%' }} size="middle">
                   <Text type="secondary">{t('settings.warpHint', 'Register a Cloudflare WARP device and save it for server egress. Server injection always uses WireGuard outbound named WARP; MASQUE only changes the preview YAML.')}</Text>
                   {warpAccount?.configured ? (
                     <div style={{ marginTop: 8 }}>
@@ -1877,7 +1908,7 @@ const Settings: React.FC = () => {
           )}
 
           {section === 'ops' && (
-            <Space direction="vertical" style={{ width: '100%' }} size="large">
+            <Space orientation="vertical" style={{ width: '100%' }} size="large">
               <TunnelHealthCard />
               <SystemOpsCard />
             </Space>
@@ -2005,13 +2036,13 @@ function SystemOpsCard() {
   };
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }} size={16}>
+    <Space orientation="vertical" style={{ width: '100%' }} size={16}>
       {/* Restart panel */}
       <Card
         title={<><IconRestart /> {t('settings.restartPanel') || 'Restart panel'}</>}
         style={cardStyle}
       >
-        <Space direction="vertical" style={{ width: '100%' }} size="middle">
+        <Space orientation="vertical" style={{ width: '100%' }} size="middle">
           <Text type="secondary" style={{ display: 'block' }}>
             {t('settings.restartPanelHint') || 'Restart the 3m-ui panel process. systemd will automatically bring it back. Use this after config changes that require a restart, or if the panel is acting up.'}
           </Text>
@@ -2033,13 +2064,13 @@ function SystemOpsCard() {
         title={<><IconUpdate /> {t('settings.panelUpdate') || 'Panel update'}</>}
         style={cardStyle}
       >
-        <Space direction="vertical" style={{ width: '100%' }} size="middle">
+        <Space orientation="vertical" style={{ width: '100%' }} size="middle">
           <Text type="secondary" style={{ display: 'block' }}>
             {t('settings.updateHint') || 'Check for the latest 3m-ui release and update with one click. The panel will download the latest binary, replace itself, and restart automatically.'}
           </Text>
 
           {updateInfo && (
-            <Space direction="vertical" style={{ width: '100%' }} size="middle">
+            <Space orientation="vertical" style={{ width: '100%' }} size="middle">
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                 <Space size={4}>
                   <Text type="secondary">{t('settings.currentVersion') || 'Current'}:</Text>
@@ -2196,7 +2227,7 @@ function AboutPanelVersion({ subtitle }: { subtitle: string }) {
   const ver = info.version || 'dev';
   const label = ver === 'dev' ? 'dev' : ver.startsWith('v') ? ver : `v${ver}`;
   return (
-    <Space direction="vertical">
+    <Space orientation="vertical">
       <Title level={4} style={{ margin: 0 }}>
         3M-UI
       </Title>
@@ -2285,7 +2316,7 @@ function TunnelHealthCard() {
         type="warning"
         showIcon
         style={{ marginBottom: 16 }}
-        message={tr('settings.thWarnTitle', 'Restart drops all connected clients')}
+        title={tr('settings.thWarnTitle', 'Restart drops all connected clients')}
         description={tr('settings.thWarnHint', 'This watchdog restarts the Mihomo core after consecutive probe failures. It is disabled by default; enable it only when you understand that every restart briefly disconnects all clients.')}
       />
       <Form form={form} layout="vertical" initialValues={{

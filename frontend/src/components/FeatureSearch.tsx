@@ -336,7 +336,7 @@ export const FeatureSearchProvider: React.FC<{ children: React.ReactNode }> = ({
         closable={false}
         width={480}
         centered
-        destroyOnClose
+        destroyOnHidden
         styles={{
           body: { padding: 0 },
           container: { padding: 0, overflow: 'hidden', borderRadius: 12 },
@@ -429,7 +429,6 @@ export const SidebarFeatureSearch: React.FC<{ collapsed?: boolean }> = ({ collap
   const { setOpen, items } = useFeatureSearch();
   const { t } = useI18n();
   const navigate = useNavigate();
-  const location = useLocation();
   const { token } = theme.useToken();
   const [q, setQ] = useState('');
   const filtered = useMemo(() => items.filter((it) => matchItem(it, q)), [items, q]);

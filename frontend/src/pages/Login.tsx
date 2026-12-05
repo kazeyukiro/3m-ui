@@ -39,7 +39,7 @@ const Login: React.FC = () => {
     if (err) {
       setOauthErr(err);
       message.error(err);
-      window.history.replaceState({}, '', '/login');
+      window.history.replaceState({}, '', `${webPath()}/login`);
       return;
     }
     const tok = params.get('oauth_token');
@@ -47,7 +47,7 @@ const Login: React.FC = () => {
       const username = params.get('username') || 'admin';
       const must = params.get('must_change_password') === '1';
       useAuthStore.getState().login(tok, username, must);
-      window.history.replaceState({}, '', '/login');
+      window.history.replaceState({}, '', `${webPath()}/login`);
       message.success(t('login.welcomeBack'));
       if (must) navigate('/change-password', { replace: true });
       else navigate(from === '/login' || from === '/change-password' ? '/' : from, { replace: true });
@@ -188,7 +188,7 @@ const Login: React.FC = () => {
               type="info"
               showIcon
               icon={<IconShield />}
-              message={t('login.totpRequired', 'Enter authenticator code')}
+              title={t('login.totpRequired', 'Enter authenticator code')}
               description={t(
                 'login.totpHint',
                 'Open your authenticator app and enter the 6-digit code for this panel.',
@@ -246,9 +246,9 @@ const Login: React.FC = () => {
             </Form.Item>
           )}
           {oauthErr && !totpNeeded && (
-            <Alert type="error" showIcon style={{ marginBottom: 12 }} message={oauthErr} />
+            <Alert type="error" showIcon style={{ marginBottom: 12 }} title={oauthErr} />
           )}
-          <Space direction="vertical" style={{ width: '100%' }} size="middle">
+          <Space orientation="vertical" style={{ width: '100%' }} size="middle">
             <Button type="primary" htmlType="submit" block loading={loading} size="large">
               {totpNeeded ? t('login.totpVerify', 'Verify') : t('login.button')}
             </Button>

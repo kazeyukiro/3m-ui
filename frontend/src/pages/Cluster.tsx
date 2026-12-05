@@ -363,7 +363,23 @@ const ClusterPage: React.FC = () => {
   });
 
   const columns = [
-    { title: t('cluster.colName') || 'Name', dataIndex: 'name', ellipsis: true, width: isMobile ? 120 : 160 },
+    {
+      title: t('cluster.colName') || 'Name',
+      dataIndex: 'name',
+      ellipsis: !isMobile,
+      width: isMobile ? 200 : 160,
+      // Phones hide the separate URL column; showing it under the name keeps
+      // the host recognisable without spending a third of the row on it.
+      render: (v: string, r: RemoteServer) =>
+        isMobile ? (
+          <div>
+            <div style={{ fontWeight: 500 }}>{v}</div>
+            <div style={{ fontSize: 11, opacity: 0.65, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {r.base_url}
+            </div>
+          </div>
+        ) : v,
+    },
     { title: t('cluster.colBaseURL') || 'Panel URL', dataIndex: 'base_url', ellipsis: true, width: isMobile ? 160 : 210 },
     {
       title: t('cluster.colStatus') || 'Status',
@@ -397,8 +413,11 @@ const ClusterPage: React.FC = () => {
       title: t('common.actions') || 'Actions',
       key: 'actions',
       width: isMobile ? 180 : 390,
+      // On a phone the table is 880px wide, so row actions used to sit two
+      // screens to the right with no hint that they existed. Pin them.
+      fixed: isMobile ? ('right' as const) : undefined,
       render: (_: unknown, r: RemoteServer) => (
-        <Space size={[2, 2]} wrap>
+        <Space size={isMobile ? [0, 4] : [2, 2]} wrap>
           <Button
             size="small"
             icon={<IconHealth />}
@@ -463,6 +482,12 @@ const ClusterPage: React.FC = () => {
     },
   ];
 
+  // Mobile: name (with URL underneath) + status + pinned actions. The other
+  // columns only added horizontal scrolling and pushed every action off-screen.
+  const visibleColumns = isMobile
+    ? columns.filter((c: any) => c.dataIndex === 'name' || c.dataIndex === 'last_status' || c.key === 'actions')
+    : columns;
+
   return (
     <div>
       <PageHeader title={t('cluster.title')} subtitle={t('cluster.subtitle')} />
@@ -506,8 +531,8 @@ const ClusterPage: React.FC = () => {
           rowKey="id"
           loading={loading}
           dataSource={data}
-          columns={columns}
-          scroll={{ x: isMobile ? 880 : 1130 }}
+          columns={visibleColumns}
+          scroll={{ x: isMobile ? undefined : 1130 }}
           pagination={{ pageSize: 10 }}
         />
       </Card>
@@ -520,7 +545,7 @@ const ClusterPage: React.FC = () => {
           setEditing(null);
         }}
         onOk={onSave}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={form} layout="vertical">
           <Form.Item name="name" label={t('cluster.colName') || 'Name'} rules={[{ required: true }]}>
@@ -560,7 +585,7 @@ const ClusterPage: React.FC = () => {
         onCancel={() => setLoginOpen(false)}
         onOk={doLoginRemote}
         okText={t('cluster.loginSave') || 'Login & save token'}
-        destroyOnClose
+        destroyOnHidden
       >
         <Typography.Paragraph type="secondary">
           {t('cluster.loginHint') ||
@@ -734,7 +759,7 @@ const ClusterPage: React.FC = () => {
         width={isMobile ? '100%' : 520}
         style={isMobile ? { top: 8, maxWidth: '100vw', margin: 0, paddingBottom: 0 } : undefined}
         styles={isMobile ? { body: { maxHeight: '70vh', overflowY: 'auto' } } : undefined}
-        destroyOnClose
+        destroyOnHidden
       >
         <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
           {t('cluster.pushNodeHint') ||
