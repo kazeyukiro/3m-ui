@@ -136,6 +136,18 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 	if err != nil {
 		return nil, fmt.Errorf("invalid listener config for %q: %w", l.Name, err)
 	}
+	// A REALITY listener without a usable key cannot produce a working client.
+	// The URI builders and the panel port already reject it; degrading to plain
+	// TLS here produced a proxy that silently never completes the handshake.
+	if reality, ok := opts["reality-config"].(map[string]interface{}); ok {
+		switch protocol {
+		case "vless", "vmess", "trojan":
+			if _, err := deriveRealityPublicKey(reality); err != nil {
+				return nil, fmt.Errorf("listener %q: %w", l.Name, err)
+			}
+		}
+	}
+
 	// Listener-native auth: prefer Config when it is the source of truth.
 	// TUIC v4 = token in Config; TUIC v5 = users map OR panel-bound UUID password.
 	// Never let a leftover token shadow v5 users / panel credentials.
@@ -280,7 +292,7 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			}
 			p["plugin-opts"] = optsCopy
 		}
-		applySSPluginWrappers(p, opts)
+		applySSPluginWrappers(p, opts, firstCredentialName(credentials))
 		// Optional SS client fields documented on proxies-ss wiki
 		// block 0 (udp-over-tcp / udp-over-tcp-version / ip-version /
 		// smux). Forward as-is when present in the listener config JSON
@@ -315,7 +327,7 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 		// Translate TLS-like listener wrappers (shadow-tls/res-tls/jls-config)
 		// into the snell `obfs-opts` format documented in proxies/snell.md.
 		// Skipped when an explicit `obfs-opts` block is already present.
-		applySnellObfsOpts(p, opts)
+		applySnellObfsOpts(p, opts, firstCredentialName(credentials))
 		result = append(result, p)
 	case "vmess", "vless":
 		if len(credentials) == 0 {
@@ -359,7 +371,7 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			}
 			ensureVMessClientRequiredFields(protocol, p)
 			applyMuxOptionAsSmux(p, opts)
-			applyClientWrappers(p, opts)
+			applyClientWrappers(p, opts, cred.Username)
 			ensureClientAccessTLS(p, l, server, opts)
 			applyClientSkipCertVerify(p, opts, server, l.ID)
 			result = append(result, p)
@@ -391,7 +403,7 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 				p["sni"] = server
 			}
 			applyMuxOptionAsSmux(p, opts)
-			applyClientWrappers(p, opts)
+			applyClientWrappers(p, opts, cred.Username)
 			if value, ok := opts["ss-option"]; ok {
 				p["ss-opts"] = value
 			}
@@ -617,7 +629,7 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			} {
 				copyOption(p, opts, key)
 			}
-			applyClientWrappers(p, opts)
+			applyClientWrappers(p, opts, cred.Username)
 			result = append(result, p)
 		}
 	case "mieru":
@@ -788,7 +800,7 @@ func normalizeClientAlpn(p map[string]interface{}) {
 	}
 }
 
-func applyClientWrappers(p map[string]interface{}, opts map[string]interface{}) {
+func applyClientWrappers(p map[string]interface{}, opts map[string]interface{}, username string) {
 	if value := realityClientOptions(opts); value != nil {
 		p["reality-opts"] = value
 		if p["client-fingerprint"] == nil {
@@ -807,7 +819,7 @@ func applyClientWrappers(p map[string]interface{}, opts map[string]interface{}) 
 			p["network"] = "tcp"
 		}
 	}
-	if value := shadowTLSClientOptions(opts); value != nil {
+	if value := shadowTLSClientOptions(opts, username); value != nil {
 		p["shadow-tls-opts"] = value
 	}
 	if value := resTLSClientOptions(opts); value != nil {
@@ -846,7 +858,7 @@ func applyClientWrappers(p map[string]interface{}, opts map[string]interface{}) 
 //
 // Only the first matching enabled wrapper is emitted (they are mutually
 // exclusive on a single SS listener).
-func applySSPluginWrappers(p map[string]interface{}, src map[string]interface{}) {
+func applySSPluginWrappers(p map[string]interface{}, src map[string]interface{}, username string) {
 	// kcptun (kcp-tun) is a UDP-over-TCP plugin documented on proxies-ss
 	// wiki block 6. It is mutually exclusive with the TLS-like wrappers
 	// below (the SS listener schema whitelists `kcp-tun` alongside
@@ -879,24 +891,15 @@ func applySSPluginWrappers(p map[string]interface{}, src map[string]interface{})
 		if enable, _ := stls["enable"].(bool); enable {
 			p["plugin"] = "shadow-tls"
 			opts := map[string]interface{}{}
-			if v, ok := stls["version"]; ok {
-				opts["version"] = v
-			}
-			// Password: v2 uses the top-level password; v3 uses users[0].password.
-			if pwd, ok := stls["password"].(string); ok && pwd != "" {
+			version := protocolutil.ShadowTLSVersion(stls["version"])
+			opts["version"] = version
+			// v3 authenticates per user; v1/v2 use the listener-wide secret.
+			listenerPassword, _ := stls["password"].(string)
+			if pwd := protocolutil.ShadowTLSClientSecret(version, listenerPassword, protocolutil.ShadowTLSUserList(src), username); pwd != "" {
 				opts["password"] = pwd
-			} else if users, ok := stls["users"].([]interface{}); ok && len(users) > 0 {
-				if u, ok := users[0].(map[string]interface{}); ok {
-					if pwd, ok := u["password"].(string); ok {
-						opts["password"] = pwd
-					}
-				}
 			}
-			// host from handshake.dest (strip :port).
-			if hs, ok := stls["handshake"].(map[string]interface{}); ok {
-				if dest, ok := hs["dest"].(string); ok {
-					opts["host"] = stripHostPort(dest)
-				}
+			if host := protocolutil.ShadowTLSHost(src); host != "" {
+				opts["host"] = host
 			}
 			p["plugin-opts"] = opts
 			p["client-fingerprint"] = ssClientFingerprint(src)
@@ -969,25 +972,19 @@ func ssClientFingerprint(src map[string]interface{}) string {
 // Only the first matching enabled wrapper is emitted (they are mutually
 // exclusive on a single Snell listener). When the listener config already
 // provides an explicit `obfs-opts` block it is left untouched.
-func applySnellObfsOpts(p map[string]interface{}, src map[string]interface{}) {
+func applySnellObfsOpts(p map[string]interface{}, src map[string]interface{}, username string) {
 	if _, ok := p["obfs-opts"]; ok {
 		return
 	}
 	if stls, ok := src["shadow-tls"].(map[string]interface{}); ok {
 		if enable, _ := stls["enable"].(bool); enable {
 			opts := map[string]interface{}{"mode": "shadow-tls"}
-			if v, ok := stls["version"]; ok {
-				opts["version"] = v
-			}
-			// Password: v2 uses the top-level password; v3 uses users[0].password.
-			if pwd, ok := stls["password"].(string); ok && pwd != "" {
+			// v3 authenticates per user; v1/v2 use the listener-wide secret.
+			version := protocolutil.ShadowTLSVersion(stls["version"])
+			opts["version"] = version
+			listenerPassword, _ := stls["password"].(string)
+			if pwd := protocolutil.ShadowTLSClientSecret(version, listenerPassword, protocolutil.ShadowTLSUserList(src), username); pwd != "" {
 				opts["password"] = pwd
-			} else if users, ok := stls["users"].([]interface{}); ok && len(users) > 0 {
-				if u, ok := users[0].(map[string]interface{}); ok {
-					if pwd, ok := u["password"].(string); ok {
-						opts["password"] = pwd
-					}
-				}
 			}
 			if alpn, ok := stls["alpn"]; ok {
 				opts["alpn"] = alpn
@@ -1631,21 +1628,28 @@ func firstStringValue(v interface{}) (string, bool) {
 	return "", false
 }
 
-func shadowTLSClientOptions(src map[string]interface{}) map[string]interface{} {
+func shadowTLSClientOptions(src map[string]interface{}, username string) map[string]interface{} {
 	cfg, ok := src["shadow-tls"].(map[string]interface{})
-	if !ok {
+	if !ok || !enabledWrapper(src, "shadow-tls") {
 		return nil
 	}
-	result := map[string]interface{}{}
-	for _, key := range []string{"version", "password"} {
-		if value, ok := cfg[key]; ok {
-			result[key] = value
-		}
-	}
-	if len(result) == 0 {
+	version := protocolutil.ShadowTLSVersion(cfg["version"])
+	listenerPassword, _ := cfg["password"].(string)
+	password := protocolutil.ShadowTLSClientSecret(version, listenerPassword, protocolutil.ShadowTLSUserList(src), username)
+	if password == "" {
 		return nil
 	}
-	return result
+	// v3 stores its secrets in users[]; copying only the listener password
+	// produced a shadow-tls-opts block without a password, which mihomo
+	// rejects at load time.
+	return map[string]interface{}{"version": version, "password": password}
+}
+
+func firstCredentialName(credentials []user.Credential) string {
+	if len(credentials) == 0 {
+		return ""
+	}
+	return credentials[0].Username
 }
 
 func resTLSClientOptions(src map[string]interface{}) map[string]interface{} {

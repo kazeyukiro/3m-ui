@@ -3,10 +3,12 @@ package protocol
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"golang.org/x/crypto/curve25519"
@@ -53,7 +55,9 @@ func (TrojanCompiler) BuildShare(in ShareInput) (Share, error) {
 		if spec.Reality.ShortID != "" {
 			params["sid"] = spec.Reality.ShortID
 		}
-		if sni := strOr(spec.SNI, spec.Reality.ServerName); sni != "" {
+		// REALITY impersonates server-names[]; spec.SNI may still hold the
+		// panel access_sni, which the camouflage server will not accept.
+		if sni := strOr(spec.Reality.ServerName, spec.SNI); sni != "" {
 			params["sni"] = sni
 		}
 		if params["fp"] == "" {
@@ -75,11 +79,72 @@ func (TrojanCompiler) BuildShare(in ShareInput) (Share, error) {
 			params["fp"] = "chrome"
 		}
 	}
+	if spec.Reality == nil && spec.ShadowTLS != nil {
+		applyShadowTLSParams(params, spec.ShadowTLS, in.User.Username)
+	}
 	uri := shareName(
 		shareQuery("trojan://"+url.PathEscape(pass)+"@"+netutil.JoinHostPort(host, port), params),
 		in.Node.Name,
 	)
-	return Share{URI: uri, QRContent: uri}, nil
+	yamlOut, err := trojanClientYAML(in, host, port, pass, spec, params)
+	if err != nil {
+		return Share{}, err
+	}
+	return Share{URI: uri, QRContent: uri, ClientYAML: yamlOut}, nil
+}
+
+// trojanClientYAML mirrors the URI query into the mihomo proxy block. The panel
+// tier previously returned a link only, so the caller kept a client YAML from a
+// different builder — and the two could describe different identities.
+func trojanClientYAML(in ShareInput, host, port, pass string, spec *TrojanSpec, params map[string]string) (string, error) {
+	extra := map[string]interface{}{"password": pass}
+	switch params["security"] {
+	case "tls":
+		extra["tls"] = true
+	case "reality":
+		extra["tls"] = true
+		if spec.Reality != nil {
+			if opts := realityOptsYAML(spec.Reality); opts != nil {
+				extra["reality-opts"] = opts
+			}
+		}
+		extra["skip-cert-verify"] = true
+	}
+	if password := params["shadow-tls-password"]; password != "" {
+		version := 3
+		if parsed, err := strconv.Atoi(params["shadow-tls-version"]); err == nil && parsed > 0 {
+			version = parsed
+		}
+		extra["shadow-tls-opts"] = map[string]interface{}{"version": version, "password": password}
+	}
+	if sni := params["sni"]; sni != "" {
+		extra["sni"] = sni
+		extra["servername"] = sni
+	}
+	if fp := params["fp"]; fp != "" {
+		extra["client-fingerprint"] = fp
+	}
+	if len(spec.ALPN) > 0 {
+		extra["alpn"] = spec.ALPN
+	}
+	if params["allowInsecure"] == "1" && params["security"] != "reality" {
+		extra["skip-cert-verify"] = true
+	}
+	switch params["type"] {
+	case "ws":
+		ws := map[string]interface{}{"path": strOr(params["path"], "/")}
+		if wsHost := params["host"]; wsHost != "" {
+			ws["headers"] = map[string]interface{}{"Host": wsHost}
+		}
+		extra["network"] = "ws"
+		extra["ws-opts"] = ws
+	case "grpc":
+		if service := params["serviceName"]; service != "" {
+			extra["network"] = "grpc"
+			extra["grpc-opts"] = map[string]interface{}{"grpc-service-name": service}
+		}
+	}
+	return clientYAMLProxy("trojan", host, port, in, extra)
 }
 
 // --- VLESS ---
@@ -126,7 +191,9 @@ func (VLESSCompiler) BuildShare(in ShareInput) (Share, error) {
 		if spec.Reality.ShortID != "" {
 			params["sid"] = spec.Reality.ShortID
 		}
-		if sni := strOr(spec.SNI, spec.Reality.ServerName); sni != "" {
+		// REALITY impersonates server-names[]; spec.SNI may still hold the
+		// panel access_sni, which the camouflage server will not accept.
+		if sni := strOr(spec.Reality.ServerName, spec.SNI); sni != "" {
 			params["sni"] = sni
 		}
 		if params["fp"] == "" {
@@ -148,18 +215,21 @@ func (VLESSCompiler) BuildShare(in ShareInput) (Share, error) {
 			params["fp"] = strOr(in.Node.Fingerprint, "chrome")
 		}
 	}
+	if spec.Reality == nil && spec.ShadowTLS != nil {
+		applyShadowTLSParams(params, spec.ShadowTLS, in.User.Username)
+	}
 	uri := shareName(
 		shareQuery("vless://"+url.PathEscape(uuid)+"@"+netutil.JoinHostPort(host, port), params),
 		in.Node.Name,
 	)
-	yamlOut, err := vlessClientYAML(in.Node, host, port, uuid, spec)
+	yamlOut, err := vlessClientYAML(in.Node, host, port, uuid, spec, in.User.Username)
 	if err != nil {
 		return Share{}, err
 	}
 	return Share{URI: uri, QRContent: uri, ClientYAML: yamlOut}, nil
 }
 
-func vlessClientYAML(node NodeModel, host, port, uuid string, spec *VLESSSpec) (string, error) {
+func vlessClientYAML(node NodeModel, host, port, uuid string, spec *VLESSSpec, username string) (string, error) {
 	p := map[string]interface{}{
 		"name":   node.Name,
 		"type":   "vless",
@@ -180,10 +250,10 @@ func vlessClientYAML(node NodeModel, host, port, uuid string, spec *VLESSSpec) (
 		if ro := realityOptsYAML(spec.Reality); ro != nil {
 			p["reality-opts"] = ro
 		}
-		if spec.SNI != "" {
-			p["servername"] = spec.SNI
-		} else if spec.Reality.ServerName != "" {
+		if spec.Reality.ServerName != "" {
 			p["servername"] = spec.Reality.ServerName
+		} else if spec.SNI != "" {
+			p["servername"] = spec.SNI
 		}
 		if spec.Fingerprint != "" {
 			p["client-fingerprint"] = spec.Fingerprint
@@ -208,6 +278,9 @@ func vlessClientYAML(node NodeModel, host, port, uuid string, spec *VLESSSpec) (
 	}
 	if _, isReality := p["reality-opts"]; isReality {
 		p["skip-cert-verify"] = true
+	}
+	if spec.Reality == nil && spec.ShadowTLS != nil {
+		applyShadowTLSClientYAML(p, spec.ShadowTLS, username)
 	}
 	if len(spec.ALPN) > 0 {
 		clean := make([]string, 0, len(spec.ALPN))
@@ -410,8 +483,9 @@ func (VMessCompiler) BuildShare(in ShareInput) (Share, error) {
 		if opts := realityOptsYAML(spec.Reality); opts != nil {
 			extra["reality-opts"] = opts
 		}
-		if sni := strOr(spec.SNI, spec.Reality.ServerName); sni != "" {
+		if sni := strOr(spec.Reality.ServerName, spec.SNI); sni != "" {
 			extra["servername"] = sni
+			extra["sni"] = sni
 		}
 		extra["client-fingerprint"] = strOr(spec.Fingerprint, "chrome")
 		extra["skip-cert-verify"] = true
@@ -426,6 +500,9 @@ func (VMessCompiler) BuildShare(in ShareInput) (Share, error) {
 			extra["skip-cert-verify"] = true
 		}
 		extra["client-fingerprint"] = strOr(spec.Fingerprint, strOr(in.Node.Fingerprint, "chrome"))
+	}
+	if spec.Reality == nil && spec.ShadowTLS != nil {
+		applyShadowTLSClientYAML(extra, spec.ShadowTLS, in.User.Username)
 	}
 	if len(spec.ALPN) > 0 {
 		extra["alpn"] = spec.ALPN
@@ -448,7 +525,82 @@ func (VMessCompiler) BuildShare(in ShareInput) (Share, error) {
 	if err != nil {
 		return Share{}, err
 	}
-	return Share{ClientYAML: yamlOut}, nil
+	// The panel's second tier used to return YAML only, so the caller fell back
+	// to the legacy builder for the link while keeping this YAML. Both now come
+	// from the same resolved fields.
+	uri := vmessShareURI(in.Node.Name, host, port, uuid, extra)
+	return Share{URI: uri, QRContent: uri, ClientYAML: yamlOut}, nil
+}
+
+// vmessShareURI renders the v2rayN base64(JSON) form from the same field set
+// used for the client YAML, so the two cannot drift.
+func vmessShareURI(name, host, port, uuid string, extra map[string]interface{}) string {
+	obj := map[string]string{
+		"v": "2", "ps": name, "add": host, "port": port, "id": uuid, "type": "none",
+	}
+	if aid, ok := extra["alterId"]; ok {
+		obj["aid"] = fmt.Sprint(aid)
+	}
+	if cipher, ok := extra["cipher"].(string); ok && cipher != "" {
+		obj["scy"] = cipher
+	}
+	network := "tcp"
+	if value, ok := extra["network"].(string); ok && value != "" {
+		network = value
+	}
+	obj["net"] = network
+	if ws, ok := extra["ws-opts"].(map[string]interface{}); ok {
+		if path, ok := ws["path"].(string); ok {
+			obj["path"] = path
+		}
+		if headers, ok := ws["headers"].(map[string]interface{}); ok {
+			if value, ok := headers["Host"].(string); ok {
+				obj["host"] = value
+			}
+		}
+	}
+	if grpc, ok := extra["grpc-opts"].(map[string]interface{}); ok {
+		if service, ok := grpc["grpc-service-name"].(string); ok {
+			obj["path"] = service
+		}
+	}
+	if sni, ok := extra["servername"].(string); ok && sni != "" {
+		obj["sni"] = sni
+		if network == "ws" && obj["host"] == "" {
+			obj["host"] = sni
+		}
+	}
+	if fp, ok := extra["client-fingerprint"].(string); ok && fp != "" {
+		obj["fp"] = fp
+	}
+	if tls, ok := extra["tls"].(bool); ok && tls {
+		obj["tls"] = "tls"
+	}
+	if reality, ok := extra["reality-opts"].(map[string]interface{}); ok {
+		obj["tls"] = "reality"
+		if key, ok := reality["public-key"].(string); ok {
+			obj["pbk"] = key
+		}
+		if sid, ok := reality["short-id"].(string); ok {
+			obj["sid"] = sid
+		}
+	}
+	if wrapper, ok := extra["shadow-tls-opts"].(map[string]interface{}); ok {
+		if version, ok := wrapper["version"]; ok {
+			obj["shadow-tls-version"] = fmt.Sprint(version)
+		}
+		if password, ok := wrapper["password"].(string); ok {
+			obj["shadow-tls-password"] = password
+		}
+		if sni, ok := extra["servername"].(string); ok {
+			obj["shadow-tls-sni"] = sni
+		}
+	}
+	raw, err := json.Marshal(obj)
+	if err != nil {
+		return ""
+	}
+	return "vmess://" + base64.StdEncoding.EncodeToString(raw)
 }
 
 // --- Snell / Sudoku (GenericCompiler) ---
@@ -478,6 +630,11 @@ func (g GenericCompiler) BuildShare(in ShareInput) (Share, error) {
 			extra["version"] = ver
 		} else {
 			extra["version"] = 4
+		}
+		// Snell carries its obfs / wrapper as obfs-opts; the URI builder already
+		// exports obfs=mode + obfs-host, so the YAML must not drop them.
+		if opts := snellObfsOpts(cfg, in.User.Username); len(opts) > 0 {
+			extra["obfs-opts"] = opts
 		}
 		yamlOut, err := clientYAMLProxy("snell", host, port, in, extra)
 		if err != nil {
@@ -1069,6 +1226,81 @@ func realityOptsYAML(r *RealitySpec) map[string]interface{} {
 		m["short-id"] = r.ShortID
 	}
 	return m
+}
+
+// applyShadowTLSParams merges wrapper parameters and makes the masquerade host
+// the TLS identity of a URI.
+func applyShadowTLSParams(params map[string]string, wrapper *ShadowTLSClientSpec, username string) {
+	values := ShadowTLSParams(wrapper.Version, wrapper.Password, wrapper.Users, wrapper.Destination, username)
+	if len(values) == 0 {
+		return
+	}
+	params["security"] = "tls"
+	for key, value := range values {
+		params[key] = value
+	}
+	if host := values["shadow-tls-sni"]; host != "" {
+		params["sni"] = host
+		if params["type"] == "ws" {
+			params["host"] = host
+		}
+	}
+	if params["fp"] == "" {
+		params["fp"] = "chrome"
+	}
+}
+
+// applyShadowTLSClientYAML writes the mihomo client wrapper block and points
+// the TLS identity at the masquerade host.
+func applyShadowTLSClientYAML(proxy map[string]interface{}, wrapper *ShadowTLSClientSpec, username string) {
+	values := ShadowTLSParams(wrapper.Version, wrapper.Password, wrapper.Users, wrapper.Destination, username)
+	if len(values) == 0 {
+		return
+	}
+	proxy["tls"] = true
+	proxy["shadow-tls-opts"] = map[string]interface{}{
+		"version":  wrapper.Version,
+		"password": values["shadow-tls-password"],
+	}
+	if host := values["shadow-tls-sni"]; host != "" {
+		proxy["servername"] = host
+		proxy["sni"] = host
+	}
+	if proxy["client-fingerprint"] == nil {
+		proxy["client-fingerprint"] = "chrome"
+	}
+}
+
+// snellObfsOpts maps the listener obfs / wrapper blocks onto the Snell client
+// obfs-opts block. An explicit obfs-opts wins; otherwise an enabled ShadowTLS
+// wrapper is expressed as mode shadow-tls, matching the converter.
+func snellObfsOpts(cfg map[string]interface{}, username string) map[string]interface{} {
+	if obfs, ok := cfg["obfs-opts"].(map[string]interface{}); ok {
+		opts := map[string]interface{}{}
+		if mode := strFrom(obfs, "mode"); mode != "" {
+			opts["mode"] = mode
+		}
+		if host := strFrom(obfs, "host"); host != "" {
+			opts["host"] = host
+		}
+		if len(opts) > 0 {
+			return opts
+		}
+	}
+	block, ok := cfg["shadow-tls"].(map[string]interface{})
+	if !ok || !boolFrom(block, "enable") {
+		return nil
+	}
+	version := ShadowTLSVersion(block["version"])
+	password, _ := block["password"].(string)
+	opts := map[string]interface{}{"mode": "shadow-tls", "version": version}
+	if secret := ShadowTLSClientSecret(version, password, ShadowTLSUserList(cfg), username); secret != "" {
+		opts["password"] = secret
+	}
+	if host := ShadowTLSHost(cfg); host != "" {
+		opts["host"] = host
+	}
+	return opts
 }
 
 func clientYAMLProxy(typ, host, port string, in ShareInput, extra map[string]interface{}) (string, error) {

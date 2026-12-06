@@ -139,19 +139,18 @@ func (VLESSModule) BuildShare(
 		query.Set("security", "reality")
 		reality := node.VLESS.Security.Reality
 		if reality != nil {
-			pbk := reality.PublicKey
-			if pbk == "" && reality.PrivateKey != "" {
-				if derived, err := deriveShareRealityPublicKey(reality.PrivateKey); err == nil {
-					pbk = derived
-				}
+			pbk, err := realitySharePublicKey(reality)
+			if err != nil {
+				return Share{}, err
 			}
-			if pbk != "" {
-				query.Set("pbk", pbk)
-			}
+			query.Set("pbk", pbk)
 			if len(reality.ShortIDs) > 0 {
 				query.Set("sid", reality.ShortIDs[0])
 			}
-			if query.Get("sni") == "" && len(reality.ServerNames) > 0 {
+			// REALITY impersonates server-names[]. access_sni belongs to the
+			// panel certificate path and is not an identity the camouflage
+			// server will accept.
+			if len(reality.ServerNames) > 0 && strings.TrimSpace(reality.ServerNames[0]) != "" {
 				query.Set("sni", reality.ServerNames[0])
 			}
 			if query.Get("fp") == "" {
@@ -530,6 +529,27 @@ func compileSMux(spec domain.SMuxSpec) *smuxClient {
 	return out
 }
 
+// realitySharePublicKey returns the client pbk, deriving it from the server
+// private key when the panel stored only that half. An empty key is a hard
+// error: emitting a link without pbk yields a client that can never complete
+// the REALITY handshake, and the other export paths already reject it.
+func realitySharePublicKey(reality *domain.RealityConfig) (string, error) {
+	if reality == nil {
+		return "", errors.New("REALITY configuration is missing")
+	}
+	if key := strings.TrimSpace(reality.PublicKey); key != "" {
+		return key, nil
+	}
+	if strings.TrimSpace(reality.PrivateKey) == "" {
+		return "", errors.New("REALITY requires public-key or private-key")
+	}
+	derived, err := deriveShareRealityPublicKey(reality.PrivateKey)
+	if err != nil {
+		return "", err
+	}
+	return derived, nil
+}
+
 func compileVLESSClient(node domain.Node, user domain.NodeUser, profile domain.AccessProfile, host string) ([]byte, error) {
 	port := profile.PublicPort
 	if port == 0 {
@@ -571,19 +591,15 @@ func compileVLESSClient(node domain.Node, user domain.NodeUser, profile domain.A
 		proxy.TLS = true
 		reality := node.VLESS.Security.Reality
 		shortID := ""
-		pbk := ""
+		pbk, err := realitySharePublicKey(reality)
+		if err != nil {
+			return nil, err
+		}
 		if reality != nil {
 			if len(reality.ShortIDs) > 0 {
 				shortID = reality.ShortIDs[0]
 			}
-			pbk = reality.PublicKey
-			// Server-side listeners store private-key only; clients need public-key for URLTest/HTTPS.
-			if pbk == "" && reality.PrivateKey != "" {
-				if derived, err := deriveShareRealityPublicKey(reality.PrivateKey); err == nil {
-					pbk = derived
-				}
-			}
-			if proxy.ServerName == "" && len(reality.ServerNames) > 0 {
+			if len(reality.ServerNames) > 0 && strings.TrimSpace(reality.ServerNames[0]) != "" {
 				proxy.ServerName = reality.ServerNames[0]
 			}
 		}

@@ -15,9 +15,7 @@ func snellURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 		return nil, fmt.Errorf("snell listener requires psk for URI export")
 	}
 	params := map[string]string{"psk": psk}
-	for k, v := range shadowTLSURIParams(cfg) {
-		params[k] = v
-	}
+	applyShadowTLS(params, cfg, exportUsername(cfg))
 	// `version` is stored as a JSON number. A string-only lookup fell back to
 	// 4 for every v5 (and v6) listener, and the Loon/Surge rows read the
 	// version back from this link, so both the share link and the subscription
@@ -34,11 +32,6 @@ func snellURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 		if host := stringValue(obfs["host"], ""); host != "" {
 			params["obfs-host"] = host
 		}
-	}
-	// mihomo v1.19.34: `mode` is a Snell v6-only option and must match the
-	// client (default / unshaped / unsafe-raw).
-	if mode := stringValue(cfg["mode"], ""); mode != "" {
-		params["mode"] = mode
 	}
 	// mihomo v1.19.34: `mode` is a Snell v6-only option and must match the
 	// client (default / unshaped / unsafe-raw).

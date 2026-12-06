@@ -95,21 +95,19 @@ func (VMessModule) BuildShare(state domain.DesiredState, node domain.Node, user 
 		payload["type"] = node.VMess.Handler.MKCP.Header
 		payload["path"] = node.VMess.Handler.MKCP.Seed
 	}
-	if node.VMess.Security.Type == domain.VLESSSecurityReality && node.VMess.Security.Reality != nil {
+	if node.VMess.Security.Type == domain.VLESSSecurityReality {
 		r := node.VMess.Security.Reality
-		pbk := r.PublicKey
-		if pbk == "" && r.PrivateKey != "" {
-			if derived, err := deriveShareRealityPublicKey(r.PrivateKey); err == nil {
-				pbk = derived
-			}
+		pbk, err := realitySharePublicKey(r)
+		if err != nil {
+			return Share{}, err
 		}
-		if pbk != "" {
-			payload["pbk"] = pbk
-		}
+		payload["pbk"] = pbk
 		if len(r.ShortIDs) > 0 {
 			payload["sid"] = r.ShortIDs[0]
 		}
-		if payload["sni"] == "" && len(r.ServerNames) > 0 {
+		// REALITY impersonates server-names[]; access_sni is the panel
+		// certificate identity and must not win here.
+		if len(r.ServerNames) > 0 && strings.TrimSpace(r.ServerNames[0]) != "" {
 			payload["sni"] = r.ServerNames[0]
 		}
 		if payload["fp"] == "" || payload["fp"] == nil {
@@ -174,6 +172,11 @@ func (TrojanModule) Compile(ctx context.Context, node domain.Node, asOf time.Tim
 func (TrojanModule) BuildShare(state domain.DesiredState, node domain.Node, user domain.NodeUser, profile domain.AccessProfile) (Share, error) {
 	if node.Trojan == nil || user.Trojan == nil {
 		return Share{}, errors.New("trojan share requires Trojan node and user credentials")
+	}
+	if node.Trojan.Security.Type == domain.VLESSSecurityReality {
+		if _, err := realitySharePublicKey(node.Trojan.Security.Reality); err != nil {
+			return Share{}, err
+		}
 	}
 	host := shareHost(state, profile)
 	query := url.Values{}
@@ -427,13 +430,10 @@ func applyClassicClientSecurity(proxy *classicClientProxy, security domain.VLESS
 			if len(security.Reality.ShortIDs) > 0 {
 				shortID = security.Reality.ShortIDs[0]
 			}
-			pbk = security.Reality.PublicKey
-			if pbk == "" && security.Reality.PrivateKey != "" {
-				if derived, err := deriveShareRealityPublicKey(security.Reality.PrivateKey); err == nil {
-					pbk = derived
-				}
+			if derived, err := realitySharePublicKey(security.Reality); err == nil {
+				pbk = derived
 			}
-			if proxy.ServerName == "" && proxy.SNI == "" && len(security.Reality.ServerNames) > 0 {
+			if len(security.Reality.ServerNames) > 0 && strings.TrimSpace(security.Reality.ServerNames[0]) != "" {
 				proxy.ServerName = security.Reality.ServerNames[0]
 				proxy.SNI = security.Reality.ServerNames[0]
 			}

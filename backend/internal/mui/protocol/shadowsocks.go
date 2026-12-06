@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/mui/domain"
+	protocolutil "github.com/kazeyukiro/3m-ui/backend/internal/protocol"
 )
 
 type ShadowsocksModule struct{}
@@ -29,14 +30,23 @@ func (ShadowsocksModule) Compile(ctx context.Context, node domain.Node, asOf tim
 		return nil, errors.New("shadowsocks specification is missing")
 	}
 	users := effectiveUsers(node, asOf)
-	if len(users) != 1 || users[0].Shadowsocks == nil {
-		return nil, errors.New("shadowsocks listener requires exactly one effective credential")
-	}
 	spec := node.Shadowsocks
+	if len(spec.Users) == 0 {
+		if len(users) != 1 || users[0].Shadowsocks == nil {
+			return nil, errors.New("shadowsocks listener requires exactly one effective credential")
+		}
+	}
 	listener := shadowsocksListener{
 		Name: node.Name, Type: "shadowsocks", Listen: node.ListenAddress, Port: node.Port,
-		Password: users[0].Shadowsocks.Password, Cipher: spec.Cipher, UDP: spec.UDP,
-		Mux: compileMux(spec.Mux),
+		Cipher: spec.Cipher, UDP: spec.UDP, Mux: compileMux(spec.Mux),
+		Users: spec.Users,
+	}
+	if len(spec.Users) > 0 {
+		// Multi-user listener: the top-level password is the server PSK, not a
+		// client secret. The users map carries the per-account PSKs.
+		listener.Password = spec.Password
+	} else {
+		listener.Password = users[0].Shadowsocks.Password
 	}
 	if err := listener.Security.apply(spec.Security, false); err != nil {
 		return nil, err
@@ -52,6 +62,20 @@ func (ShadowsocksModule) BuildShare(state domain.DesiredState, node domain.Node,
 		return Share{}, errors.New("shadowsocks share requires Shadowsocks node and user credentials")
 	}
 	host := shareHost(state, profile)
+	password := user.Shadowsocks.Password
+	if len(node.Shadowsocks.Users) > 0 {
+		// The panel credential is not the SS secret. Resolve the same
+		// "serverPSK:userPSK" (2022) or per-user PSK (legacy AEAD) the
+		// subscription and the listener page use.
+		cfg := map[string]interface{}{
+			"cipher":   node.Shadowsocks.Cipher,
+			"password": node.Shadowsocks.Password,
+			"users":    node.Shadowsocks.Users,
+		}
+		if resolved, ok := protocolutil.ResolveSSClientPasswordForSubscription(cfg, user.Name); ok {
+			password = resolved
+		}
+	}
 	query := url.Values{}
 	plugin, pluginOptions := shadowsocksPlugin(node.Shadowsocks, user, profile)
 	if plugin != "" {
@@ -65,7 +89,7 @@ func (ShadowsocksModule) BuildShare(state domain.DesiredState, node domain.Node,
 		}
 		query.Set("plugin", strings.Join(parts, ";"))
 	}
-	userinfo := base64.RawURLEncoding.EncodeToString([]byte(node.Shadowsocks.Cipher + ":" + user.Shadowsocks.Password))
+	userinfo := base64.RawURLEncoding.EncodeToString([]byte(node.Shadowsocks.Cipher + ":" + password))
 	port := int(profile.PublicPort)
 	if port <= 0 {
 		if n, err := strconv.Atoi(strings.TrimSpace(node.Port)); err == nil {
@@ -80,7 +104,7 @@ func (ShadowsocksModule) BuildShare(state domain.DesiredState, node domain.Node,
 	uri = "ss://" + userinfo + "@" + strings.TrimPrefix(uri, "ss://")
 	client := shadowsocksClientDocument{Proxies: []shadowsocksClientProxy{{
 		Name: node.Name + " - " + user.Name, Type: "ss", Server: host, Port: uint16(port),
-		Cipher: node.Shadowsocks.Cipher, Password: user.Shadowsocks.Password, UDP: node.Shadowsocks.UDP,
+		Cipher: node.Shadowsocks.Cipher, Password: password, UDP: node.Shadowsocks.UDP,
 		Plugin: plugin, PluginOptions: pluginOptions, ClientFingerprint: profile.Fingerprint,
 		UDPOverTCP:        node.Shadowsocks.UDPOverTCP,
 		UDPOverTCPVersion: node.Shadowsocks.UDPOverTCPVersion,
@@ -100,6 +124,7 @@ type shadowsocksListener struct {
 	Listen     string                  `yaml:"listen"`
 	Port       string                  `yaml:"port"`
 	Password   string                  `yaml:"password"`
+	Users      map[string]string       `yaml:"users,omitempty"`
 	Cipher     string                  `yaml:"cipher"`
 	UDP        bool                    `yaml:"udp"`
 	Security   classicSecurityListener `yaml:",inline"`

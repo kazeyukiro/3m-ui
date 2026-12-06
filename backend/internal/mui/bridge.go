@@ -13,6 +13,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"github.com/kazeyukiro/3m-ui/backend/internal/mui/domain"
 	muiprotocol "github.com/kazeyukiro/3m-ui/backend/internal/mui/protocol"
+	protocolutil "github.com/kazeyukiro/3m-ui/backend/internal/protocol"
 	"golang.org/x/crypto/curve25519"
 	"gopkg.in/yaml.v3"
 )
@@ -278,8 +279,11 @@ func decodeTrojan(cfg map[string]interface{}, tls bool) *domain.TrojanSpec {
 }
 
 func decodeSS(cfg map[string]interface{}) *domain.ShadowsocksSpec {
+	users, _ := protocolutil.SSConfigUsers(cfg)
 	return &domain.ShadowsocksSpec{
 		Cipher:            strCfg(cfg, "cipher"),
+		Password:          strCfg(cfg, "password"),
+		Users:             users,
 		UDP:               boolCfg(cfg, "udp"),
 		Security:          decodeSSSecurity(cfg),
 		Kcptun:            decodeKCPTunConfig(cfg),

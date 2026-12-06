@@ -94,6 +94,7 @@ type VLESSSpec struct {
 	Flow        string // default flow applied when user flow empty
 	Transport   TransportSpec
 	Reality     *RealitySpec
+	ShadowTLS   *ShadowTLSClientSpec
 	SkipCert    bool
 	SNI         string
 	Fingerprint string
@@ -105,6 +106,7 @@ type VMessSpec struct {
 	AlterID     int
 	Transport   TransportSpec
 	Reality     *RealitySpec
+	ShadowTLS   *ShadowTLSClientSpec
 	SkipCert    bool
 	SNI         string
 	Fingerprint string
@@ -114,10 +116,21 @@ type VMessSpec struct {
 type TrojanSpec struct {
 	Transport   TransportSpec
 	Reality     *RealitySpec
+	ShadowTLS   *ShadowTLSClientSpec
 	SkipCert    bool
 	SNI         string
 	Fingerprint string
 	ALPN        []string
+}
+
+// ShadowTLSClientSpec is the export-side view of an enabled ShadowTLS
+// wrapper: the user table is kept verbatim so every builder resolves the same
+// per-user secret.
+type ShadowTLSClientSpec struct {
+	Version     int
+	Password    string
+	Users       []ShadowTLSUser
+	Destination string
 }
 
 type ShadowsocksSpec struct {

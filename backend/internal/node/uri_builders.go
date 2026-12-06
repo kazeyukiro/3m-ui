@@ -237,53 +237,45 @@ func shadowsocksURIs(name, host, port string, cfg map[string]interface{}) ([]str
 	// shadow-tls / restls / jls is unusable from a plain ss:// link — the
 	// client has to speak the same wrapper (P1-5). Encode the wrapper that
 	// the server actually runs so the URI stays self-sufficient.
-	if plugin := shadowsocksPluginValue(cfg); plugin != "" {
+	if plugin := shadowsocksPluginValue(cfg, exportUsername(cfg)); plugin != "" {
 		params["plugin"] = plugin
 	}
 	return []string{addName(query("ss://"+encoded+"@"+netutil.JoinHostPort(host, port), params), name)}, nil
 }
 
-// shadowTLSURIParams exposes an enabled ShadowTLS wrapper using the parameter
-// names Loon documents (shadow-tls-password / -sni / -version). Other clients
-// ignore unknown query fields; Loon needs them or it renders a plain TLS node
-// that never completes the wrapper handshake. SS keeps carrying the same data
-// in its SIP003 plugin string, so this is only used by the non-SS protocols.
-func shadowTLSURIParams(cfg map[string]interface{}) map[string]string {
-	stls, ok := cfg["shadow-tls"].(map[string]interface{})
-	if !ok || !cfgBool(stls["enable"]) {
-		return nil
+// applyShadowTLS merges the client-facing ShadowTLS parameters for one
+// subscriber and makes the wrapper's masquerade host the TLS identity. The
+// parameter names are the ones Loon documents (shadow-tls-password / -sni /
+// -version); other clients ignore unknown query fields. When the wrapper is
+// active the link must still advertise security=tls — otherwise the client
+// dials a plaintext endpoint and the handshake never reaches the wrapper.
+func applyShadowTLS(params map[string]string, cfg map[string]interface{}, username string) bool {
+	wrapper := protocol.ShadowTLSClientParams(cfg, username)
+	if len(wrapper) == 0 {
+		return false
 	}
-	out := map[string]string{}
-	if pwd := configString(stls, "password"); pwd != "" {
-		out["shadow-tls-password"] = pwd
-	} else if users, ok := stls["users"].([]interface{}); ok && len(users) > 0 {
-		if u, ok := users[0].(map[string]interface{}); ok {
-			if pwd := configString(u, "password"); pwd != "" {
-				out["shadow-tls-password"] = pwd
-			}
-		}
+	for key, value := range wrapper {
+		params[key] = value
 	}
-	if out["shadow-tls-password"] == "" {
-		return nil
+	params["security"] = "tls"
+	if host := wrapper["shadow-tls-sni"]; host != "" {
+		params["sni"] = host
 	}
-	if hs, ok := stls["handshake"].(map[string]interface{}); ok {
-		if dest := configString(hs, "dest"); dest != "" {
-			out["shadow-tls-sni"] = stripURIHostPort(dest)
-		}
-	}
-	if version := configString(stls, "version"); version != "" {
-		out["shadow-tls-version"] = version
-	} else {
-		out["shadow-tls-version"] = "3"
-	}
-	return out
+	return true
+}
+
+// exportUsername reads the subscriber identity that ClientURIsWithCredentials
+// stashes on the config copy. Listener-config exports have no identity; the
+// helper then resolves the only-entry users map instead.
+func exportUsername(cfg map[string]interface{}) string {
+	return strings.TrimSpace(configString(cfg, "_export-user"))
 }
 
 // shadowsocksPluginValue builds the SIP003 plugin string for the wrappers a
 // Shadowsocks listener may carry (simple-obfs / kcp-tun / shadow-tls / restls /
 // jls). The names and option keys follow the mihomo proxies/ss wiki so both
 // mihomo and V2RayN-family clients can parse them.
-func shadowsocksPluginValue(cfg map[string]interface{}) string {
+func shadowsocksPluginValue(cfg map[string]interface{}, username string) string {
 	if obfs, ok := cfg["simple-obfs"].(map[string]interface{}); ok && cfgBool(obfs["enable"]) {
 		parts := []string{"obfs-local"}
 		if mode := configString(obfs, "mode"); mode != "" {
@@ -305,23 +297,16 @@ func shadowsocksPluginValue(cfg map[string]interface{}) string {
 	}
 	if stls, ok := cfg["shadow-tls"].(map[string]interface{}); ok && cfgBool(stls["enable"]) {
 		parts := []string{"shadow-tls"}
-		if hs, ok := stls["handshake"].(map[string]interface{}); ok {
-			if dest := configString(hs, "dest"); dest != "" {
-				parts = append(parts, "host="+stripURIHostPort(dest))
-			}
+		if host := protocol.ShadowTLSHost(cfg); host != "" {
+			parts = append(parts, "host="+host)
 		}
-		if pwd := configString(stls, "password"); pwd != "" {
+		version := protocol.ShadowTLSVersion(stls["version"])
+		// v3 authenticates per user; the SIP003 string must carry the same
+		// secret the wrapper user table holds for this subscriber.
+		if pwd := protocol.ShadowTLSClientSecret(version, configString(stls, "password"), protocol.ShadowTLSUserList(cfg), username); pwd != "" {
 			parts = append(parts, "password="+pwd)
-		} else if users, ok := stls["users"].([]interface{}); ok && len(users) > 0 {
-			if u, ok := users[0].(map[string]interface{}); ok {
-				if pwd := configString(u, "password"); pwd != "" {
-					parts = append(parts, "password="+pwd)
-				}
-			}
 		}
-		if version := configString(stls, "version"); version != "" {
-			parts = append(parts, "version="+version)
-		}
+		parts = append(parts, "version="+strconv.Itoa(version))
 		return strings.Join(parts, ";")
 	}
 	if restls, ok := cfg["res-tls"].(map[string]interface{}); ok && cfgBool(restls["enable"]) {
@@ -457,9 +442,7 @@ func vlessURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 		for k, v := range transportParams(cfg) {
 			params[k] = v
 		}
-		for k, v := range shadowTLSURIParams(cfg) {
-			params[k] = v
-		}
+		applyShadowTLS(params, cfg, stringValue(row["username"], ""))
 		// Vision flow is TCP-only. Ask the transport rather than the config: a
 		// listener switched to ws/grpc/xhttp keeps its old flow in storage, and
 		// exporting it produces a link no client can use.
@@ -515,7 +498,9 @@ func vmessURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 		}
 		cipher := stringValue(cfg["cipher"], "auto")
 		obj := map[string]string{"v": "2", "ps": name, "add": host, "port": port, "id": uuid, "aid": aid, "scy": cipher, "net": "tcp", "type": "none"}
-		for k, v := range shadowTLSURIParams(cfg) {
+		username := stringValue(row["username"], "")
+		wrapper := protocol.ShadowTLSClientParams(cfg, username)
+		for k, v := range wrapper {
 			obj[k] = v
 		}
 		tlsOpts := tlsParams(cfg, host)
@@ -524,6 +509,14 @@ func vmessURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 		}
 		if tlsOpts["sni"] != "" {
 			obj["sni"] = tlsOpts["sni"]
+		}
+		if len(wrapper) > 0 {
+			// ShadowTLS terminates TLS at the masquerade host; the link must
+			// say tls and carry that host as SNI, not the panel certificate.
+			obj["tls"] = "tls"
+			if host := wrapper["shadow-tls-sni"]; host != "" {
+				obj["sni"] = host
+			}
 		}
 		if tlsOpts["fp"] != "" {
 			obj["fp"] = tlsOpts["fp"]
@@ -546,7 +539,7 @@ func vmessURIs(name, host, port string, cfg map[string]interface{}) ([]string, e
 			// WS Host header: prefer explicit ws-headers.Host, then SNI,
 			// then server address (for CDN scenarios where WS Host ≠ server IP).
 			if obj["host"] == "" {
-				if h := tlsOpts["sni"]; h != "" {
+				if h := obj["sni"]; h != "" {
 					obj["host"] = h
 				} else if host != "" && !looksLikeIP(host) {
 					obj["host"] = host
@@ -598,9 +591,7 @@ func trojanURIs(name, host, port string, cfg map[string]interface{}) ([]string, 
 		for k, v := range transportParams(cfg) {
 			params[k] = v
 		}
-		for k, v := range shadowTLSURIParams(cfg) {
-			params[k] = v
-		}
+		applyShadowTLS(params, cfg, stringValue(row["username"], ""))
 		if params["security"] == "" {
 			if _, ok := cfg["certificate"].(string); ok {
 				params["security"] = "tls"
@@ -851,10 +842,15 @@ func anytlsURIs(name, host, port string, cfg map[string]interface{}) ([]string, 
 			return nil, fmt.Errorf("anytls user %q has empty password", username)
 		}
 		params := map[string]string{}
-		for k, v := range shadowTLSURIParams(cfg) {
-			params[k] = v
+		// AnyTLS is TLS-only, so the URI has no security switch; only the
+		// wrapper parameters and the masquerade SNI apply here.
+		wrapper := protocol.ShadowTLSClientParams(cfg, username)
+		for key, value := range wrapper {
+			params[key] = value
 		}
-		if sni != "" {
+		if wrapper["shadow-tls-sni"] != "" {
+			params["sni"] = wrapper["shadow-tls-sni"]
+		} else if sni != "" {
 			params["sni"] = sni
 		}
 		if v, ok := cfg["client-fingerprint"].(string); ok && v != "" {

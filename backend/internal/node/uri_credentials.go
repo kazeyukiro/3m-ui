@@ -155,6 +155,16 @@ func ClientURIsWithCredentials(listener models.Listener, host string, credential
 		}
 	}
 
+	// Wrapper tables (ShadowTLS v3 in particular) authenticate per user, and the
+	// single-secret builders below no longer iterate over credentials. Stash the
+	// subscriber name on the copy so every builder resolves the same secret; the
+	// key is internal to this export path and never persisted.
+	if len(credentials) > 0 {
+		if username := strings.TrimSpace(credentials[0].Username); username != "" {
+			cfg["_export-user"] = username
+		}
+	}
+
 	encoded, err := json.Marshal(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to prepare URI configuration: %w", err)

@@ -69,6 +69,7 @@ func DecodeNodeModel(l models.Listener, users []UserCred) (NodeModel, error) {
 			Flow:        strFrom(cfg, "flow"),
 			Transport:   decodeTransport(cfg),
 			Reality:     decodeReality(cfg),
+			ShadowTLS:   decodeShadowTLS(cfg),
 			SkipCert:    skipCert,
 			SNI:         sni,
 			Fingerprint: fp,
@@ -80,6 +81,7 @@ func DecodeNodeModel(l models.Listener, users []UserCred) (NodeModel, error) {
 			AlterID:     intFrom(cfg, "alterId"),
 			Transport:   decodeTransport(cfg),
 			Reality:     decodeReality(cfg),
+			ShadowTLS:   decodeShadowTLS(cfg),
 			SkipCert:    skipCert,
 			SNI:         sni,
 			Fingerprint: fp,
@@ -89,6 +91,7 @@ func DecodeNodeModel(l models.Listener, users []UserCred) (NodeModel, error) {
 		n.Trojan = &TrojanSpec{
 			Transport:   decodeTransport(cfg),
 			Reality:     decodeReality(cfg),
+			ShadowTLS:   decodeShadowTLS(cfg),
 			SkipCert:    skipCert,
 			SNI:         sni,
 			Fingerprint: fp,
@@ -272,6 +275,23 @@ func strMap(m map[string]interface{}, key string) string {
 		return strings.TrimSpace(v)
 	}
 	return ""
+}
+
+// decodeShadowTLS exposes an enabled wrapper to the share builders. The
+// listener's own certificate is irrelevant once the wrapper is active, so the
+// client identity always comes from handshake.dest.
+func decodeShadowTLS(cfg map[string]interface{}) *ShadowTLSClientSpec {
+	block, ok := cfg["shadow-tls"].(map[string]interface{})
+	if !ok || !boolFrom(block, "enable") {
+		return nil
+	}
+	password, _ := block["password"].(string)
+	return &ShadowTLSClientSpec{
+		Version:     ShadowTLSVersion(block["version"]),
+		Password:    password,
+		Users:       ShadowTLSUserList(cfg),
+		Destination: ShadowTLSHost(cfg),
+	}
 }
 
 func boolFrom(cfg map[string]interface{}, key string) bool {

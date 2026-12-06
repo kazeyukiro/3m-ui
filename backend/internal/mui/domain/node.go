@@ -190,7 +190,11 @@ type TrojanShadowsocksSpec struct {
 }
 
 type ShadowsocksSpec struct {
-	Cipher            string            `json:"cipher"`
+	Cipher string `json:"cipher"`
+	// Password is the listener-wide secret. When Users is non-empty this is the
+	// 2022 server PSK and every client authenticates with "serverPSK:userPSK".
+	Password          string            `json:"password,omitempty"`
+	Users             map[string]string `json:"users,omitempty"`
 	UDP               bool              `json:"udp"`
 	Security          VLESSSecuritySpec `json:"security"`
 	Mux               MuxSpec           `json:"mux,omitempty"`

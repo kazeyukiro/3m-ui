@@ -31,7 +31,9 @@ func TestListenerToProxiesDoesNotLeakServerTLSSecrets(t *testing.T) {
 		Protocol: "vless",
 		Port:     "443",
 		Enabled:  true,
-		Config:   `{"certificate":"/etc/server.crt","private-key":"/etc/server.key","flow":"xtls-rprx-vision","ws-path":"/ws","reality-config":{"private-key":"server-secret","short-id":["0123456789abcdef"]}}`,
+		// A real X25519 key: the export now rejects a REALITY listener it cannot
+		// derive a public key for instead of silently downgrading it to TLS.
+		Config: `{"certificate":"/etc/server.crt","private-key":"/etc/server.key","flow":"xtls-rprx-vision","ws-path":"/ws","reality-config":{"private-key":"EOdS0Bg5RXxFC1o-gf1FdrZ2xqi1ziPX71M2V6aCRkU","short-id":["0123456789abcdef"]}}`,
 	}
 	proxies, err := listenerToProxies(listener, "example.com", []user.Credential{{Username: "alice", UUID: "11111111-1111-4111-8111-111111111111"}})
 	if err != nil {
