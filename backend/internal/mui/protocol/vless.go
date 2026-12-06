@@ -158,14 +158,28 @@ func (VLESSModule) BuildShare(
 				query.Set("fp", "chrome")
 			}
 		}
-	case domain.VLESSSecurityTLS, domain.VLESSSecurityShadowTLS, domain.VLESSSecurityResTLS, domain.VLESSSecurityJLS:
+	case domain.VLESSSecurityTLS, domain.VLESSSecurityResTLS, domain.VLESSSecurityJLS:
 		// The VLESS URI scheme only standardizes tls/reality/none.
-		// Wrappers (shadow-tls/res-tls/jls) ride on top of TLS, so the URI
-		// still advertises security=tls; the wrapper detail lives in the
-		// client YAML only.
+		// Wrappers (res-tls/jls) ride on top of TLS, so the URI still
+		// advertises security=tls; the wrapper detail lives in the client
+		// YAML only.
 		query.Set("security", "tls")
 		if profile.AllowInsecure || (node.VLESS.Security.TLS != nil && node.VLESS.Security.TLS.AllowInsecure) {
 			query.Set("allowInsecure", "1")
+		}
+	case domain.VLESSSecurityShadowTLS:
+		// ShadowTLS terminates TLS at the masquerade host, so the link has to
+		// carry both the wrapper parameters and that host as SNI. Emitting
+		// security=tls alone produced a plain TLS node that never connects.
+		query.Set("security", "tls")
+		if profile.AllowInsecure || (node.VLESS.Security.TLS != nil && node.VLESS.Security.TLS.AllowInsecure) {
+			query.Set("allowInsecure", "1")
+		}
+		for key, value := range shadowTLSShareParams(node.VLESS.Security.ShadowTLS, user.Name) {
+			query.Set(key, value)
+		}
+		if wrapperHost := shadowTLSClientHost(node.VLESS.Security.ShadowTLS); wrapperHost != "" {
+			query.Set("sni", wrapperHost)
 		}
 	}
 	port := int(profile.PublicPort)
@@ -580,17 +594,16 @@ func compileVLESSClient(node domain.Node, user domain.NodeUser, profile domain.A
 	case domain.VLESSSecurityShadowTLS:
 		proxy.TLS = true
 		shadowTLS := node.VLESS.Security.ShadowTLS
-		password := shadowTLS.Password
-		if shadowTLS.Version == 3 && len(shadowTLS.Users) > 0 {
-			password = shadowTLS.Users[0].Password
-			for _, candidate := range shadowTLS.Users {
-				if candidate.Name == user.Name {
-					password = candidate.Password
-					break
-				}
-			}
+		version := 3
+		if shadowTLS != nil && shadowTLS.Version > 0 {
+			version = shadowTLS.Version
 		}
-		proxy.ShadowTLS = &vlessClientSecret{Version: shadowTLS.Version, Password: password}
+		proxy.ShadowTLS = &vlessClientSecret{Version: version, Password: shadowTLSClientPassword(shadowTLS, user.Name)}
+		// The wrapper completes the TLS handshake at handshake.dest; the
+		// access_sni/certificate name is the wrong identity here.
+		if wrapperHost := shadowTLSClientHost(shadowTLS); wrapperHost != "" {
+			proxy.ServerName = wrapperHost
+		}
 	case domain.VLESSSecurityResTLS:
 		proxy.TLS = true
 		versionHint := node.VLESS.Security.ResTLS.VersionHint

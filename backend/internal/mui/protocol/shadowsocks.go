@@ -184,14 +184,15 @@ func shadowsocksPlugin(spec *domain.ShadowsocksSpec, user domain.NodeUser, profi
 	}
 }
 
+// pluginHost resolves the host a SIP003 wrapper handshakes with. The wrapper's
+// own destination is authoritative: it is the host that terminates the TLS
+// layer. access_sni belongs to the panel certificate path and pointed clients
+// at the wrong identity whenever the two differed.
 func pluginHost(profile domain.AccessProfile, destination string) string {
-	if profile.ServerName != "" {
-		return profile.ServerName
-	}
-	if host, _, err := net.SplitHostPort(destination); err == nil {
+	if host := hostWithoutPort(destination); host != "" {
 		return host
 	}
-	return destination
+	return profile.ServerName
 }
 
 // kcptunPluginOpts maps the listener `kcp-tun` block (via domain.KCPTunConfig)

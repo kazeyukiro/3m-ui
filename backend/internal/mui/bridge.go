@@ -685,6 +685,17 @@ func decodeSecurity(cfg map[string]interface{}, tlsFlag bool) domain.VLESSSecuri
 			},
 		}
 	}
+	// ShadowTLS is a TLS wrapper, not a certificate mode: the listener may have
+	// no certificate at all, and the client has to send the masquerade host as
+	// SNI. Without this branch the panel share tier degraded the node to plain
+	// TLS (or none), so a copied link could never complete the wrapper
+	// handshake even though the same listener worked through a subscription.
+	if stls, ok := cfg["shadow-tls"].(map[string]interface{}); ok && boolCfg(stls, "enable") {
+		return domain.VLESSSecuritySpec{
+			Type:      domain.VLESSSecurityShadowTLS,
+			ShadowTLS: decodeShadowTLSConfig(stls),
+		}
+	}
 	if tlsFlag || strCfg(cfg, "certificate") != "" {
 		return domain.VLESSSecuritySpec{
 			Type: domain.VLESSSecurityTLS,

@@ -60,9 +60,12 @@ func (VMessModule) BuildShare(state domain.DesiredState, node domain.Node, user 
 	}
 	host := shareHost(state, profile)
 	network, path, serviceName := classicTransportShare(specHandler(node.VMess.Handler))
-	security := string(node.VMess.Security.Type)
-	if security == string(domain.VLESSSecurityNone) {
-		security = ""
+	security := ""
+	switch node.VMess.Security.Type {
+	case domain.VLESSSecurityTLS, domain.VLESSSecurityShadowTLS, domain.VLESSSecurityResTLS, domain.VLESSSecurityJLS:
+		security = "tls"
+	case domain.VLESSSecurityReality:
+		security = "reality"
 	}
 	payload := map[string]any{
 		"v": "2", "ps": node.Name + " - " + user.Name, "add": host,
@@ -70,6 +73,20 @@ func (VMessModule) BuildShare(state domain.DesiredState, node domain.Node, user 
 		"aid": strconv.Itoa(user.VMess.AlterID), "scy": defaultCipher(user.VMess.Cipher),
 		"net": network, "type": "none", "host": profile.ServerName, "path": path,
 		"tls": security, "sni": profile.ServerName, "fp": profile.Fingerprint,
+	}
+	if stls := shadowTLSOf(node.VMess.Security); stls != nil {
+		// ShadowTLS authenticates at the masquerade host, so the VMess object
+		// must carry the wrapper parameters and that host as SNI. Without them
+		// the client dials a plain TLS/VMess endpoint and the handshake fails.
+		for key, value := range shadowTLSShareParams(stls, user.Name) {
+			payload[key] = value
+		}
+		if wrapperHost := shadowTLSClientHost(stls); wrapperHost != "" {
+			payload["sni"] = wrapperHost
+			if network == "ws" {
+				payload["host"] = wrapperHost
+			}
+		}
 	}
 	if serviceName != "" {
 		payload["path"] = serviceName
@@ -168,7 +185,7 @@ func (TrojanModule) BuildShare(state domain.DesiredState, node domain.Node, user
 	if serviceName != "" {
 		query.Set("serviceName", serviceName)
 	}
-	applySecurityQuery(query, node.Trojan.Security, profile)
+	applySecurityQuery(query, node.Trojan.Security, profile, user)
 	if node.Trojan.Shadowsocks.Enabled {
 		query.Set("encryption", "ss;"+node.Trojan.Shadowsocks.Method+":"+node.Trojan.Shadowsocks.Password)
 	}
@@ -426,17 +443,21 @@ func applyClassicClientSecurity(proxy *classicClientProxy, security domain.VLESS
 		}
 		proxy.Reality = &vlessClientReality{PublicKey: pbk, ShortID: shortID}
 	case domain.VLESSSecurityShadowTLS:
-		password := security.ShadowTLS.Password
-		if security.ShadowTLS.Version == 3 && len(security.ShadowTLS.Users) > 0 {
-			password = security.ShadowTLS.Users[0].Password
-			for _, candidate := range security.ShadowTLS.Users {
-				if candidate.Name == user.Name {
-					password = candidate.Password
-					break
-				}
+		stls := security.ShadowTLS
+		version := 3
+		if stls != nil && stls.Version > 0 {
+			version = stls.Version
+		}
+		proxy.ShadowTLS = &vlessClientSecret{Version: version, Password: shadowTLSClientPassword(stls, user.Name)}
+		// The wrapper terminates TLS at the masquerade host; the panel's
+		// access_sni/certificate name is the wrong identity for the handshake.
+		if wrapperHost := shadowTLSClientHost(stls); wrapperHost != "" {
+			if proxy.Type == string(domain.ProtocolTrojan) {
+				proxy.SNI = wrapperHost
+			} else {
+				proxy.ServerName = wrapperHost
 			}
 		}
-		proxy.ShadowTLS = &vlessClientSecret{Version: security.ShadowTLS.Version, Password: password}
 	case domain.VLESSSecurityResTLS:
 		proxy.ResTLS = &vlessClientResTLS{Password: security.ResTLS.Password, VersionHint: defaultStringValue(security.ResTLS.VersionHint, "tls13"), Script: security.ResTLS.Script}
 	case domain.VLESSSecurityJLS:
@@ -454,15 +475,22 @@ func applyClassicClientSecurity(proxy *classicClientProxy, security domain.VLESS
 	_ = profile
 }
 
-func applySecurityQuery(query url.Values, security domain.VLESSSecuritySpec, profile domain.AccessProfile) {
-	sec := string(security.Type)
-	if sec == "" || sec == string(domain.VLESSSecurityNone) {
+func applySecurityQuery(query url.Values, security domain.VLESSSecuritySpec, profile domain.AccessProfile, user domain.NodeUser) {
+	sec := ""
+	switch security.Type {
+	case "", domain.VLESSSecurityNone:
 		// Trojan/VMess clients typically expect explicit tls when certificates are used.
 		if security.TLS != nil {
 			sec = "tls"
 		}
+	case domain.VLESSSecurityTLS, domain.VLESSSecurityShadowTLS, domain.VLESSSecurityResTLS, domain.VLESSSecurityJLS:
+		// The Trojan URI has no wrapper-specific security value; wrappers ride
+		// on TLS and are described by their own query parameters.
+		sec = "tls"
+	default:
+		sec = string(security.Type)
 	}
-	if sec != "" && sec != string(domain.VLESSSecurityNone) {
+	if sec != "" {
 		query.Set("security", sec)
 	}
 	if profile.ServerName != "" {
@@ -475,6 +503,14 @@ func applySecurityQuery(query url.Values, security domain.VLESSSecuritySpec, pro
 	}
 	if security.Type == domain.VLESSSecurityTLS && security.TLS != nil && (profile.AllowInsecure || security.TLS.AllowInsecure) {
 		query.Set("allowInsecure", "1")
+	}
+	if stls := shadowTLSOf(security); stls != nil {
+		for key, value := range shadowTLSShareParams(stls, user.Name) {
+			query.Set(key, value)
+		}
+		if wrapperHost := shadowTLSClientHost(stls); wrapperHost != "" {
+			query.Set("sni", wrapperHost)
+		}
 	}
 	if security.Type == domain.VLESSSecurityReality && security.Reality != nil {
 		r := security.Reality
