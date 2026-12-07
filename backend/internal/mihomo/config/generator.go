@@ -576,3 +576,12 @@ func listenerProtocolSupportsCertField(protocol string) bool {
 func ListenerSupportsTLS(protocol string) bool {
 	return listenerSupportsTLS(strings.ToLower(strings.TrimSpace(protocol)))
 }
+
+// ListenerSupportsCertificate reports whether the protocol's listener schema
+// has top-level certificate/private-key fields. Distinct from
+// ListenerSupportsTLS: hysteria2 and tuic terminate TLS but do not set the
+// panel-level TLS flag, while shadowquic/shadowsocks/snell can be TLS-looking
+// to a user yet carry no certificate fields at all.
+func ListenerSupportsCertificate(protocol string) bool {
+	return listenerProtocolSupportsCertField(strings.ToLower(strings.TrimSpace(protocol)))
+}

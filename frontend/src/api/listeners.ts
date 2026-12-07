@@ -62,6 +62,8 @@ export const scanRealityTargets = (signal: AbortSignal) =>
 
 export interface ApplyCertificateResult {
   updated: number[];
+  /** Nodes left untouched because their protocol has no certificate fields. */
+  skipped?: { id: number; name?: string; protocol?: string; reason: string }[];
   failed: { id: number; name?: string; error: string }[];
 }
 

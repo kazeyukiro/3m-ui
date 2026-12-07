@@ -250,14 +250,38 @@ const Listeners: React.FC = () => {
       const res = await batchApplyCertificate(payload as any);
       const ok = (res.updated || []).length;
       const fail = (res.failed || []).length;
-      if (fail === 0) {
+      const skipped = res.skipped || [];
+      if (fail === 0 && skipped.length === 0) {
         message.success((t('listeners.certApplyOk', 'Certificate applied to {count} node(s)') || '').replace('{count}', String(ok)) || `Applied certificate to ${ok} node(s)`);
       } else {
-        const first = res.failed?.[0];
-        message.warning(
-          `${t('listeners.certApplyPartial') || 'Partial success'}: ${ok} ok, ${fail} failed` +
-            (first ? ` — ${first.name || first.id}: ${first.error}` : ''),
-        );
+        // A mixed-protocol selection is normal: QUIC / plaintext listeners have
+        // no certificate fields, so the backend skips them instead of failing.
+        // Report that separately from real write failures.
+        const skippedNames = skipped
+          .map((s) => `${s.name || `#${s.id}`}${s.protocol ? ` (${s.protocol})` : ''}`)
+          .join(', ');
+        const lines: string[] = [];
+        if (ok > 0) {
+          lines.push((t('listeners.certApplyOk', 'Certificate applied to {count} node(s)') || '').replace('{count}', String(ok)));
+        } else if (skipped.length > 0) {
+          lines.push(t('listeners.certApplyNoneApplied') || 'None of the selected inbounds use certificate fields; nothing was changed');
+        }
+        if (skipped.length > 0) {
+          lines.push(
+            (t('listeners.certApplySkipped') || 'Skipped {count} inbound(s) without certificate fields: {names}')
+              .replace('{count}', String(skipped.length))
+              .replace('{names}', skippedNames),
+          );
+        }
+        if (fail > 0) {
+          const first = res.failed?.[0];
+          lines.push(
+            (t('listeners.certApplyFailed') || '{count} failed: {detail}')
+              .replace('{count}', String(fail))
+              .replace('{detail}', first ? `${first.name || first.id}: ${first.error}` : ''),
+          );
+        }
+        message.warning(lines.filter(Boolean).join('; '));
       }
       setCertModalOpen(false);
       certForm.resetFields();

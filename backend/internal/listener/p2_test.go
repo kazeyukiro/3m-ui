@@ -325,3 +325,65 @@ func TestResolveCertificatePairRealPanelDB(t *testing.T) {
 		t.Fatal("expected a domain SAN on the real certificate")
 	}
 }
+
+// Regression: selecting a mixed set of inbound protocols for "apply
+// certificate" must not turn a ShadowQUIC node into a per-node failure.
+// shadowquic (and shadowsocks / snell / mieru / sudoku) has no
+// certificate/private-key field, so the batch has to skip it and say so
+// instead of attempting a write that validation rejects.
+func TestBatchApplyCertificateSkipsProtocolsWithoutCertFields(t *testing.T) {
+	dir := t.TempDir()
+	db, err := database.InitDB(filepath.Join(dir, "panel.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		t.Cleanup(func() { _ = sqlDB.Close() })
+	}
+	svc := &Service{db: db}
+	t.Cleanup(func() {
+		svc.applySchedMu.Lock()
+		if svc.applyTimer != nil {
+			svc.applyTimer.Stop()
+			svc.applyTimer = nil
+		}
+		svc.applySchedMu.Unlock()
+	})
+
+	vless := models.Listener{Name: "vless-node", Protocol: "vless", Port: "20001", BindAddress: "0.0.0.0", Enabled: true, Config: `{"users":[{"username":"u1","uuid":"11111111-1111-1111-1111-111111111111"}]}`}
+	shadow := models.Listener{Name: "节点5", Protocol: "shadowquic", Port: "20002", BindAddress: "0.0.0.0", Enabled: true, Config: `{"users":[{"username":"u1","password":"p1"}]}`}
+	for _, l := range []*models.Listener{&vless, &shadow} {
+		if err := db.Create(l).Error; err != nil {
+			t.Fatalf("create listener %s: %v", l.Name, err)
+		}
+	}
+
+	out, err := svc.BatchApplyCertificate(ApplyCertificateInput{
+		IDs:         []uint{vless.ID, shadow.ID},
+		Certificate: fixtureCertPEM,
+		PrivateKey:  fixtureKeyPEM,
+	})
+	if err != nil {
+		t.Fatalf("batch apply failed: %v", err)
+	}
+	if len(out.Updated) != 1 || out.Updated[0] != vless.ID {
+		t.Fatalf("expected only the vless listener to be updated, got %v", out.Updated)
+	}
+	if len(out.Failed) != 0 {
+		t.Fatalf("skipping a protocol without cert fields must not count as failure: %+v", out.Failed)
+	}
+	if len(out.Skipped) != 1 || out.Skipped[0].ID != shadow.ID || out.Skipped[0].Protocol != "shadowquic" {
+		t.Fatalf("expected shadowquic to be reported as skipped, got %+v", out.Skipped)
+	}
+	if out.Skipped[0].Reason != ApplyCertificateSkipNoCertField {
+		t.Fatalf("unexpected skip reason %q", out.Skipped[0].Reason)
+	}
+
+	var stored models.Listener
+	if err := db.First(&stored, shadow.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored.Config, "private-key") || strings.Contains(stored.Config, "certificate") {
+		t.Fatalf("skipped listener config was modified: %s", stored.Config)
+	}
+}

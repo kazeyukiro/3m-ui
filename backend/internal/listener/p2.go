@@ -12,6 +12,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/acme"
 	"github.com/kazeyukiro/3m-ui/backend/internal/certutil"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
+	dbconfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"gorm.io/gorm"
 )
 
@@ -294,6 +295,7 @@ type ApplyCertificateInput struct {
 // ApplyCertificateResult reports per-node outcomes for bulk certificate apply.
 type ApplyCertificateResult struct {
 	Updated []uint                    `json:"updated"`
+	Skipped []ApplyCertificateSkip    `json:"skipped"`
 	Failed  []ApplyCertificateFailure `json:"failed"`
 }
 
@@ -303,6 +305,22 @@ type ApplyCertificateFailure struct {
 	Name  string `json:"name,omitempty"`
 	Error string `json:"error"`
 }
+
+// ApplyCertificateSkip is a listener the batch deliberately left untouched
+// because its protocol has no certificate/private-key fields. It is reported
+// separately from Failed: nothing went wrong, the node simply has no TLS
+// material to replace (QUIC protocols encrypt on their own, and shadowsocks /
+// snell front TLS through shadow-tls / res-tls wrappers).
+type ApplyCertificateSkip struct {
+	ID       uint   `json:"id"`
+	Name     string `json:"name,omitempty"`
+	Protocol string `json:"protocol,omitempty"`
+	Reason   string `json:"reason"`
+}
+
+// ApplyCertificateSkipNoCertField is the reason code for a protocol whose
+// listener schema does not accept certificate/private-key.
+const ApplyCertificateSkipNoCertField = "protocol_does_not_use_certificate"
 
 // BatchApplyCertificate writes certificate + private-key into each listener's
 // Config JSON (Mihomo listener fields) and reloads the core once.
@@ -318,12 +336,27 @@ func (s *Service) BatchApplyCertificate(in ApplyCertificateInput) (*ApplyCertifi
 	}
 	out := &ApplyCertificateResult{
 		Updated: make([]uint, 0, len(in.IDs)),
+		Skipped: make([]ApplyCertificateSkip, 0),
 		Failed:  make([]ApplyCertificateFailure, 0),
 	}
 	for _, id := range in.IDs {
 		var l models.Listener
 		if err := s.db.First(&l, id).Error; err != nil {
 			out.Failed = append(out.Failed, ApplyCertificateFailure{ID: id, Error: "listener not found"})
+			continue
+		}
+		// Writing certificate/private-key into a protocol that has no such
+		// fields used to fail validation and surface as a hard per-node error
+		// ("field \"private-key\" is not supported ..."), which made a normal
+		// mixed-protocol selection look broken. Skip those nodes instead and
+		// report them separately so the caller can explain why.
+		if !dbconfig.ListenerSupportsCertificate(l.Protocol) {
+			out.Skipped = append(out.Skipped, ApplyCertificateSkip{
+				ID:       l.ID,
+				Name:     l.Name,
+				Protocol: l.Protocol,
+				Reason:   ApplyCertificateSkipNoCertField,
+			})
 			continue
 		}
 		if err := s.SaveVersion(l.ID, "before-batch-certificate"); err != nil {

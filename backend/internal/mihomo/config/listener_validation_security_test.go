@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestValidateListenerConfigRejectsUnknownNestedField(t *testing.T) {
 	raw := `{"reality-config":{"private-key":"secret","unknown":"value"}}`
@@ -20,5 +23,27 @@ func TestValidateListenerConfigAcceptsDeepNestedField(t *testing.T) {
 	raw := `{"reality-config":{"limit-fallback-upload":{"after-bytes":1024}}}`
 	if err := ValidateListenerConfig("vless", raw); err != nil {
 		t.Fatalf("expected valid deep nested field, got %v", err)
+	}
+}
+
+// The rejection stays exact but must explain the common case: a certificate
+// pasted into a protocol whose listener has no TLS fields at all.
+func TestValidateListenerConfigExplainsCertificateRejection(t *testing.T) {
+	cases := []struct {
+		protocol string
+		want     string
+	}{
+		{"shadowquic", "jls-upstream.addr"},
+		{"shadowsocks", "shadow-tls"},
+		{"mieru", "no TLS certificate field"},
+	}
+	for _, tc := range cases {
+		err := ValidateListenerConfig(tc.protocol, `{"certificate":"-----BEGIN CERTIFICATE-----","private-key":"-----BEGIN PRIVATE KEY-----"}`)
+		if err == nil {
+			t.Fatalf("%s: expected certificate fields to be rejected", tc.protocol)
+		}
+		if !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s: hint missing %q in %q", tc.protocol, tc.want, err.Error())
+		}
 	}
 }

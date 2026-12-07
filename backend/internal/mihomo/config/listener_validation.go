@@ -48,7 +48,7 @@ func validateListenerObject(schema ListenerSchema, values map[string]interface{}
 			}
 			if _, allowed := schema.Fields[key]; !allowed {
 				if _, isParent := schema.NestedFields[key]; !isParent {
-					return fmt.Errorf("field %q is not supported for listener protocol %q", key, schema.Protocol)
+					return fmt.Errorf("%s", unsupportedFieldMessage(schema.Protocol, key))
 				}
 			}
 		} else {
@@ -90,4 +90,25 @@ func validateListenerObject(schema ListenerSchema, values map[string]interface{}
 		}
 	}
 	return nil
+}
+
+// unsupportedFieldMessage keeps the validator's rejection exact (field name
+// and protocol) but adds the reason for the one case users hit most often:
+// pasting certificate/private-key into a protocol that has no TLS certificate
+// on the listener. Without it the bare "not supported" reads like a panel bug,
+// especially after a batch apply that touched a mixed-protocol selection.
+func unsupportedFieldMessage(protocol, key string) string {
+	msg := fmt.Sprintf("field %q is not supported for listener protocol %q", key, protocol)
+	if key != "certificate" && key != "private-key" && key != "private_key" {
+		return msg
+	}
+	switch strings.ToLower(protocol) {
+	case "shadowquic":
+		return msg + "; shadowquic encrypts with QUIC and disguises the handshake through jls-upstream.addr, so there is no TLS certificate to load"
+	case "shadowsocks", "snell":
+		return msg + "; this listener is plaintext and TLS comes from the shadow-tls / res-tls / jls-config wrapper, which does not take certificate/private-key"
+	case "mieru", "sudoku":
+		return msg + "; this protocol encrypts on its own and has no TLS certificate field"
+	}
+	return msg + "; this protocol does not terminate TLS on the listener"
 }
