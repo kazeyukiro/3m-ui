@@ -586,7 +586,7 @@ export default {
     "alwaysTlsHint": "此協定必須使用 TLS。憑證留空時，儲存會自動產生面板自簽憑證組。",
     "xhttpVlessOnlyHint": "mihomo 只在 VLESS inbound 實作 XHTTP，VMess/Trojan 監聽器無法使用。請改用 WebSocket 或 gRPC。",
     "anytlsNoRealityHint": "mihomo 的 AnyTLS inbound 僅支援 TLS，沒有 REALITY 欄位。需要 REALITY 請改用 VLESS、VMess 或 Trojan 監聽器。",
-    "shadowTlsLoonHint": "Loon 僅對 Shadowsocks、VMess、VLESS 監聽器支援 ShadowTLS，且 VMess/VLESS 必須維持 TCP 傳輸。Surge 與 Quantumult X 完全沒有 ShadowTLS 欄位，匯出時會略過該節點，而不是產生一個連不上的節點。",
+    "shadowTlsLoonHint": "Loon 僅對 Shadowsocks 監聽器支援 ShadowTLS（經 SIP003 外掛字串表達）；VMess、VLESS 與其他協議未實作這些參數，匯出到 Loon 時會略過該節點並註明原因。Surge 與 Quantumult X 完全沒有 ShadowTLS 欄位，同樣略過。",
     "applyCertHint": "將憑證與私鑰寫入所選入站的設定。不使用憑證欄位的入站（如 ShadowQUIC）會自動略過。",
     "clientExportOnlyHint": "以下僅供用戶端訂閱，不會寫入 Mihomo 入站 YAML。",
     "from_panel_sslHint": "使用面板本身的 SSL 憑證，不必手動輸入憑證路徑。",

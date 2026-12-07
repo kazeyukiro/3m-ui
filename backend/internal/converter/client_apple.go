@@ -598,21 +598,20 @@ func loonShadowTLSArgs(password, sni, version string) []string {
 // empirical behaviours (single-port server-ports, Trojan REALITY over-tls)
 // are deliberately kept - see renderLoonNode.
 func loonSkipMsg(n *shareNode) (string, bool) {
-	// docs/Node documents ShadowTLS for Shadowsocks, SOCKS5, VMess and VLESS
-	// only. Any other protocol wrapped in ShadowTLS would render as a plain
-	// TLS node that can never authenticate, so name it instead.
-	if _, _, _, hasST := shadowTLSNodeParams(n); hasST {
-		switch n.Protocol {
-		case "ss", "vmess", "vless":
-			// supported
-		default:
+	// Loon's ShadowTLS implementation supports Shadowsocks only. The node
+	// manual also prints VMess/VLESS examples with over-tls=false and
+	// shadow-tls-*, but those parameters are not implemented by the client:
+	// the line imports as a plain TCP node that dials the wrapper and never
+	// authenticates. Treat every non-SS protocol as unsupported and degrade it
+	// to a comment instead of emitting a line that cannot connect.
+	if _, _, version, hasST := shadowTLSNodeParams(n); hasST {
+		if n.Protocol != "ss" {
 			return "Loon 的 " + strings.ToUpper(n.Protocol) + " 不支持 ShadowTLS", true
 		}
-		if n.Protocol == "vmess" || n.Protocol == "vless" {
-			// docs/Node: ShadowTLS examples use transport=tcp + over-tls=false.
-			if t := strings.ToLower(strings.TrimSpace(n.Params["type"])); t != "" && t != "tcp" && t != "none" {
-				return "Loon 的 ShadowTLS 仅支持 TCP 传输", true
-			}
+		// docs/Node: shadow-tls-version accepts 2 or 3 only. v1 uses a
+		// different handshake and has no Loon representation.
+		if version != "2" && version != "3" {
+			return "Loon 的 ShadowTLS 仅支持 version 2 / 3", true
 		}
 	}
 	switch n.Protocol {
@@ -811,15 +810,6 @@ func renderLoonNode(n *shareNode) string {
 		// docs/Node defines `flow` under VLESS only - VMess never emits it.
 		// `alpn` and `xhttp-mode` appear on the XHTTP examples; pass "" for
 		// non-XHTTP lines so no undocumented parameter reaches the policy.
-		if pwd, sni, version, hasST := shadowTLSNodeParams(n); hasST {
-			// docs/Node VMess-ShadowTLS: the wrapper owns TLS, so the node
-			// says over-tls=false and carries shadow-tls-* instead of sni.
-			parts = append(parts, "over-tls=false")
-			parts = append(parts, loonShadowTLSArgs(pwd, sni, version)...)
-			parts = append(parts, "udp=true", "block-quic=false")
-			b.WriteString(joinNodeLine(parts))
-			break
-		}
 		b.WriteString(loonTLSTail(parts, n.Params, "", alpn, xhttpMode))
 	case "vless":
 		parts := []string{tag, "VLESS", n.Host, n.Port, docQuote(n.Password)}
@@ -861,15 +851,6 @@ func renderLoonNode(n *shareNode) string {
 		// the TLS tail so the line reads like the official example, which
 		// puts encryption-* ahead of flow.
 		parts = append(parts, loonVLESSEncryption(n.Params)...)
-		if pwd, sni, version, hasST := shadowTLSNodeParams(n); hasST {
-			// docs/Node VLESS-ShadowTLS: transport=tcp + over-tls=false; Vision
-			// flow needs TLS and is therefore dropped with the wrapper.
-			parts = append(parts, "over-tls=false")
-			parts = append(parts, loonShadowTLSArgs(pwd, sni, version)...)
-			parts = append(parts, "udp=true", "block-quic=false")
-			b.WriteString(joinNodeLine(parts))
-			break
-		}
 		b.WriteString(loonTLSTail(parts, n.Params, flow, alpn, xhttpMode))
 	case "trojan":
 		parts := []string{tag, "Trojan", n.Host, n.Port, docQuote(n.Password)}

@@ -586,7 +586,7 @@ export default {
     "alwaysTlsHint": "هذا البروتوكول يتطلب TLS. اترك الشهادة فارغة لتوليد زوج موقّع ذاتيًا من اللوحة عند الحفظ.",
     "xhttpVlessOnlyHint": "في mihomo، XHTTP مُنفَّذ فقط في inbound من نوع VLESS، لذا لا يمكن لمستمعي VMess/Trojan استخدامه. استخدم WebSocket أو gRPC بدلًا منه.",
     "anytlsNoRealityHint": "AnyTLS في mihomo يدعم TLS فقط: لا يحتوي الـ inbound على حقول REALITY. استخدم مستمع VLESS أو VMess أو Trojan عند الحاجة إلى REALITY.",
-    "shadowTlsLoonHint": "لا يقبل Loon خاصية ShadowTLS إلا في مستمعات Shadowsocks وVMess وVLESS، ويجب أن يبقى VMess/VLESS على TCP. لا توجد حقول ShadowTLS إطلاقًا في Surge وQuantumult X، لذلك يتم تخطي العقدة عند التصدير بدل إنشاء عقدة لا يمكنها الاتصال.",
+    "shadowTlsLoonHint": "لا يدعم Loon خاصية ShadowTLS إلا في مستمعات Shadowsocks (عبر سلسلة إضافة SIP003). لا تطبق VMess وVLESS والبروتوكولات الأخرى هذه المعاملات، لذلك يتخطى تصدير Loon العقدة مع ذكر السبب. ولا تحتوي Surge وQuantumult X على حقل ShadowTLS، فتتخطيانها أيضًا.",
     "applyCertHint": "يكتب الشهادة والمفتاح الخاص في كل اتصال وارد محدد. يتم تخطي الاتصالات الواردة التي لا تحتوي على حقول شهادة (مثل ShadowQUIC).",
     "clientExportOnlyHint": "ما يلي لاشتراك العميل فقط — لا يُكتب في YAML دخول Mihomo.",
     "from_panel_sslHint": "استخدم شهادات SSL الخاصة باللوحة بدل إدخال مسارات الشهادة يدويًا.",

@@ -586,7 +586,7 @@ export default {
     "alwaysTlsHint": "Для этого протокола TLS обязателен. Оставьте сертификат пустым — при сохранении будет автоматически создана самоподписанная пара панели.",
     "xhttpVlessOnlyHint": "В mihomo XHTTP реализован только во входящем подключении VLESS, поэтому VMess/Trojan его не поддерживают. Используйте WebSocket или gRPC.",
     "anytlsNoRealityHint": "AnyTLS в mihomo работает только через TLS: у его inbound нет полей REALITY. Для REALITY используйте VLESS, VMess или Trojan.",
-    "shadowTlsLoonHint": "Loon поддерживает ShadowTLS только для Shadowsocks, VMess и VLESS, причём VMess/VLESS должны оставаться на TCP. В Surge и Quantumult X поля ShadowTLS нет вовсе, поэтому при экспорте узел пропускается, а не создаётся заведомо нерабочий.",
+    "shadowTlsLoonHint": "Loon поддерживает ShadowTLS только для Shadowsocks (через строку плагина SIP003). В VMess, VLESS и других протоколах эти параметры не реализованы, поэтому при экспорте в Loon узел пропускается с указанием причины. В Surge и Quantumult X поля ShadowTLS нет, они тоже пропускают узел.",
     "applyCertHint": "Записывает сертификат и закрытый ключ в каждое выбранное входящее подключение. Подключения без полей сертификата (например, ShadowQUIC) пропускаются.",
     "clientExportOnlyHint": "Ниже — только для клиентской подписки; в YAML входящих Mihomo не записывается.",
     "from_panel_sslHint": "Использовать SSL-материалы самой панели вместо ручного указания путей к сертификату.",

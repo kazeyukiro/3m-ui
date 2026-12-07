@@ -586,7 +586,7 @@ export default {
     "alwaysTlsHint": "โปรโตคอลนี้ต้องใช้ TLS หากเว้นใบรับรองว่าง จะสร้างคู่ใบรับรอง self-signed ของแผงอัตโนมัติเมื่อบันทึก",
     "xhttpVlessOnlyHint": "ใน mihomo XHTTP ถูก implement เฉพาะ inbound VLESS เท่านั้น listener VMess/Trojan จึงใช้ไม่ได้ โปรดเลือก WebSocket หรือ gRPC แทน",
     "anytlsNoRealityHint": "AnyTLS ใน mihomo รองรับเฉพาะ TLS: inbound ไม่มีฟิลด์ REALITY หากต้องการ REALITY ให้ใช้ listener VLESS, VMess หรือ Trojan",
-    "shadowTlsLoonHint": "Loon รองรับ ShadowTLS เฉพาะ listener Shadowsocks, VMess และ VLESS โดย VMess/VLESS ต้องคงเป็น TCP ส่วน Surge และ Quantumult X ไม่มีฟิลด์ ShadowTLS เลย การส่งออกจึงข้ามโหนดนั้นแทนที่จะสร้างโหนดที่เชื่อมต่อไม่ได้",
+    "shadowTlsLoonHint": "Loon รองรับ ShadowTLS เฉพาะ listener Shadowsocks (ผ่านสตริงปลั๊กอิน SIP003) ส่วน VMess, VLESS และโปรโตคอลอื่นไม่ได้ใช้พารามิเตอร์เหล่านี้ การส่งออกไปยัง Loon จึงข้ามโหนดพร้อมระบุเหตุผล Surge และ Quantumult X ไม่มีฟิลด์ ShadowTLS และข้ามเช่นกัน",
     "applyCertHint": "เขียนใบรับรองและคีย์ส่วนตัวลงในอินบาวด์ที่เลือก อินบาวด์ที่ไม่มีฟิลด์ใบรับรอง (เช่น ShadowQUIC) จะถูกข้าม",
     "clientExportOnlyHint": "ด้านล่างใช้สำหรับสมัครสมาชิกไคลเอนต์เท่านั้น ไม่ถูกเขียนลง inbound YAML ของ Mihomo",
     "from_panel_sslHint": "ใช้ SSL ของแผงแทนการกรอกพาธใบรับรองเอง",

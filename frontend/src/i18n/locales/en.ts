@@ -587,7 +587,7 @@ export default {
     "alwaysTlsHint": "This protocol requires TLS. Leave certificate empty to auto-generate a panel self-signed pair on save.",
     "xhttpVlessOnlyHint": "XHTTP is only implemented on the VLESS inbound in mihomo, so VMess/Trojan listeners cannot use it. Pick WebSocket or gRPC instead.",
     "anytlsNoRealityHint": "AnyTLS is TLS-only in mihomo: its inbound has no REALITY fields. Use a VLESS, VMess or Trojan listener when you need REALITY.",
-    "shadowTlsLoonHint": "Loon only accepts ShadowTLS on Shadowsocks, VMess and VLESS listeners, and VMess/VLESS must stay on TCP. Surge and Quantumult X have no ShadowTLS field at all, so those exports skip the node instead of producing one that cannot connect.",
+    "shadowTlsLoonHint": "Loon supports ShadowTLS only on Shadowsocks listeners (through the SIP003 plugin string). VMess, VLESS and other protocols do not implement those parameters, so the Loon export skips the node with a reason. Surge and Quantumult X have no ShadowTLS field at all and skip it too.",
     "applyCertHint": "Writes the certificate and private key into each selected inbound. Inbounds without certificate fields (for example ShadowQUIC) are skipped.",
     "clientExportOnlyHint": "Below: client subscription only — not written to Mihomo inbound YAML.",
     "from_panel_sslHint": "Use the panel's own SSL material instead of entering certificate paths by hand.",

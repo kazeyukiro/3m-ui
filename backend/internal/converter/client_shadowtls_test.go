@@ -12,9 +12,12 @@ import (
 
 const shadowTLSBlock = `"shadow-tls":{"enable":true,"version":3,"password":"stpw","handshake":{"dest":"www.apple.com:443"}}`
 
-// Loon docs/Node documents ShadowTLS for Shadowsocks, VMess and VLESS. The SS
-// wrapper travels inside the SIP003 plugin string, and loonSSPlugin used to
-// ignore it, emitting a bare SS node that the server's wrapper rejects.
+// Loon implements ShadowTLS for Shadowsocks only. Its node manual also prints
+// VMess/VLESS examples with over-tls=false and shadow-tls-*, but the client
+// does not implement those parameters: the line imports as a plain TCP node
+// that can never authenticate. The SS wrapper travels inside the SIP003 plugin
+// string, and loonSSPlugin used to ignore it, emitting a bare SS node that the
+// server's wrapper rejects.
 func TestLoonSSShadowTLSReadsPlugin(t *testing.T) {
 	l := models.Listener{
 		Name: "ss-st", Protocol: "shadowsocks", Port: "443", Enabled: true,
@@ -40,12 +43,15 @@ func TestLoonSSShadowTLSReadsPlugin(t *testing.T) {
 	}
 }
 
-func TestLoonVMessVLESSShadowTLS(t *testing.T) {
+// Regression: VMess/VLESS ShadowTLS must degrade to a comment. Rendering the
+// node with shadow-tls-* produced a policy line that Loon imports as plain
+// TCP and then fails to authenticate against the server's wrapper.
+func TestLoonVMessVLESSShadowTLSAreSkipped(t *testing.T) {
 	cases := []struct {
-		proto, cfg, prefix string
+		proto, cfg string
 	}{
-		{"vmess", `{"users":[{"username":"alice","uuid":"11111111-1111-1111-1111-111111111111"}],` + shadowTLSBlock + `}`, "VMess"},
-		{"vless", `{"users":[{"username":"alice","uuid":"11111111-1111-1111-1111-111111111111"}],` + shadowTLSBlock + `}`, "VLESS"},
+		{"vmess", `{"users":[{"username":"alice","uuid":"11111111-1111-1111-1111-111111111111"}],` + shadowTLSBlock + `}`},
+		{"vless", `{"users":[{"username":"alice","uuid":"11111111-1111-1111-1111-111111111111"}],` + shadowTLSBlock + `}`},
 	}
 	for _, c := range cases {
 		l := models.Listener{Name: c.proto + "-st", Protocol: c.proto, Port: "443", Enabled: true, Config: c.cfg}
@@ -54,20 +60,17 @@ func TestLoonVMessVLESSShadowTLS(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s loon subscription: %v", c.proto, err)
 		}
-		line := string(raw)
-		for _, want := range []string{
-			"transport=tcp",
-			"over-tls=false",
-			`shadow-tls-password="stpw"`,
-			"shadow-tls-sni=www.apple.com",
-			"shadow-tls-version=3",
-		} {
-			if !strings.Contains(line, want) {
-				t.Fatalf("%s loon line missing %q:\n%s", c.proto, want, line)
-			}
+		out := string(raw)
+		if !strings.Contains(out, "# "+c.proto+"-st:") || !strings.Contains(out, "ShadowTLS") {
+			t.Fatalf("%s must degrade to a comment naming ShadowTLS:\n%s", c.proto, out)
 		}
-		if strings.Contains(line, "over-tls=true") {
-			t.Fatalf("%s ShadowTLS line must not enable TLS twice:\n%s", c.proto, line)
+		if strings.Contains(out, "VMess,") || strings.Contains(out, "VLESS,") {
+			t.Fatalf("%s must not render a policy line:\n%s", c.proto, out)
+		}
+		for _, forbidden := range []string{"shadow-tls-password=", "shadow-tls-sni=", "shadow-tls-version=", "over-tls=false"} {
+			if strings.Contains(out, forbidden) {
+				t.Fatalf("%s must not emit %q:\n%s", c.proto, forbidden, out)
+			}
 		}
 	}
 }

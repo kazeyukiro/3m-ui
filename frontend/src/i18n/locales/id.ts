@@ -586,7 +586,7 @@ export default {
     "alwaysTlsHint": "Protokol ini wajib TLS. Biarkan sertifikat kosong untuk membuat pasangan self-signed panel otomatis saat disimpan.",
     "xhttpVlessOnlyHint": "Di mihomo, XHTTP hanya diimplementasikan pada inbound VLESS, jadi listener VMess/Trojan tidak bisa memakainya. Gunakan WebSocket atau gRPC.",
     "anytlsNoRealityHint": "AnyTLS di mihomo hanya mendukung TLS: inbound-nya tidak memiliki field REALITY. Gunakan listener VLESS, VMess, atau Trojan jika membutuhkan REALITY.",
-    "shadowTlsLoonHint": "Loon hanya menerima ShadowTLS pada listener Shadowsocks, VMess, dan VLESS, serta VMess/VLESS harus tetap di TCP. Surge dan Quantumult X tidak memiliki field ShadowTLS sama sekali, jadi node dilewati saat ekspor alih-alih menghasilkan node yang tidak bisa terhubung.",
+    "shadowTlsLoonHint": "Loon hanya mendukung ShadowTLS pada listener Shadowsocks (melalui string plugin SIP003). VMess, VLESS, dan protokol lain tidak mengimplementasikan parameter tersebut, jadi ekspor ke Loon melewati node dengan alasan. Surge dan Quantumult X tidak memiliki field ShadowTLS dan juga melewatinya.",
     "applyCertHint": "Menulis sertifikat dan kunci privat ke setiap inbound terpilih. Inbound tanpa bidang sertifikat (misalnya ShadowQUIC) akan dilewati.",
     "clientExportOnlyHint": "Di bawah: hanya untuk langganan klien — tidak ditulis ke YAML inbound Mihomo.",
     "from_panel_sslHint": "Gunakan sertifikat SSL milik panel, tidak perlu mengisi path sertifikat manual.",

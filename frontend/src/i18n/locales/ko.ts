@@ -586,7 +586,7 @@ export default {
     "alwaysTlsHint": "이 프로토콜은 TLS가 필요합니다. 인증서를 비워 두면 저장 시 패널 자체 서명 쌍이 자동 생성됩니다.",
     "xhttpVlessOnlyHint": "mihomo에서 XHTTP는 VLESS 인바운드에만 구현되어 있어 VMess/Trojan 리스너에서는 사용할 수 없습니다. WebSocket 또는 gRPC를 사용하세요.",
     "anytlsNoRealityHint": "mihomo의 AnyTLS는 TLS 전용이며 인바운드에 REALITY 필드가 없습니다. REALITY가 필요하면 VLESS, VMess 또는 Trojan 리스너를 사용하세요.",
-    "shadowTlsLoonHint": "Loon은 Shadowsocks, VMess, VLESS 리스너에서만 ShadowTLS를 지원하며 VMess/VLESS는 TCP를 유지해야 합니다. Surge와 Quantumult X에는 ShadowTLS 필드가 아예 없으므로 내보낼 때 연결할 수 없는 노드를 만들지 않고 건너뜁니다.",
+    "shadowTlsLoonHint": "Loon은 Shadowsocks 리스너에서만 ShadowTLS를 지원합니다(SIP003 플러그인 문자열). VMess, VLESS 등 다른 프로토콜은 이 매개변수를 구현하지 않아 Loon으로 내보낼 때 이유와 함께 노드를 건너뜁니다. Surge와 Quantumult X에는 ShadowTLS 필드가 없어 마찬가지로 건너뜁니다.",
     "applyCertHint": "선택한 인바운드에 인증서와 개인 키를 기록합니다. 인증서 필드를 사용하지 않는 인바운드(예: ShadowQUIC)는 자동으로 건너뜁니다.",
     "clientExportOnlyHint": "아래는 클라이언트 구독 전용이며 Mihomo 인바운드 YAML에는 기록되지 않습니다.",
     "from_panel_sslHint": "인증서 경로를 직접 입력하지 않고 패널 자체 SSL 인증서를 사용합니다.",

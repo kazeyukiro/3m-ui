@@ -586,7 +586,7 @@ export default {
     "alwaysTlsHint": "Bu protokol TLS gerektirir. Kaydederken panelin kendi imzaladığı çifti oluşturması için sertifikayı boş bırakın.",
     "xhttpVlessOnlyHint": "mihomo'da XHTTP yalnızca VLESS inbound'inde uygulanır; VMess/Trojan listener'ları kullanamaz. Bunun yerine WebSocket veya gRPC seçin.",
     "anytlsNoRealityHint": "mihomo'da AnyTLS yalnızca TLS'tir: inbound'inde REALITY alanı yoktur. REALITY gerekiyorsa VLESS, VMess veya Trojan listener kullanın.",
-    "shadowTlsLoonHint": "Loon ShadowTLS'yi yalnızca Shadowsocks, VMess ve VLESS listener'larında kabul eder ve VMess/VLESS TCP'de kalmalıdır. Surge ve Quantumult X'te ShadowTLS alanı hiç yoktur; bu nedenle dışa aktarımda bağlanamayacak bir düğüm üretmek yerine düğüm atlanır.",
+    "shadowTlsLoonHint": "Loon ShadowTLS'yi yalnızca Shadowsocks listener'larında destekler (SIP003 eklenti dizesiyle). VMess, VLESS ve diğer protokoller bu parametreleri uygulamadığından Loon dışa aktarımında düğüm gerekçesiyle atlanır. Surge ve Quantumult X'te ShadowTLS alanı yoktur; onlar da düğümü atlar.",
     "applyCertHint": "Sertifika ve özel anahtarı seçilen her gelen bağlantıya yazar. Sertifika alanı olmayan gelen bağlantılar (ör. ShadowQUIC) atlanır.",
     "clientExportOnlyHint": "Aşağıdakiler yalnızca istemci aboneliği için — Mihomo inbound YAML’ye yazılmaz.",
     "from_panel_sslHint": "Sertifika yollarını elle girmek yerine panelin kendi SSL materyalini kullanın.",

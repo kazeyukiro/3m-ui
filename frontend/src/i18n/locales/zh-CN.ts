@@ -587,7 +587,7 @@ export default {
     "alwaysTlsHint": "该协议必须使用 TLS。证书留空时保存会自动生成面板自签证书对。",
     "xhttpVlessOnlyHint": "mihomo 只在 VLESS 入站实现了 XHTTP，VMess/Trojan 监听器无法使用。请改用 WebSocket 或 gRPC。",
     "anytlsNoRealityHint": "mihomo 的 AnyTLS 入站只支持 TLS，没有 REALITY 字段。需要 REALITY 请改用 VLESS、VMess 或 Trojan 监听器。",
-    "shadowTlsLoonHint": "Loon 仅对 Shadowsocks、VMess、VLESS 监听器支持 ShadowTLS，且 VMess/VLESS 必须保持 TCP 传输。Surge 与 Quantumult X 完全没有 ShadowTLS 字段，导出时会跳过该节点，而不是生成一个连不上的节点。",
+    "shadowTlsLoonHint": "Loon 仅对 Shadowsocks 监听器支持 ShadowTLS（经 SIP003 插件串表达）；VMess、VLESS 与其他协议未实现这些参数，导出到 Loon 时会跳过该节点并写明原因。Surge 与 Quantumult X 完全没有 ShadowTLS 字段，同样跳过。",
     "applyCertHint": "将证书与私钥写入所选入站的配置。不使用证书字段的入站（如 ShadowQUIC）会自动跳过。",
     "clientExportOnlyHint": "以下仅用于客户端订阅，不会写入 Mihomo 入站 YAML。",
     "from_panel_sslHint": "使用面板自身的 SSL 证书，无需手工填写证书路径。",

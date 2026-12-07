@@ -586,7 +586,7 @@ export default {
     "alwaysTlsHint": "Giao thức này bắt buộc dùng TLS. Để trống chứng chỉ sẽ tự tạo cặp self-signed của panel khi lưu.",
     "xhttpVlessOnlyHint": "Trong mihomo, XHTTP chỉ được triển khai trên inbound VLESS, nên listener VMess/Trojan không dùng được. Hãy chọn WebSocket hoặc gRPC.",
     "anytlsNoRealityHint": "AnyTLS trong mihomo chỉ dùng TLS: inbound của nó không có trường REALITY. Hãy dùng listener VLESS, VMess hoặc Trojan khi cần REALITY.",
-    "shadowTlsLoonHint": "Loon chỉ chấp nhận ShadowTLS trên listener Shadowsocks, VMess và VLESS, và VMess/VLESS phải giữ TCP. Surge và Quantumult X không có trường ShadowTLS, nên khi xuất sẽ bỏ qua node thay vì tạo ra node không thể kết nối.",
+    "shadowTlsLoonHint": "Loon chỉ hỗ trợ ShadowTLS trên listener Shadowsocks (qua chuỗi plugin SIP003). VMess, VLESS và các giao thức khác không triển khai các tham số này, nên khi xuất sang Loon sẽ bỏ qua node kèm lý do. Surge và Quantumult X không có trường ShadowTLS và cũng bỏ qua.",
     "applyCertHint": "Ghi chứng chỉ và khóa riêng vào từng inbound đã chọn. Các inbound không có trường chứng chỉ (ví dụ ShadowQUIC) sẽ bị bỏ qua.",
     "clientExportOnlyHint": "Bên dưới chỉ dùng cho đăng ký client — không ghi vào inbound YAML của Mihomo.",
     "from_panel_sslHint": "Dùng SSL của panel thay vì nhập đường dẫn chứng chỉ thủ công.",

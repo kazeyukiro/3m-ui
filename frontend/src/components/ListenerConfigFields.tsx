@@ -1668,7 +1668,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
             type="info"
             showIcon
             style={{ marginBottom: 8 }}
-            title={t('listeners.shadowTlsLoonHint') || 'Loon only accepts ShadowTLS on Shadowsocks, VMess and VLESS listeners, and VMess/VLESS must stay on TCP. Surge and Quantumult X have no ShadowTLS field at all, so those exports skip the node instead of producing one that cannot connect.'}
+            title={t('listeners.shadowTlsLoonHint') || 'Loon only supports ShadowTLS on Shadowsocks listeners. VMess, VLESS and other protocols do not implement those fields, so the Loon export skips the node instead of producing one that cannot connect. Surge and Quantumult X have no ShadowTLS field at all.'}
           />
           <Form.Item name="shadow_tls_version" label={t('listeners.shadowTlsVersion')} tooltip={fieldTip(t, 'listeners.shadow_tls_versionHint')}>
             <Select options={[1, 2, 3].map((v) => ({ value: v, label: `v${v}` }))} />

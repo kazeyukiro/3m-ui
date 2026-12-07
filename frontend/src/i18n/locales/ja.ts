@@ -586,7 +586,7 @@ export default {
     "alwaysTlsHint": "このプロトコルは TLS が必須です。証明書を空にすると、保存時にパネルの自己署名ペアが自動生成されます。",
     "xhttpVlessOnlyHint": "mihomo で XHTTP が実装されているのは VLESS インバウンドのみです。VMess/Trojan では使用できないため、WebSocket か gRPC を選んでください。",
     "anytlsNoRealityHint": "mihomo の AnyTLS は TLS 専用で、インバウンドに REALITY のフィールドはありません。REALITY が必要なら VLESS / VMess / Trojan のリスナーを使ってください。",
-    "shadowTlsLoonHint": "Loon が ShadowTLS に対応するのは Shadowsocks / VMess / VLESS のリスナーのみで、VMess/VLESS は TCP のままである必要があります。Surge と Quantumult X には ShadowTLS のフィールド自体がないため、エクスポート時は接続できないノードを生成せずスキップします。",
+    "shadowTlsLoonHint": "Loon で ShadowTLS を利用できるのは Shadowsocks リスナーのみです（SIP003 プラグイン文字列で表現）。VMess / VLESS などのプロトコルはこのパラメータを実装していないため、Loon へのエクスポート時は理由付きでノードをスキップします。Surge と Quantumult X には ShadowTLS フィールド自体がなく、同様にスキップします。",
     "applyCertHint": "選択したインバウンドに証明書と秘密鍵を書き込みます。証明書フィールドを使用しないインバウンド（ShadowQUIC など）は自動的にスキップされます。",
     "clientExportOnlyHint": "以下はクライアント購読専用で、Mihomo の inbound YAML には書き込まれません。",
     "from_panel_sslHint": "証明書のパスを手入力せず、パネル自身の SSL 証明書を使用します。",
