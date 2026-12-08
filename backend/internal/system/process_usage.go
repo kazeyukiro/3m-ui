@@ -1,6 +1,9 @@
 package system
 
 import (
+	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,13 +15,56 @@ import (
 // CPU percentages use the same capacity as the system card (cgroup CFS quota or
 // online CPUs). Memory is reported on the **cgroup working-set** basis used by
 // the system card and by systemd's MemoryCurrent: when the panel and core share
-// one unit, SampleProcessUsagePair splits that cgroup figure by RSS share so the
+// one unit, SampleProcessUsagePair splits that cgroup figure by PSS share so the
 // two rows sum to the service total instead of double-counting shared pages.
 type ProcessUsage struct {
 	PID           int     `json:"pid"`
 	CPUPercent    float64 `json:"cpu_percent"`
 	MemoryUsed    float64 `json:"memory_used"`    // bytes (cgroup share, or RSS fallback)
 	MemoryPercent float64 `json:"memory_percent"` // 0–100 of system/cgroup total
+
+	// pss is the proportional set size, kept unexported because it is an
+	// input to the split rather than a figure the dashboard renders. Zero
+	// means /proc/<pid>/smaps_rollup was unreadable; callers then weigh by
+	// MemoryUsed (RSS).
+	pss float64
+}
+
+// procSmapsRollupPath resolves the kernel's per-process memory rollup. A
+// variable so tests can point it at a fixture; the real file is aggregated by
+// the kernel and costs one read per PID per poll.
+var procSmapsRollupPath = func(pid int) string {
+	return "/proc/" + strconv.Itoa(pid) + "/smaps_rollup"
+}
+
+// readProcessPss returns the proportional set size of pid in bytes.
+//
+// PSS is the only per-process memory figure that can be added: every mapped
+// page is divided by the number of processes mapping it, so shared libraries
+// and the core's own file mappings are counted once in total. RSS counts them
+// once per process, which is why the panel and the core used to add up to
+// roughly twice the container's real usage.
+func readProcessPss(pid int) (float64, bool) {
+	data, err := os.ReadFile(procSmapsRollupPath(pid))
+	if err != nil {
+		return 0, false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		// Exact prefix: Pss_Anon / Pss_File / Pss_Shmem also start with "Pss".
+		if !strings.HasPrefix(line, "Pss:") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			return 0, false
+		}
+		kb, err := strconv.ParseFloat(fields[1], 64)
+		if err != nil {
+			return 0, false
+		}
+		return kb * 1024, true
+	}
+	return 0, false
 }
 
 // procBaseline is one process CPU counter reading, differenced against the
@@ -95,16 +141,18 @@ func processCPUTotal(p *process.Process) (float64, bool) {
 // 0. Validate either way.
 func SampleProcessUsage(pid int) ProcessUsage {
 	out := sampleProcessUsageRaw(pid)
-	// Single-process path: attribute the whole cgroup working set to this PID
-	// so MemoryUsed stays ≤ system Memory.Used (same denominator as the system card).
+	// Single-process path: this row claims its own PSS, capped by the cgroup
+	// working set, so it never exceeds system Memory.Used and never absorbs
+	// the cache or other tenants' pages the cgroup also holds.
 	applyCgroupMemoryShares([]*ProcessUsage{&out})
 	return out
 }
 
 // SampleProcessUsagePair samples panel and core together and splits the unit's
-// cgroup working-set memory by RSS share. Shared library pages are no longer
-// double-counted; panel.MemoryUsed + core.MemoryUsed matches systemd MemoryCurrent
-// (and the system card's Used when both live in the same cgroup).
+// cgroup working-set memory by PSS share. Shared library pages are no longer
+// double-counted; when the two processes are what fills the cgroup,
+// panel.MemoryUsed + core.MemoryUsed matches systemd MemoryCurrent (and the
+// system card's Used).
 func SampleProcessUsagePair(panelPID, corePID int) (panel, core ProcessUsage) {
 	panel = sampleProcessUsageRaw(panelPID)
 	core = sampleProcessUsageRaw(corePID)
@@ -126,23 +174,47 @@ func sampleProcessUsageRaw(pid int) ProcessUsage {
 	if mi, err := p.MemoryInfo(); err == nil && mi != nil {
 		out.MemoryUsed = float64(mi.RSS)
 	}
+	if pss, ok := readProcessPss(pid); ok && pss > 0 {
+		out.pss = pss
+	}
 	out.CPUPercent = sampleProcessCPU(p)
 	return out
 }
 
+// memoryWeight returns the share weight for one process. PSS is preferred
+// because it already divides shared pages; RSS is only a fallback for hosts
+// where smaps_rollup cannot be read (hidepid mounts, unprivileged cores).
+func memoryWeight(u *ProcessUsage) float64 {
+	if u.pss > 0 {
+		return u.pss
+	}
+	return u.MemoryUsed
+}
+
 // applyCgroupMemoryShares rewrites MemoryUsed/MemoryPercent so the values use
-// the same cgroup working set as sampleMemory(). Shares are proportional to
-// each process' RSS (only a relative weight — the absolute bytes come from the
-// cgroup). Processes with no RSS or outside a readable cgroup keep RSS-based
-// figures against memoryTotalForPercent().
+// the same cgroup working set as sampleMemory(). Only a relative weight comes
+// from the processes — the absolute bytes come from the cgroup.
+//
+// Two fallbacks, in order:
+//   - No readable cgroup, but the system card describes a container: reuse its
+//     Used figure as the pool. On LXC, /sys/fs/cgroup may expose no accounting
+//     at all while lxcfs still answers /proc/meminfo, and without this the two
+//     cards describe different pools (the original contradiction).
+//   - Neither available (bare metal): keep RSS against the system total, which
+//     is the same convention the system card uses for its own denominator.
 func applyCgroupMemoryShares(procs []*ProcessUsage) {
 	if len(procs) == 0 {
 		return
 	}
 	total := memoryTotalForPercent()
 	cg := readServiceCgroupMemory()
-	hostTotal := total
-	info, ok := memoryFromCgroup(cg, hostTotal)
+	info, ok := memoryFromCgroup(cg, total)
+	if !ok || info.Used <= 0 {
+		if stats := GetSystemStats(); stats != nil && runningInContainer() && stats.Memory.Used > 0 {
+			info = stats.Memory
+			ok = true
+		}
+	}
 	if !ok || info.Used <= 0 {
 		for _, u := range procs {
 			if u == nil || u.PID <= 0 {
@@ -157,19 +229,33 @@ func applyCgroupMemoryShares(procs []*ProcessUsage) {
 	if info.Total > 0 {
 		total = info.Total
 	}
+	applyMemoryShares(procs, info.Used, total)
+}
 
-	var rssSum float64
+// applyMemoryShares distributes used bytes across procs by weight, capped at
+// each process' own weight. Kept separate from the cgroup lookup so the
+// arithmetic is testable without a mounted hierarchy.
+//
+// The cap matters: a cgroup's working set also holds page cache and, in a
+// shared container, unrelated processes. Dividing all of it by weight alone
+// hands those bytes to the panel — on a 2GB container a 12MB process showed
+// 2.2GB. Each row therefore claims at most its own PSS (or RSS when PSS is
+// unavailable), which also means the rows sum to the working set only when the
+// two processes really are what fills it.
+func applyMemoryShares(procs []*ProcessUsage, used, total float64) {
+	var weightSum float64
 	for _, u := range procs {
-		if u != nil && u.PID > 0 && u.MemoryUsed > 0 {
-			rssSum += u.MemoryUsed
+		if u == nil || u.PID <= 0 {
+			continue
 		}
+		weightSum += memoryWeight(u)
 	}
 
-	if rssSum <= 0 {
-		// No RSS weights: give the whole working set to the first live PID.
+	if weightSum <= 0 {
+		// No weights: give the whole working set to the first live PID.
 		for _, u := range procs {
 			if u != nil && u.PID > 0 {
-				u.MemoryUsed = info.Used
+				u.MemoryUsed = used
 				if total > 0 {
 					u.MemoryPercent = clampPercent(u.MemoryUsed / total * 100)
 				}
@@ -179,28 +265,20 @@ func applyCgroupMemoryShares(procs []*ProcessUsage) {
 		return
 	}
 
-	var assigned float64
-	var last *ProcessUsage
 	for _, u := range procs {
 		if u == nil || u.PID <= 0 {
 			continue
 		}
-		share := info.Used * (u.MemoryUsed / rssSum)
+		weight := memoryWeight(u)
+		share := used * weight / weightSum
+		// Never claim more than the process actually holds. The leftover is
+		// cache or another tenant's memory, not this row's.
+		if weight > 0 && share > weight {
+			share = weight
+		}
 		u.MemoryUsed = share
-		assigned += share
-		last = u
 		if total > 0 {
 			u.MemoryPercent = clampPercent(u.MemoryUsed / total * 100)
-		}
-	}
-	// Absorb floating error on the last process so the sum matches the cgroup.
-	if last != nil {
-		last.MemoryUsed += info.Used - assigned
-		if last.MemoryUsed < 0 {
-			last.MemoryUsed = 0
-		}
-		if total > 0 {
-			last.MemoryPercent = clampPercent(last.MemoryUsed / total * 100)
 		}
 	}
 }

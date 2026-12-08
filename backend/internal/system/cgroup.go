@@ -442,10 +442,23 @@ func readCgroupMemory() cgroupMemory {
 // readServiceCgroupMemory returns the accounting for the cgroup this process
 // actually lives in, used to split the panel's and the core's memory so their
 // sum reconciles with the system card.
+//
+// Inside a container the mounted root is the container's own cgroup. Its
+// memory.current is the pool these processes are charged to even when no cap
+// was configured, so it is adopted regardless of hasRealLimit: requiring a cap
+// here is what made LXC fall through to raw RSS while the system card showed
+// the container's working set — the two cards then disagreed by design.
 func readServiceCgroupMemory() cgroupMemory {
 	if dir := selfCgroupDir(); dir != "" {
 		if m, ok := cgroupMemoryFiles(dir, dir); ok {
 			return m
+		}
+	}
+	if runningInContainer() {
+		if dir := containerCgroupDir(); dir != "" {
+			if m, ok := cgroupMemoryFiles(dir, dir); ok {
+				return m
+			}
 		}
 	}
 	// Resolution failed outright — a container whose /proc/self/cgroup is
@@ -453,7 +466,7 @@ func readServiceCgroupMemory() cgroupMemory {
 	// is itself bounded, that root is the domain we are accounted in, and
 	// adopting it keeps this card consistent with the system card.
 	//
-	// The bounded test is what keeps this safe: on a bare-metal host the root
+	// The bounded test is what keeps this safe on bare metal: there the root
 	// carries no cap, and attributing the whole machine's memory to two
 	// processes would be a fabrication. There, callers keep RSS instead.
 	if root, ok := cgroupMemoryFiles(sysfsCgroupRoot, sysfsCgroupRoot+"/memory"); ok && hasRealLimit(root) {

@@ -170,8 +170,10 @@ paths:
 
         Process metrics (`panel`, `core`) are OS-level samples for the 3m-ui binary and the
         managed Mihomo process. `cpu_percent` is a short delta (first sample after a gap may
-        be ~0). `memory_used` is RSS bytes; `memory_percent` is share of system RAM (0–100).
-        When the core is stopped, `core.pid` is 0 and CPU/memory fields are zero.
+        be ~0). `memory_used` is the process' share of the cgroup working set, weighted by PSS
+        (RSS fallback), matching the system card's basis; `memory_percent` is that share of
+        system RAM (0–100). When the core is stopped, `core.pid` is 0 and CPU/memory fields
+        are zero.
       responses:
         "200":
           description: |
@@ -2074,11 +2076,11 @@ components:
 
     ProcessUsage:
       type: object
-      description: CPU and RSS for one OS process (panel binary or Mihomo core)
+      description: CPU and memory for one OS process (panel binary or Mihomo core)
       properties:
         pid: { type: integer, description: Process id; 0 if not running }
         cpu_percent: { type: number, format: float, description: 0–100 process CPU }
-        memory_used: { type: number, format: float, description: RSS bytes }
+        memory_used: { type: number, format: float, description: Share of the cgroup working set, weighted by PSS (RSS fallback); never exceeds the process' own PSS }
         memory_percent: { type: number, format: float, description: 0–100 of system RAM }
     VisualConfig:
       type: object

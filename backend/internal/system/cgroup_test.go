@@ -216,6 +216,7 @@ func TestContainerSystemAndProcessCardsAgree(t *testing.T) {
 // the domain this process is accounted in — adopt it rather than falling back
 // to RSS, which is what made the two cards disagree.
 func TestReadServiceCgroupMemoryFallsBackToBoundedRoot(t *testing.T) {
+	t.Setenv(panelContainerEnvVar, "0") // bare-metal semantics
 	f := newCgroupFixture(t)
 	f.mount("cgroup2", "/") // hierarchy root is visible...
 	f.selfV2("/lxc/1000")   // ...but the reported path is not under it
@@ -233,6 +234,7 @@ func TestReadServiceCgroupMemoryFallsBackToBoundedRoot(t *testing.T) {
 // A bare-metal host has an unbounded root. Attributing the whole machine's
 // memory to two processes would be a fabrication, so the fallback must not fire.
 func TestReadServiceCgroupMemoryIgnoresUnboundedRoot(t *testing.T) {
+	t.Setenv(panelContainerEnvVar, "0") // bare-metal semantics
 	f := newCgroupFixture(t)
 	f.mount("cgroup2", "/")
 	f.selfV2("/lxc/1000")
@@ -243,9 +245,31 @@ func TestReadServiceCgroupMemoryIgnoresUnboundedRoot(t *testing.T) {
 	}
 }
 
+// Inside LXC the container's own cgroup is mounted at the root and often has
+// no cap. That cgroup is still the pool the panel and the core are charged to,
+// so it must be adopted: skipping it left both rows on raw RSS while the system
+// card reported 23MB of a 128MB box.
+func TestReadServiceCgroupMemoryAdoptsUnboundedContainerRoot(t *testing.T) {
+	t.Setenv(panelContainerEnvVar, "1")
+	f := newCgroupFixture(t)
+	f.mount("cgroup2", "/lxc/1000") // only the container's cgroup is mounted
+	f.selfV2("/lxc/1000")           // reported relative to the host hierarchy
+	f.cgroupV2("", usageSM, reclSM, 0)
+
+	m := readServiceCgroupMemory()
+	if !m.ok || int64(m.usage) != usageSM || int64(m.inactiveFile) != reclSM {
+		t.Fatalf("container fallback = %+v, want usage=%d inactive=%d", m, usageSM, reclSM)
+	}
+	// No cap was written, so hasRealLimit cannot be what made this readable.
+	if hasRealLimit(m) {
+		t.Fatalf("fixture should carry no cap, got limit=%d", int64(m.limit))
+	}
+}
+
 // cgroup v1's sentinel means "no limit" too, so it must not be mistaken for a
 // cap that makes the root adoptable.
 func TestReadServiceCgroupMemoryIgnoresV1SentinelLimit(t *testing.T) {
+	t.Setenv(panelContainerEnvVar, "0") // bare-metal semantics
 	f := newCgroupFixture(t)
 	f.mount("cgroup", "/")
 	f.selfV1("/lxc/1000")
