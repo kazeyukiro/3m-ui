@@ -243,7 +243,14 @@ install_deps(){
   elif command_exists apt-get; then apt-get update && apt-get install -y curl ca-certificates tar gzip coreutils
   elif command_exists dnf; then dnf install -y curl ca-certificates tar gzip coreutils
   elif command_exists yum; then yum install -y curl ca-certificates tar gzip coreutils
-  elif command_exists pacman; then pacman -Sy --noconfirm curl ca-certificates tar gzip coreutils
+  elif command_exists pacman; then
+    # Arch forbids a database-only sync before installing: "pacman -Sy <pkg>" is
+    # a partial upgrade, and the resulting version skew is what pacman later
+    # refuses to resolve. Install against the database this machine already has
+    # (a no-op when everything is present), and only when a package is unknown
+    # to that database — fresh rootfs, stale sync — fall back to a full -Syu.
+    pacman -S --needed --noconfirm curl ca-certificates tar gzip coreutils ||
+      pacman -Syu --noconfirm curl ca-certificates tar gzip coreutils
   elif command_exists zypper; then zypper --non-interactive install curl ca-certificates tar gzip coreutils
   else err 'Install curl, CA certificates, tar, gzip and sha256sum before continuing.'; fi
 }
