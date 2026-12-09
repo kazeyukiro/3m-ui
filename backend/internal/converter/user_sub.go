@@ -31,6 +31,10 @@ func userBoundListeners(db *gorm.DB, pu models.ProxyUser) ([]models.Listener, ma
 	}
 	listeners := make([]models.Listener, 0, len(binds))
 	filtered := make(map[uint][]user.Credential, len(binds))
+	bound := make(map[uint]bool, len(binds))
+	for _, b := range binds {
+		bound[b.ListenerID] = true
+	}
 	for _, b := range binds {
 		var listener models.Listener
 		if err := db.First(&listener, b.ListenerID).Error; err != nil {
@@ -50,7 +54,14 @@ func userBoundListeners(db *gorm.DB, pu models.ProxyUser) ([]models.Listener, ma
 		// Config (TUIC token/users, SS password, snell psk, …) often have no
 		// panel-mirrored credential row matching this user UUID — skipping
 		// them made subscription omit the node while per-node URI still worked.
-		if len(match) == 0 {
+		//
+		// Only fall back to the listener-level credentials when the listener has
+		// no bound users at all. When it does have bindings, creds is the slice
+		// of *every* bound user; exporting it here would hand this subscriber
+		// other users' UUIDs/passwords (e.g. after a credential_key rotation
+		// made this user's password undecryptable). Fall through to the
+		// per-user credential below instead.
+		if len(match) == 0 && !bound[listener.ID] {
 			match = append(match, creds...)
 		}
 		if len(match) == 0 {

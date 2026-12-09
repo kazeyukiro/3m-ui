@@ -213,10 +213,19 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 		}
 	}
 	portStr := ResolveListenerPort(l)
-	var portVal interface{} = portStr
-	if p, err := strconv.Atoi(portStr); err == nil {
-		portVal = p
+	// Clash/Mihomo and sing-box require an integer "port". A listener that
+	// listens on a range ("10000-20000") used to be emitted as a string, which
+	// made the ENTIRE subscription unparsable in Clash and silently dropped the
+	// node in sing-box. Refuse to export such a node unless a concrete
+	// public_port is configured.
+	portNum, portErr := strconv.Atoi(portStr)
+	if portErr != nil || portNum <= 0 || portNum > 65535 {
+		return nil, fmt.Errorf(
+			"listener %q: port %q is not a single usable port; set public_port for client export",
+			l.Name, portStr,
+		)
 	}
+	var portVal interface{} = portNum
 	server = netutil.NormalizeHost(server)
 	base := map[string]interface{}{"type": exportProtocol, "server": server, "port": portVal}
 	if l.UDP && clientSupportsUDP(protocol) {
