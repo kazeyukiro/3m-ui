@@ -89,6 +89,12 @@ func isSensitiveSettingKey(key string) bool {
 	switch k {
 	case "telegram", "panel_ssl":
 		return true
+	// The WARP account blob carries the WireGuard private key and the Cloudflare
+	// access token. The key name contains none of the keywords below ("warp-account"
+	// has no token/key/secret substring), so it leaked verbatim through GET
+	// /panel-settings even though system.WARPAccount.View() redacts it.
+	case "warp-account", "warp_account":
+		return true
 	}
 	for _, s := range []string{"token", "secret", "credential", "password", "private", "bot", "key", "auth"} {
 		if strings.Contains(k, s) {
