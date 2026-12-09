@@ -1,18 +1,21 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Button,
-  Card,
-  Col,
-  Progress,
-  Row,
-  Table,
-  Typography,
-  message,
-  theme,
-  Tag,
-} from 'antd';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Card, Table, Tag, Typography, message, theme } from 'antd';
 import { Link } from 'react-router-dom';
-import { IconPlay, IconStop, IconRestart } from '../icons';
+import {
+  IconArrowDownRight,
+  IconArrowUpRight,
+  IconCpuUsage,
+  IconInfo,
+  IconListeners,
+  IconMemoryUsage,
+  IconOnlineUsers,
+  IconPlay,
+  IconRefreshList,
+  IconRestart,
+  IconStorage,
+  IconStop,
+  IconTrafficTotal,
+} from '../icons';
 import {
   fetchDashboard,
   startMihomo,
@@ -21,16 +24,19 @@ import {
   isTransientNetworkError,
   type DashboardResponse,
 } from '../api/system';
+import { fetchUsers, type ProxyUser } from '../api/users';
 import { isCanceledError } from '../api/client';
 import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
 import PageHeader from '../components/PageHeader';
 import { formatBytes } from '../utils/format';
 import { startVisiblePolling } from '../utils/visiblePolling';
+import '../styles/dashboard.css';
 
 const { Text } = Typography;
 
 const DASHBOARD_POLL_MS = 1000;
+const USERS_POLL_MS = 5000;
 const HISTORY_LEN = 90;
 
 const formatRate = (bps: number) => `${formatBytes(bps)}/s`;
@@ -47,50 +53,53 @@ function pushHistory(buf: number[], value: number, max = HISTORY_LEN): number[] 
   return next;
 }
 
-/** m-ui style metric card: title + icon slot, big number, optional progress / hint */
+/** Metric surface: small title with a corner glyph, one large figure, optional rail. */
 const MetricCard: React.FC<{
   title: string;
   value: React.ReactNode;
+  icon?: React.ReactNode;
+  iconColor?: string;
+  valueColor?: string;
   hint?: React.ReactNode;
+  footer?: React.ReactNode;
   progress?: number;
   progressColor?: string;
   loading?: boolean;
-}> = ({ title, value, hint, progress, progressColor, loading }) => {
+}> = ({ title, value, icon, iconColor, valueColor, hint, footer, progress, progressColor, loading }) => {
   const { token } = theme.useToken();
   return (
-    <Card
-      size="small"
-      loading={loading}
-      styles={{ body: { padding: '16px 18px' } }}
-      style={{ borderRadius: 10, height: '100%' }}
-    >
-      <div style={{ fontSize: 13, fontWeight: 500, color: token.colorTextSecondary, marginBottom: 8 }}>
-        {title}
+    <Card className="dash-card" loading={loading}>
+      <div className="dash-card-head">
+        <span className="dash-card-title" style={{ color: token.colorTextSecondary }}>
+          {title}
+        </span>
+        {icon ? (
+          <span className="dash-card-icon" style={{ color: iconColor || token.colorTextTertiary }}>
+            {icon}
+          </span>
+        ) : null}
       </div>
-      <div
-        style={{
-          fontSize: 26,
-          fontWeight: 700,
-          lineHeight: 1.2,
-          fontVariantNumeric: 'tabular-nums',
-          letterSpacing: '-0.02em',
-        }}
-      >
+      <div className="dash-card-value" style={{ color: valueColor }}>
         {value}
       </div>
-      {progress != null ? (
-        <Progress
-          percent={clampPct(progress)}
-          showInfo={false}
-          size="small"
-          strokeColor={progressColor || token.colorPrimary}
-          railColor={token.colorFillSecondary}
-          style={{ marginTop: 12, marginBottom: 0 }}
-        />
-      ) : null}
-      {hint ? (
-        <div style={{ marginTop: 8, fontSize: 12, color: token.colorTextSecondary }}>{hint}</div>
-      ) : null}
+      <div className="dash-progress" aria-hidden={progress == null}>
+        <div className="dash-rail" style={{ background: progress == null ? 'transparent' : token.colorFillSecondary }}>
+          <div
+            style={{
+              width: progress == null ? 0 : `${clampPct(progress)}%`,
+              height: '100%',
+              borderRadius: 999,
+              background: progressColor || token.colorText,
+              transition: 'width .4s ease',
+            }}
+          />
+        </div>
+      </div>
+      <div className="dash-card-spacer" />
+      <div className="dash-card-hint" style={{ color: token.colorTextTertiary }}>
+        {hint || '\u00A0'}
+      </div>
+      {footer ? <div style={{ marginTop: 10 }}>{footer}</div> : null}
     </Card>
   );
 };
@@ -98,7 +107,7 @@ const MetricCard: React.FC<{
 const RateChart: React.FC<{ up: number[]; down: number[]; height?: number }> = ({
   up,
   down,
-  height = 160,
+  height = 180,
 }) => {
   const { token } = theme.useToken();
   const w = 480;
@@ -152,11 +161,13 @@ const DashboardPage: React.FC = () => {
   const { token } = theme.useToken();
   const isMobile = useIsMobile();
   const [data, setData] = useState<DashboardResponse | null>(null);
+  const [users, setUsers] = useState<ProxyUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [hist, setHist] = useState({ up: [] as number[], down: [] as number[] });
+  const usersFetchedAt = useRef(0);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -171,6 +182,12 @@ const DashboardPage: React.FC = () => {
       if (isCanceledError(e)) return;
     } finally {
       setLoading(false);
+    }
+    if (Date.now() - usersFetchedAt.current > USERS_POLL_MS) {
+      usersFetchedAt.current = Date.now();
+      fetchUsers()
+        .then((list) => setUsers(Array.isArray(list) ? list : []))
+        .catch(() => undefined);
     }
   }, []);
 
@@ -204,39 +221,44 @@ const DashboardPage: React.FC = () => {
   const running = !!mihomo?.running;
   const sys = data?.system;
   const traffic = data?.traffic;
-  const users = data?.users;
   const panel = data?.panel;
   const core = data?.core;
 
   const cpuPct = clampPct(sys?.cpu?.percent);
   const memPct = clampPct(sys?.memory?.percent);
   const diskPct = clampPct(sys?.disk?.percent);
-  const online = users?.online ?? traffic?.onlineUsers ?? 0;
+  const online = data?.users?.online ?? traffic?.onlineUsers ?? 0;
   const upRate = Number(traffic?.uploadRate) || 0;
   const downRate = Number(traffic?.downloadRate) || 0;
   const tcp = Number(traffic?.tcpConnections) || 0;
   const udp = Number(traffic?.udpConnections) || 0;
-  const active = Number(traffic?.activeConnections) || tcp + udp;
+  const totalUsed = (Number(traffic?.totalUpload) || 0) + (Number(traffic?.totalDownload) || 0);
+
+  const quotaTotal = users.reduce((sum, u) => sum + (Number(u.traffic_limit) || 0), 0);
+  const quotaUsed = users.reduce((sum, u) => sum + (Number(u.traffic_used) || 0), 0);
+  const quotaPct = quotaTotal > 0 ? clampPct((quotaUsed / quotaTotal) * 100) : 0;
+
+  const ranked = [...users]
+    .filter((u) => (Number(u.traffic_used) || 0) > 0)
+    .sort((a, b) => (Number(b.traffic_used) || 0) - (Number(a.traffic_used) || 0))
+    .slice(0, 5);
+  const rankMax = ranked.length ? Number(ranked[0].traffic_used) || 1 : 1;
 
   const timeStr = updatedAt
     ? updatedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : '—';
-
-  const gutter: [number, number] = isMobile ? [10, 10] : [16, 16];
   const showLoading = loading && !data;
 
   return (
-    <div>
+    <div className="dash-page">
       <PageHeader
         title={t('dashboard.title') || t('nav.dashboard') || '仪表盘'}
         subtitle={t('dashboard.subtitle') || '运行时、系统监控与流量概览'}
+        style={{ marginBottom: 0 }}
         extra={(
           <>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              {t('dashboard.lastUpdated') || '最后更新'}: {timeStr}
-            </Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {autoRefresh
+              {t('dashboard.lastUpdated') || '最后更新'}: {timeStr} · {autoRefresh
                 ? `${t('dashboard.autoRefresh') || '自动刷新'}: ${DASHBOARD_POLL_MS / 1000}s`
                 : t('dashboard.autoRefreshPaused') || '自动刷新已暂停'}
             </Text>
@@ -245,286 +267,308 @@ const DashboardPage: React.FC = () => {
             </Button>
             <Tag
               color={running ? 'success' : 'default'}
-              style={{ margin: 0, lineHeight: '24px', borderRadius: 6 }}
+              style={{ margin: 0, lineHeight: '22px', borderRadius: 6 }}
             >
-              {running ? t('dashboard.running') || '运行中' : t('dashboard.stopped') || '已停止'}
+              {running ? t('dashboard.running') || '运行中' : t('dashboard.stoppedStatus') || t('dashboard.stopped') || '已停止'}
             </Tag>
-            <Button size="small" onClick={() => load()} loading={loading && !!data}>
-              {t('common.refresh') || '刷新'}
-            </Button>
+            <Button
+              size="small"
+              icon={<IconRefreshList />}
+              loading={loading && !!data}
+              onClick={() => load()}
+              aria-label={t('common.refresh') || '刷新'}
+            />
           </>
         )}
       />
 
-      {/* Row 1 — system metrics (m-ui 4 cards) */}
-      <Row gutter={gutter} style={{ marginBottom: gutter[1] }}>
-        <Col xs={12} lg={6}>
-          <MetricCard
-            loading={showLoading}
-            title={t('dashboard.systemCpu') || '系统 CPU'}
-            value={`${cpuPct.toFixed(1)}%`}
-            progress={cpuPct}
-          />
-        </Col>
-        <Col xs={12} lg={6}>
-          <MetricCard
-            loading={showLoading}
-            title={t('dashboard.systemMemory') || '系统内存'}
-            value={`${memPct.toFixed(1)}%`}
-            progress={memPct}
-            progressColor="#f59e0b"
-            hint={
-              sys
-                ? `${formatBytes(sys.memory.used)} / ${formatBytes(sys.memory.total)}`
-                : undefined
-            }
-          />
-        </Col>
-        <Col xs={12} lg={6}>
-          <MetricCard
-            loading={showLoading}
-            title={t('dashboard.systemDisk') || '系统硬盘'}
-            value={`${diskPct.toFixed(1)}%`}
-            progress={diskPct}
-            progressColor="#10b981"
-            hint={
-              sys ? `${formatBytes(sys.disk.used)} / ${formatBytes(sys.disk.total)}` : undefined
-            }
-          />
-        </Col>
-        <Col xs={12} lg={6}>
-          <MetricCard
-            loading={showLoading}
-            title={t('dashboard.onlineUsers') || '在线用户'}
-            value={<span style={{ color: token.colorWarning }}>{online}</span>}
-            hint={t('dashboard.recentActive') || '最近窗口活跃'}
-          />
-        </Col>
-      </Row>
-
-      {/* Row 2 — traffic / connections */}
-      <Row gutter={gutter} style={{ marginBottom: gutter[1] }}>
-        <Col xs={12} lg={6}>
-          <MetricCard
-            loading={showLoading}
-            title={t('dashboard.uploadRate') || '上行速率'}
-            value={formatRate(upRate)}
-            hint={`${t('dashboard.totalUpload') || '累计上传'} ${formatBytes(traffic?.totalUpload || 0)}`}
-          />
-        </Col>
-        <Col xs={12} lg={6}>
-          <MetricCard
-            loading={showLoading}
-            title={t('dashboard.downloadRate') || '下行速率'}
-            value={formatRate(downRate)}
-            hint={`${t('dashboard.totalDownload') || '累计下载'} ${formatBytes(traffic?.totalDownload || 0)}`}
-          />
-        </Col>
-        <Col xs={12} lg={6}>
-          <MetricCard
-            loading={showLoading}
-            title={t('dashboard.activeConnections') || '活跃连接'}
-            value={active}
-            hint={`TCP ${tcp} · UDP ${udp}`}
-          />
-        </Col>
-        <Col xs={12} lg={6}>
-          <MetricCard
-            loading={showLoading}
-            title={t('dashboard.listeners') || '节点'}
-            value={`${data?.listeners?.enabled ?? 0}/${data?.listeners?.total ?? 0}`}
-            hint={t('dashboard.enabled') || '已启用 / 全部'}
-          />
-        </Col>
-      </Row>
-
-      {/* Row 3 — chart + runtime */}
-      <Row gutter={gutter} style={{ marginBottom: gutter[1] }}>
-        <Col xs={24} lg={14}>
-          <Card
+      {!running ? (
+        <div
+          className="dash-banner"
+          style={{
+            background: token.colorWarningBg,
+            border: `1px solid ${token.colorWarningBorder}`,
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <IconInfo size={15} style={{ color: token.colorWarning }} />
+            {t('dashboard.coreDown') || '核心未运行，流量与连接数据暂不更新'}
+          </span>
+          <Button
+            type="primary"
             size="small"
-            title={t('dashboard.traffic') || '实时流量'}
-            extra={
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                ↓ {formatRate(downRate)} · ↑ {formatRate(upRate)}
+            icon={<IconPlay />}
+            loading={actionLoading}
+            onClick={() => runAction(startMihomo, t('dashboard.started'))}
+          >
+            {t('dashboard.start') || '启动'}
+          </Button>
+        </div>
+      ) : null}
+
+      <div className="dash-grid">
+        <MetricCard
+          loading={showLoading}
+          title={t('dashboard.systemCpu') || '系统 CPU'}
+          value={`${cpuPct.toFixed(1)}%`}
+          icon={<IconCpuUsage size={16} />}
+          progress={cpuPct}
+          progressColor={token.colorText}
+        />
+        <MetricCard
+          loading={showLoading}
+          title={t('dashboard.systemMemory') || '系统内存'}
+          value={`${memPct.toFixed(1)}%`}
+          icon={<IconMemoryUsage size={16} />}
+          progress={memPct}
+          progressColor="#f59e0b"
+          hint={
+            sys
+              ? `${formatBytes(sys.memory.used)} / ${formatBytes(sys.memory.total)}`
+              : undefined
+          }
+        />
+        <MetricCard
+          loading={showLoading}
+          title={t('dashboard.systemDisk') || '系统硬盘'}
+          value={`${diskPct.toFixed(1)}%`}
+          icon={<IconStorage size={16} />}
+          progress={diskPct}
+          progressColor="#10b981"
+          hint={
+            sys ? `${formatBytes(sys.disk.used)} / ${formatBytes(sys.disk.total)}` : undefined
+          }
+        />
+        <MetricCard
+          loading={showLoading}
+          title={t('dashboard.onlineUsers') || '在线用户'}
+          value={<span style={{ color: token.colorWarning }}>{online}</span>}
+          icon={<IconOnlineUsers size={16} />}
+          iconColor="#eab308"
+          hint={t('dashboard.recentActive') || '最近窗口活跃'}
+        />
+      </div>
+
+      <div className="dash-grid">
+        <MetricCard
+          loading={showLoading}
+          title={t('dashboard.uploadRate') || '上传速率'}
+          value={formatRate(upRate)}
+          icon={<IconArrowUpRight size={16} />}
+          iconColor="#e11d48"
+          hint={`${t('dashboard.totalUpload') || '总上传'} ${formatBytes(traffic?.totalUpload || 0)}`}
+        />
+        <MetricCard
+          loading={showLoading}
+          title={t('dashboard.downloadRate') || '下载速率'}
+          value={formatRate(downRate)}
+          icon={<IconArrowDownRight size={16} />}
+          iconColor="#10b981"
+          hint={`${t('dashboard.totalDownload') || '总下载'} ${formatBytes(traffic?.totalDownload || 0)}`}
+        />
+        <MetricCard
+          loading={showLoading}
+          title={t('dashboard.totalTraffic') || '总流量'}
+          value={formatBytes(totalUsed)}
+          icon={<IconTrafficTotal size={16} />}
+          iconColor="#3b82f6"
+          hint={`↑ ${formatBytes(traffic?.totalUpload || 0)} · ↓ ${formatBytes(traffic?.totalDownload || 0)}`}
+        />
+        <MetricCard
+          loading={showLoading}
+          title={t('dashboard.listeners') || '节点'}
+          value={`${data?.listeners?.enabled ?? 0}/${data?.listeners?.total ?? 0}`}
+          icon={<IconListeners size={16} />}
+          iconColor="#8b5cf6"
+          hint={`${t('dashboard.enabled') || '已启用'} ${data?.listeners?.enabled ?? 0} · ${t('dashboard.activeConnections') || '活跃连接'} ${Number(traffic?.activeConnections) || tcp + udp}`}
+        />
+      </div>
+
+      <div className="dash-grid-2">
+        <Card
+          className="dash-card"
+          styles={{ body: { padding: '18px 20px' } }}
+        >
+          <div className="dash-card-head">
+            <span className="dash-card-title" style={{ color: token.colorTextSecondary }}>
+              {t('dashboard.traffic') || '实时流量'}
+            </span>
+            <span style={{ fontSize: 12, color: token.colorTextTertiary }}>
+              ↓ {formatRate(downRate)} · ↑ {formatRate(upRate)}
+            </span>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              gap: 16,
+              margin: '10px 0 6px',
+              fontSize: 12,
+              color: token.colorTextTertiary,
+            }}
+          >
+            <span>
+              <span style={{ color: token.colorSuccess }}>━</span> {t('dashboard.download') || '下载'}
+            </span>
+            <span>
+              <span style={{ color: token.colorError }}>┄</span> {t('dashboard.upload') || '上传'}
+            </span>
+          </div>
+          <RateChart up={hist.up} down={hist.down} height={isMobile ? 120 : 132} />
+        </Card>
+
+        <Card className="dash-card" styles={{ body: { padding: '18px 20px' } }}>
+          <div className="dash-card-head">
+            <span className="dash-card-title" style={{ color: token.colorTextSecondary }}>
+              {t('dashboard.coreName') || 'Mihomo'}
+            </span>
+            <Tag color={running ? 'success' : 'default'} style={{ margin: 0, lineHeight: '20px' }}>
+              {running ? t('dashboard.running') : t('dashboard.stoppedStatus') || '已停止'}
+            </Tag>
+          </div>
+          <div style={{ marginTop: 8 }}>
+            <div className="dash-split">
+              <span style={{ color: token.colorTextTertiary }}>{t('dashboard.version') || '版本'}</span>
+              <Text strong>{mihomo?.version || '—'}</Text>
+            </div>
+            <div className="dash-split">
+              <span style={{ color: token.colorTextTertiary }}>{t('dashboard.uptime') || '运行时间'}</span>
+              <Text strong>{mihomo?.uptime || '—'}</Text>
+            </div>
+            <div className="dash-split">
+              <span style={{ color: token.colorTextTertiary }}>{t('dashboard.panel') || '面板'}</span>
+              <Text strong>
+                {panel?.memory_used != null ? formatBytes(panel.memory_used) : '—'}
+                {panel?.cpu_percent != null ? ` · ${clampPct(panel.cpu_percent)}%` : ''}
+                {panel?.pid ? ` · PID ${panel.pid}` : ''}
               </Text>
-            }
-            styles={{ body: { padding: 16 } }}
-            style={{ borderRadius: 10, height: '100%' }}
-          >
-            <div style={{ display: 'flex', gap: 16, marginBottom: 8, fontSize: 12, color: token.colorTextSecondary }}>
-              <span>
-                <span style={{ color: token.colorSuccess }}>━</span> {t('dashboard.download') || '下载'}
-              </span>
-              <span>
-                <span style={{ color: token.colorError }}>┄</span> {t('dashboard.upload') || '上传'}
-              </span>
             </div>
-            <RateChart up={hist.up} down={hist.down} height={isMobile ? 140 : 180} />
-          </Card>
-        </Col>
-        <Col xs={24} lg={10}>
-          <Card
-            size="small"
-            title={
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                Mihomo
-                <Tag color={running ? 'success' : 'default'} style={{ margin: 0 }}>
-                  {running ? t('dashboard.running') : t('dashboard.stopped')}
-                </Tag>
-              </span>
-            }
-            styles={{ body: { padding: 16 } }}
-            style={{ borderRadius: 10, height: '100%' }}
-          >
-            <div style={{ display: 'grid', gap: 10, fontSize: 13 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Text type="secondary">{t('dashboard.version') || '版本'}</Text>
-                <Text strong>{mihomo?.version || '—'}</Text>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Text type="secondary">{t('dashboard.uptime') || '运行时间'}</Text>
-                <Text strong>{mihomo?.uptime || '—'}</Text>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Text type="secondary">{t('dashboard.panel') || '面板'}</Text>
-                <Text strong>
-                  {panel?.memory_used != null ? formatBytes(panel.memory_used) : '—'}
-                  {panel?.cpu_percent != null ? ` · ${clampPct(panel.cpu_percent)}%` : ''}
-                  {panel?.pid ? ` · PID ${panel.pid}` : ''}
-                </Text>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Text type="secondary">{t('dashboard.core') || '核心'}</Text>
-                <Text strong>
-                  {running && core?.memory_used != null ? formatBytes(core.memory_used) : '—'}
-                  {running && core?.cpu_percent != null ? ` · ${clampPct(core.cpu_percent)}%` : ''}
-                  {running && core?.pid ? ` · PID ${core.pid}` : ''}
-                </Text>
-              </div>
+            <div className="dash-split">
+              <span style={{ color: token.colorTextTertiary }}>{t('dashboard.core') || '内核'}</span>
+              <Text strong>
+                {running && core?.memory_used != null ? formatBytes(core.memory_used) : '—'}
+                {running && core?.cpu_percent != null ? ` · ${clampPct(core.cpu_percent)}%` : ''}
+                {running && core?.pid ? ` · PID ${core.pid}` : ''}
+              </Text>
             </div>
-            <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {!running ? (
+          </div>
+          <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {running ? (
+              <>
                 <Button
-                  type="primary"
-                  icon={<IconPlay />}
+                  size="small"
+                  icon={<IconRestart />}
                   loading={actionLoading}
-                  onClick={() => runAction(startMihomo, t('dashboard.started'))}
+                  onClick={() => runAction(restartMihomo, t('dashboard.restarted'))}
                 >
-                  {t('dashboard.start')}
+                  {t('dashboard.restart')}
                 </Button>
-              ) : (
-                <>
-                  <Button
-                    icon={<IconRestart />}
-                    loading={actionLoading}
-                    onClick={() => runAction(restartMihomo, t('dashboard.restarted'))}
-                  >
-                    {t('dashboard.restart')}
-                  </Button>
-                  <Button
-                    danger
-                    icon={<IconStop />}
-                    loading={actionLoading}
-                    onClick={() => runAction(stopMihomo, t('dashboard.stopped'))}
-                  >
-                    {t('dashboard.stop')}
-                  </Button>
-                </>
-              )}
-              <Link to="/logs">
-                <Button>{t('nav.logs')}</Button>
-              </Link>
-              <Link to="/traffic">
-                <Button>{t('nav.traffic')}</Button>
-              </Link>
-            </div>
-          </Card>
-        </Col>
-      </Row>
+                <Button
+                  size="small"
+                  danger
+                  icon={<IconStop />}
+                  loading={actionLoading}
+                  onClick={() => runAction(stopMihomo, t('dashboard.stopped'))}
+                >
+                  {t('dashboard.stop')}
+                </Button>
+              </>
+            ) : null}
+            <Link to="/logs">
+              <Button size="small">{t('nav.logs')}</Button>
+            </Link>
+            <Link to="/traffic">
+              <Button size="small">{t('nav.traffic')}</Button>
+            </Link>
+          </div>
+        </Card>
+      </div>
 
-      {/* Row 4 — quick stats table style (m-ui traffic users simplified) */}
-      <Row gutter={gutter}>
-        <Col xs={24} md={12}>
-          <Card
+      <div className="dash-grid-2">
+        <Card className="dash-card" styles={{ body: { padding: '18px 20px' } }}>
+          <div className="dash-card-head">
+            <span className="dash-card-title" style={{ color: token.colorTextSecondary }}>
+              {t('dashboard.trafficRank') || '用户流量排行'}
+            </span>
+          </div>
+          <div style={{ marginTop: 2, fontSize: 12, color: token.colorTextTertiary }}>
+            {t('dashboard.trafficRankHint') || '按已用流量排序'} ·{' '}
+            {quotaTotal > 0
+              ? `${formatBytes(quotaUsed)} / ${formatBytes(quotaTotal)} (${quotaPct}%)`
+              : `${formatBytes(quotaUsed)} · ${t('dashboard.unlimited') || '不限'}`}
+          </div>
+          {ranked.length ? (
+            <div className="dash-rank">
+              {ranked.map((u, i) => {
+                const used = Number(u.traffic_used) || 0;
+                const pct = Math.max(3, Math.round((used / rankMax) * 100));
+                const color = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#e11d48', '#64748b'][i % 6];
+                return (
+                  <div className="dash-rank-item" key={u.id ?? u.username}>
+                    <div className="dash-rank-meta">
+                      <span className="dash-rank-name">{u.username}</span>
+                      <span style={{ color: token.colorTextTertiary, flex: 'none' }}>{formatBytes(used)}</span>
+                    </div>
+                    <div className="dash-rank-track" style={{ background: token.colorFillSecondary }}>
+                      <div className="dash-rank-fill" style={{ width: `${pct}%`, background: color }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="dash-empty" style={{ color: token.colorTextTertiary }}>
+              {t('dashboard.noTraffic') || '暂无流量记录'}
+            </div>
+          )}
+        </Card>
+
+        <Card className="dash-card" styles={{ body: { padding: '18px 20px' } }}>
+          <div className="dash-card-head">
+            <span className="dash-card-title" style={{ color: token.colorTextSecondary }}>
+              {t('dashboard.userTraffic') || '用户流量'}
+            </span>
+            <Link to="/users" style={{ fontSize: 12 }}>
+              {t('common.more') || '更多'}
+            </Link>
+          </div>
+          <Table
             size="small"
-            title={t('dashboard.users') || '用户'}
-            styles={{ body: { padding: 0 } }}
-            style={{ borderRadius: 10 }}
-          >
-            <Table
-              size="small"
-              pagination={false}
-              showHeader
-              dataSource={[
-                {
-                  key: 'online',
-                  name: t('dashboard.onlineUsers') || '在线',
-                  value: String(online),
-                },
-                {
-                  key: 'enabled',
-                  name: t('dashboard.enabled') || '已启用',
-                  value: String(users?.enabled ?? '—'),
-                },
-                {
-                  key: 'total',
-                  name: t('dashboard.totalUsers') || '总数',
-                  value: String(users?.total ?? '—'),
-                },
-              ]}
-              columns={[
-                { title: t('common.name') || '项目', dataIndex: 'name', key: 'name' },
-                {
-                  title: t('common.value') || '数值',
-                  dataIndex: 'value',
-                  key: 'value',
-                  align: 'right' as const,
-                },
-              ]}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} md={12}>
-          <Card
-            size="small"
-            title={t('dashboard.listeners') || '节点'}
-            styles={{ body: { padding: 0 } }}
-            style={{ borderRadius: 10 }}
-          >
-            <Table
-              size="small"
-              pagination={false}
-              dataSource={[
-                {
-                  key: 'en',
-                  name: t('dashboard.enabled') || '已启用',
-                  value: String(data?.listeners?.enabled ?? 0),
-                },
-                {
-                  key: 'dis',
-                  name: t('dashboard.disabled') || '已禁用',
-                  value: String(data?.listeners?.disabled ?? 0),
-                },
-                {
-                  key: 'tot',
-                  name: t('common.total') || '全部',
-                  value: String(data?.listeners?.total ?? 0),
-                },
-              ]}
-              columns={[
-                { title: t('common.name') || '项目', dataIndex: 'name', key: 'name' },
-                {
-                  title: t('common.value') || '数值',
-                  dataIndex: 'value',
-                  key: 'value',
-                  align: 'right' as const,
-                },
-              ]}
-            />
-          </Card>
-        </Col>
-      </Row>
+            rowKey={(r) => String(r.id ?? r.username)}
+            pagination={false}
+            showHeader
+            style={{ marginTop: 8 }}
+            locale={{ emptyText: t('dashboard.noUsers') || '暂无用户' }}
+            dataSource={[...users]
+              .sort((a, b) => (Number(b.traffic_used) || 0) - (Number(a.traffic_used) || 0))
+              .slice(0, 5)}
+            columns={[
+              {
+                title: t('dashboard.users') || '用户',
+                dataIndex: 'username',
+                key: 'username',
+                ellipsis: true,
+              },
+              {
+                title: t('dashboard.used') || '已用',
+                dataIndex: 'traffic_used',
+                key: 'traffic_used',
+                align: 'right' as const,
+                width: 96,
+                render: (v: number) => formatBytes(Number(v) || 0),
+              },
+              {
+                title: t('dashboard.quota') || '额度',
+                dataIndex: 'traffic_limit',
+                key: 'traffic_limit',
+                align: 'right' as const,
+                width: 96,
+                render: (v: number) =>
+                  Number(v) > 0 ? formatBytes(Number(v)) : t('dashboard.unlimited') || '不限',
+              },
+            ]}
+          />
+        </Card>
+      </div>
     </div>
   );
 };

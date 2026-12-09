@@ -1,0 +1,220 @@
+/* Dashboard surfaces — layout rhythm follows m-ui: four metric cards,
+   a second row of traffic cards, then two wide panels. */
+
+.dash-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.dash-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 1180px) {
+  .dash-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dash-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .dash-page {
+    gap: 10px;
+  }
+  .dash-grid,
+  .dash-grid-2 {
+    gap: 10px;
+  }
+}
+
+.dash-card {
+  border-radius: 12px;
+  height: 100%;
+}
+
+/* responsive.css adds a top margin to every card that follows another one, a
+   rule written for stacked mobile lists. Inside these grids the gap already
+   separates the cards, and the margin pushed columns down by 8-16px. */
+.dash-page .dash-grid > .ant-card,
+.dash-page .dash-grid-2 > .ant-card {
+  margin-top: 0 !important;
+}
+
+.dash-card .ant-card-body,
+.dash-page .dash-card > .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 18px 20px !important;
+}
+
+@media (max-width: 560px) {
+  .dash-page .dash-card > .ant-card-body {
+    padding: 14px 14px 12px !important;
+  }
+}
+
+.dash-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.dash-card-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.dash-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  flex: none;
+}
+
+.dash-card-value {
+  margin-top: 10px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .dash-card-value {
+    font-size: 22px;
+    margin-top: 6px;
+  }
+}
+
+.dash-card-hint {
+  margin-top: 6px;
+  min-height: 18px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dash-card-spacer {
+  flex: 1 1 auto;
+  min-height: 10px;
+}
+
+/* The rail is always in the flow so cards with and without a gauge keep the
+   same height and their hints share a baseline. */
+.dash-progress {
+  margin-top: 12px;
+  margin-bottom: 0;
+}
+
+.dash-rail {
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+@media (max-width: 560px) {
+  .dash-card-hint {
+    white-space: normal;
+  }
+}
+
+/* Ranking list */
+.dash-rank {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin-top: 6px;
+}
+
+.dash-rank-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dash-rank-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.dash-rank-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-rank-track {
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.dash-rank-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+
+.dash-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 140px;
+  padding: 16px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.dash-split {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  padding: 7px 0;
+}
+
+.dash-split + .dash-split {
+  border-top: 1px solid var(--dash-divider, rgba(0, 0, 0, 0.06));
+}
+
+.dash-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 560px) {
+  .dash-banner {
+    flex-wrap: wrap;
+  }
+}

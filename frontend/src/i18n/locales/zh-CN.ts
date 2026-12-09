@@ -225,7 +225,18 @@ export default {
     "lastUpdated": "最后更新",
     "autoRefresh": "自动刷新",
     "autoRefreshPaused": "自动刷新已暂停",
-    "pause": "暂停"
+    "pause": "暂停",
+    "totalTraffic": "总流量",
+    "globalUsed": "全局已用",
+    "unlimited": "不限",
+    "trafficRank": "用户流量排行",
+    "trafficRankHint": "按已用流量排序",
+    "noTraffic": "暂无流量记录",
+    "userTraffic": "用户流量",
+    "noUsers": "暂无用户",
+    "used": "已用",
+    "quota": "额度",
+    "coreDown": "核心未运行，流量与连接数据暂不更新"
   },
   "listeners": {
     "subtitle": "创建与管理 Mihomo 入站",

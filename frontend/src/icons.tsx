@@ -58,6 +58,14 @@ import {
   LogIn,
   LineChart,
   Check,
+  MemoryStick,
+  CircuitBoard,
+  EthernetPort,
+  Database,
+  UserCheck,
+  ArrowLeftRight,
+  ArrowUpRight,
+  ArrowDownRight,
   CheckCheck,
   GitBranch,
   History,
@@ -189,6 +197,15 @@ export const IconSync = wrap(ListRestart, 'IconSync');
 export const IconLogin = wrap(LogIn, 'IconLogin');
 export const IconDesktop = wrap(Monitor, 'IconDesktop');
 export const IconDisk = wrap(HardDrive, 'IconDisk');
+/* —— Dashboard metric cards — one glyph per slot, none borrowed from the nav —— */
+export const IconCpuUsage = wrap(CircuitBoard, 'IconCpuUsage');
+export const IconMemoryUsage = wrap(MemoryStick, 'IconMemoryUsage');
+export const IconStorage = wrap(Database, 'IconStorage');
+export const IconOnlineUsers = wrap(UserCheck, 'IconOnlineUsers');
+export const IconArrowUpRight = wrap(ArrowUpRight, 'IconArrowUpRight');
+export const IconArrowDownRight = wrap(ArrowDownRight, 'IconArrowDownRight');
+export const IconTrafficTotal = wrap(ArrowLeftRight, 'IconTrafficTotal');
+export const IconListeners = wrap(EthernetPort, 'IconListeners');
 export const IconCert = wrap(BadgeCheck, 'IconCert');
 export const IconShield = wrap(Shield, 'IconShield');
 export const IconUser = wrap(User, 'IconUser');

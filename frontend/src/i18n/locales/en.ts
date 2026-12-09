@@ -225,7 +225,18 @@ export default {
     "lastUpdated": "Last updated",
     "autoRefresh": "Auto refresh",
     "autoRefreshPaused": "Auto refresh paused",
-    "pause": "Pause"
+    "pause": "Pause",
+    "totalTraffic": "Total traffic",
+    "globalUsed": "Global used",
+    "unlimited": "Unlimited",
+    "trafficRank": "User traffic ranking",
+    "trafficRankHint": "Ranked by traffic used",
+    "noTraffic": "No traffic recorded yet",
+    "userTraffic": "User traffic",
+    "noUsers": "No users yet",
+    "used": "Used",
+    "quota": "Quota",
+    "coreDown": "Core is stopped, traffic and connection data is paused"
   },
   "listeners": {
     "subtitle": "Create and manage Mihomo inbound listeners",
