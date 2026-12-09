@@ -1314,6 +1314,7 @@ export default {
     "tgSetCommands": "봇 명령 설정",
     "tgCommandsSet": "봇 명령이 등록되었습니다",
     "restoreBackup": "백업 복원",
+    "restoreConfirmBody": "현재 데이터베이스가 교체되고 패널이 재시작됩니다. 이 작업은 되돌릴 수 없습니다.",
     "migration": "다른 패널에서 마이그레이션",
     "migrationHint": "3x-ui 또는 s-ui 백업의 사용자와 노드를 3m-ui로 가져옵니다(.db / .zip / .tar.gz 지원). 전체 복원이 아닌 추가 가져오기입니다.",
     "migrationSelect": "백업 선택 및 미리보기",

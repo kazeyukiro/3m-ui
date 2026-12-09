@@ -850,7 +850,7 @@ const RoutingPage: React.FC = () => {
                     <Button
                       size="small"
                       icon={<IconMoveDown />}
-                      disabled={index === rules.length - 1}
+                      disabled={index === activeRules.length - 1}
                       onClick={() => moveRule(index, 1)}
                     />
                   </Tooltip>

@@ -1314,6 +1314,7 @@ export default {
     "tgSetCommands": "Đặt lệnh bot",
     "tgCommandsSet": "Đã đăng ký lệnh bot",
     "restoreBackup": "Khôi phục bản sao lưu",
+    "restoreConfirmBody": "Cơ sở dữ liệu hiện tại sẽ bị thay thế và bảng điều khiển sẽ khởi động lại. Không thể hoàn tác thao tác này.",
     "migration": "Di cư từ panel khác",
     "migrationHint": "Nhập người dùng và node từ bản sao lưu 3x-ui hoặc s-ui vào 3m-ui (.db, .zip hoặc .tar.gz). Đây là nhập bổ sung, không phải khôi phục toàn bộ.",
     "migrationSelect": "Chọn bản sao lưu và xem trước",

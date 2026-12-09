@@ -1314,6 +1314,7 @@ export default {
     "tgSetCommands": "Bot コマンドを設定",
     "tgCommandsSet": "Bot コマンドを登録しました",
     "restoreBackup": "バックアップを復元",
+    "restoreConfirmBody": "現在のデータベースは置き換えられ、パネルが再起動します。この操作は元に戻せません。",
     "migration": "他のパネルから移行",
     "migrationHint": "3x-ui または s-ui のバックアップからユーザーとノードを 3m-ui にインポートします（.db / .zip / .tar.gz 対応）。これは追加インポートであり、DB 全体の復元ではありません。",
     "migrationSelect": "バックアップを選択してプレビュー",

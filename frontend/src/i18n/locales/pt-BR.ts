@@ -1314,6 +1314,7 @@ export default {
     "tgSetCommands": "Definir comandos do bot",
     "tgCommandsSet": "Comandos do bot registrados",
     "restoreBackup": "Restaurar backup",
+    "restoreConfirmBody": "O banco de dados atual será substituído e o painel será reiniciado. Isso não pode ser desfeito.",
     "migration": "Migrar de outro painel",
     "migrationHint": "Importa usuários e nós de um backup do 3x-ui ou s-ui para o 3m-ui (.db, .zip ou .tar.gz). É uma importação por acréscimo, não uma restauração completa.",
     "migrationSelect": "Selecionar backup e pré-visualizar",

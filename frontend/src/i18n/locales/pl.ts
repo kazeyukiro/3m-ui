@@ -1314,6 +1314,7 @@ export default {
     "tgSetCommands": "Ustaw polecenia bota",
     "tgCommandsSet": "Polecenia bota zarejestrowane",
     "restoreBackup": "Przywróć kopię zapasową",
+    "restoreConfirmBody": "Obecna baza danych zostanie zastąpiona, a panel uruchomiony ponownie. Tej operacji nie można cofnąć.",
     "migration": "Migracja z innego panelu",
     "migrationHint": "Importuje użytkowników i węzły z kopii zapasowej 3x-ui lub s-ui do 3m-ui (.db, .zip lub .tar.gz). To import dodający, nie pełne przywracanie bazy.",
     "migrationSelect": "Wybierz kopię i podgląd",

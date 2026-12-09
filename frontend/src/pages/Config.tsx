@@ -119,7 +119,13 @@ const ConfigPage: React.FC = () => {
     try {
       const { tfo, mptcp, ...rest } = values;
       // Client proxy keys per wiki.metacubex.one/config/proxies — only emit when enabled.
-      const payload: ProxyEntry = { ...rest };
+      // Merge with the row being edited: the form only registers name/type/
+      // server/port/password/uuid, so { ...rest } alone dropped cipher,
+      // alterId, ws-opts, tls, sni, skip-cert-verify and udp on save.
+      const base = editingIndex !== null ? { ...(proxies[editingIndex] as any) } : {};
+      delete base.tfo;
+      delete base.mptcp;
+      const payload: ProxyEntry = { ...base, ...rest };
       if (tfo === true) payload.tfo = true;
       if (mptcp === true) payload.mptcp = true;
       // Never send server-only dial flags on a client proxy object.

@@ -1314,6 +1314,7 @@ export default {
     "tgSetCommands": "Bot komutlarını ayarla",
     "tgCommandsSet": "Bot komutları kaydedildi",
     "restoreBackup": "Yedeği geri yükle",
+    "restoreConfirmBody": "Mevcut veritabanı değiştirilecek ve panel yeniden başlatılacak. Bu işlem geri alınamaz.",
     "migration": "Başka bir panelden taşı",
     "migrationHint": "3x-ui veya s-ui yedeğindeki kullanıcıları ve düğümleri 3m-ui'ye aktarır (.db, .zip veya .tar.gz). Bu ekleme şeklinde bir içe aktarmadır, tam geri yükleme değildir.",
     "migrationSelect": "Yedek seç ve önizle",

@@ -1314,6 +1314,7 @@ export default {
     "tgSetCommands": "Atur perintah bot",
     "tgCommandsSet": "Perintah bot didaftarkan",
     "restoreBackup": "Pulihkan cadangan",
+    "restoreConfirmBody": "Basis data saat ini akan diganti dan panel akan dimulai ulang. Tindakan ini tidak dapat dibatalkan.",
     "migration": "Migrasi dari panel lain",
     "migrationHint": "Impor pengguna dan node dari cadangan 3x-ui atau s-ui ke 3m-ui (.db, .zip atau .tar.gz). Ini adalah impor tambahan, bukan pemulihan penuh.",
     "migrationSelect": "Pilih cadangan & pratinjau",

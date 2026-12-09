@@ -1314,6 +1314,7 @@ export default {
     "tgSetCommands": "Bot-Befehle setzen",
     "tgCommandsSet": "Bot-Befehle registriert",
     "restoreBackup": "Backup wiederherstellen",
+    "restoreConfirmBody": "Die aktuelle Datenbank wird ersetzt und das Panel neu gestartet. Dies kann nicht rückgängig gemacht werden.",
     "migration": "Aus einem anderen Panel migrieren",
     "migrationHint": "Importiert Benutzer und Nodes aus einem 3x-ui- oder s-ui-Backup in 3m-ui (.db, .zip oder .tar.gz). Dies ist ein reiner Anhang-Import, keine vollständige Wiederherstellung.",
     "migrationSelect": "Backup auswählen und Vorschau",

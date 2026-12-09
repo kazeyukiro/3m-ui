@@ -1020,50 +1020,71 @@ const Settings: React.FC = () => {
                   <Upload
                     accept=".zip,.db"
                     showUploadList={false}
-                    beforeUpload={async (file) => {
-                      try {
-                        const res = await restoreDatabase(file);
-                        // Backend now os.Exit(0)s 500ms after responding so
-                        // systemd's Restart=always brings the panel back with
-                        // the freshly-restored DB. We poll /api/v1/health and
-                        // reload the page automatically when it's back.
-                        message.success(t('settings.restoreDone') || 'Restored — panel is restarting');
-                        const mihomoNote = res?.data?.mihomo_config
-                          ? `\nMihomo config: ${res.data.mihomo_config}`
-                          : '';
-                        Modal.warning({
-                          title: t('settings.restoreRestart') || 'Restarting panel…',
-                          content: (
-                            <div>
-                              <p>{t('settings.restoreRestartHint') ||
-                                'Database restored. The panel is restarting now (systemd Restart=always). This page will auto-reload when it is back.'}</p>
-                              {mihomoNote && <p style={{ fontSize: 12, opacity: 0.7 }}>{mihomoNote}</p>}
-                              <p style={{ fontSize: 12, opacity: 0.7 }}>
-                                {t('settings.restoreAutoReload', 'Auto-reloading in 5s…') ||
-                                  'Auto-reloading in 5s…'}
-                              </p>
-                            </div>
-                          ),
-                        });
-                        // Poll /api/v1/health; reload when panel is back (or after 30s).
-                        const startedAt = Date.now();
-                        const poll = window.setInterval(() => {
-                          fetch('/api/v1/health', { cache: 'no-store' })
-                            .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-                            .then(() => {
-                              window.clearInterval(poll);
-                              window.location.reload();
-                            })
-                            .catch(() => {
-                              if (Date.now() - startedAt > 30000) {
+                    beforeUpload={(file) => {
+                      // beforeUpload fires the moment a file is picked, so the
+                      // old code replaced the live database before the operator
+                      // could confirm. Stage the file and ask first.
+                      const runRestore = async () => {
+                        try {
+                          const res = await restoreDatabase(file);
+                          // Backend now os.Exit(0)s 500ms after responding so
+                          // systemd's Restart=always brings the panel back with
+                          // the freshly-restored DB. We poll /api/v1/health and
+                          // reload the page automatically when it's back.
+                          message.success(t('settings.restoreDone') || 'Restored — panel is restarting');
+                          const mihomoNote = res?.data?.mihomo_config
+                            ? `\nMihomo config: ${res.data.mihomo_config}`
+                            : '';
+                          Modal.warning({
+                            title: t('settings.restoreRestart') || 'Restarting panel…',
+                            content: (
+                              <div>
+                                <p>{t('settings.restoreRestartHint') ||
+                                  'Database restored. The panel is restarting now (systemd Restart=always). This page will auto-reload when it is back.'}</p>
+                                {mihomoNote && <p style={{ fontSize: 12, opacity: 0.7 }}>{mihomoNote}</p>}
+                                <p style={{ fontSize: 12, opacity: 0.7 }}>
+                                  {t('settings.restoreAutoReload', 'Auto-reloading in 5s…') ||
+                                    'Auto-reloading in 5s…'}
+                                </p>
+                              </div>
+                            ),
+                          });
+                          // Poll /api/v1/health; reload when panel is back (or after 30s).
+                          const startedAt = Date.now();
+                          const poll = window.setInterval(() => {
+                            fetch('/api/v1/health', { cache: 'no-store' })
+                              .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+                              .then(() => {
                                 window.clearInterval(poll);
-                                message.warning(t('settings.restoreTimeout', 'Panel did not come back in 30s; please refresh manually.'));
-                              }
-                            });
-                        }, 2000);
-                      } catch (e: any) {
-                        message.error(e?.response?.data?.error || e.message || t('common.error'));
-                      }
+                                window.location.reload();
+                              })
+                              .catch(() => {
+                                if (Date.now() - startedAt > 30000) {
+                                  window.clearInterval(poll);
+                                  message.warning(t('settings.restoreTimeout', 'Panel did not come back in 30s; please refresh manually.'));
+                                }
+                              });
+                          }, 2000);
+                        } catch (e: any) {
+                          message.error(e?.response?.data?.error || e.message || t('common.error'));
+                        }
+                      };
+                      Modal.confirm({
+                        title: t('settings.restoreDb', 'Restore database'),
+                        content: (
+                          <div>
+                            <p>
+                              {t('settings.restoreConfirmBody',
+                                'The current database will be replaced and the panel will restart. This cannot be undone.')}
+                            </p>
+                            <p style={{ fontSize: 12, opacity: 0.7 }}>{file.name}</p>
+                          </div>
+                        ),
+                        okText: t('settings.restoreBackup', 'Restore backup'),
+                        okButtonProps: { danger: true },
+                        cancelText: t('common.cancel', 'Cancel'),
+                        onOk: runRestore,
+                      });
                       return false;
                     }}
                   >

@@ -1314,6 +1314,7 @@ export default {
     "tgSetCommands": "Configurar comandos del bot",
     "tgCommandsSet": "Comandos del bot registrados",
     "restoreBackup": "Restaurar copia de seguridad",
+    "restoreConfirmBody": "La base de datos actual será reemplazada y el panel se reiniciará. Esta acción no se puede deshacer.",
     "migration": "Migrar desde otro panel",
     "migrationHint": "Importa usuarios y nodos de una copia de seguridad de 3x-ui o s-ui a 3m-ui (.db, .zip o .tar.gz). Es una importación por adición, no una restauración completa.",
     "migrationSelect": "Seleccionar copia y previsualizar",

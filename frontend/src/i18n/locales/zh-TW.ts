@@ -1314,6 +1314,7 @@ export default {
     "tgSetCommands": "注册命令菜单",
     "tgCommandsSet": "命令菜单已注册",
     "restoreBackup": "還原備份",
+    "restoreConfirmBody": "目前資料庫將被取代，面板隨後重新啟動。此操作無法復原。",
     "migration": "從其他面板遷移",
     "migrationHint": "把 3x-ui 或 s-ui 備份中的使用者與節點匯入 3m-ui（支援 .db、.zip、.tar.gz）。這是追加匯入，不會整庫還原。",
     "migrationSelect": "選擇備份並預覽",
