@@ -140,15 +140,24 @@ func (c *Collector) CollectOnce() error {
 	seenUser := make(map[uint]bool)
 
 	for _, conn := range connResp.Connections {
-		prev := prevConn[conn.ID]
-		deltaUp := conn.Upload - prev.upload
-		deltaDown := conn.Download - prev.download
-		if deltaUp < 0 {
-			deltaUp = conn.Upload // counter reset or first sighting mid-connection
+		prev, known := prevConn[conn.ID]
+		var deltaUp, deltaDown int64
+		if known {
+			deltaUp = conn.Upload - prev.upload
+			deltaDown = conn.Download - prev.download
+			if deltaUp < 0 {
+				deltaUp = conn.Upload // counter reset mid-connection
+			}
+			if deltaDown < 0 {
+				deltaDown = conn.Download
+			}
 		}
-		if deltaDown < 0 {
-			deltaDown = conn.Download
-		}
+		// A connection we have not sampled before contributes 0. It may have
+		// been running for a while (the panel restarted and adopted the live
+		// Mihomo process), and its Upload/Download are lifetime totals that
+		// were already billed before the restart — charging them again spiked
+		// users over quota. The at-most-one-interval of traffic that a brand
+		// new connection carries before its first sample is not worth that.
 		nextPrev[conn.ID] = connSample{upload: conn.Upload, download: conn.Download}
 
 		view := ConnectionView{

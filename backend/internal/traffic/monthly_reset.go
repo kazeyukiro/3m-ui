@@ -4,15 +4,32 @@ import (
 	"errors"
 	"log"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"gorm.io/gorm"
 )
 
-// MaybeResetMonthlyTraffic resets all users' traffic counters when today matches
-// the configured reset day (1-31) in PanelSetting key "traffic_reset_day".
+// MaybeResetMonthlyTraffic resets all users' traffic counters once per calendar
+// month, on the configured reset day (1-31) in PanelSetting key
+// "traffic_reset_day".
+//
+// The check is "today >= the effective reset day", not "today == day":
+//   - a panel that was down on the reset day (or a collector that failed that
+//     tick) still resets on the next start instead of skipping a whole month;
+//   - a configured day of 31 is clamped to the last day of shorter months
+//     (Feb/Apr/Jun/Sep/Nov), which previously never matched.
+//
+// The claim marker and the counter reset share one transaction, so a failed
+// reset no longer leaves "already reset today" behind and retries next tick.
 func MaybeResetMonthlyTraffic(db *gorm.DB) {
+	maybeResetMonthlyTrafficAt(db, time.Now())
+}
+
+// maybeResetMonthlyTrafficAt is the testable core: tests pin "now" to a short
+// month instead of waiting for the calendar.
+func maybeResetMonthlyTrafficAt(db *gorm.DB, now time.Time) {
 	if db == nil {
 		return
 	}
@@ -20,60 +37,64 @@ func MaybeResetMonthlyTraffic(db *gorm.DB) {
 	if err := db.Where("key = ?", "traffic_reset_day").First(&daySetting).Error; err != nil {
 		return
 	}
-	day, err := strconv.Atoi(daySetting.Value)
+	day, err := strconv.Atoi(strings.TrimSpace(daySetting.Value))
 	if err != nil || day < 1 || day > 31 {
 		return
 	}
-	now := time.Now()
-	if now.Day() != day {
-		return
+	// time.Date(y, m+1, 0) is the last day of the current month.
+	lastDayOfMonth := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, now.Location()).Day()
+	effectiveDay := day
+	if effectiveDay > lastDayOfMonth {
+		effectiveDay = lastDayOfMonth
 	}
-	today := now.Format("2006-01-02")
-	var last models.PanelSetting
-	if err := db.Where("key = ?", "traffic_reset_last").First(&last).Error; err == nil && last.Value == today {
+	if now.Day() < effectiveDay {
 		return
 	}
 
-	var claimed bool
+	// Month marker ("2026-12"). Month granularity makes the reset idempotent for
+	// the rest of the month, including across restarts on later days.
+	monthKey := now.Format("2006-01")
+
+	var affected int64
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		var existing models.PanelSetting
-		err := tx.Where("key = ?", "traffic_reset_last").First(&existing).Error
-		if err == nil {
-			if existing.Value == today {
+		qerr := tx.Where("key = ?", "traffic_reset_last").First(&existing).Error
+		switch {
+		case qerr == nil:
+			previous := strings.TrimSpace(existing.Value)
+			// Accept the legacy "2006-01-02" values too: they share the month
+			// prefix, so an upgrade cannot reset a month that already ran.
+			if previous == monthKey || strings.HasPrefix(previous, monthKey) {
 				return nil
 			}
-			existing.Value = today
+			existing.Value = monthKey
 			if uerr := tx.Save(&existing).Error; uerr != nil {
 				return uerr
 			}
-			claimed = true
-			return nil
+		case errors.Is(qerr, gorm.ErrRecordNotFound):
+			if cerr := tx.Create(&models.PanelSetting{Key: "traffic_reset_last", Value: monthKey}).Error; cerr != nil {
+				return cerr
+			}
+		default:
+			return qerr
 		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		if cerr := tx.Create(&models.PanelSetting{Key: "traffic_reset_last", Value: today}).Error; cerr != nil {
-			return cerr
-		}
-		claimed = true
-		return nil
-	}); err != nil {
-		log.Printf("traffic: failed to claim monthly reset day: %v", err)
-		return
-	}
-	if !claimed {
-		return
-	}
 
-	res := db.Model(&models.ProxyUser{}).Where("1 = 1").Updates(map[string]interface{}{
-		"traffic_used":   0,
-		"upload_bytes":   0,
-		"download_bytes": 0,
-	})
-	if res.Error != nil {
-		log.Printf("traffic: monthly reset failed: %v", res.Error)
+		res := tx.Model(&models.ProxyUser{}).Where("1 = 1").Updates(map[string]interface{}{
+			"traffic_used":   0,
+			"upload_bytes":   0,
+			"download_bytes": 0,
+		})
+		if res.Error != nil {
+			return res.Error
+		}
+		affected = res.RowsAffected
+		return ClearAllNodeTraffic(tx)
+	}); err != nil {
+		log.Printf("traffic: monthly reset failed, will retry: %v", err)
 		return
 	}
-	_ = ClearAllNodeTraffic(db)
-	log.Printf("traffic: monthly reset applied for day %d (%d users)", day, res.RowsAffected)
+	if affected == 0 {
+		return
+	}
+	log.Printf("traffic: monthly reset applied for %s (day %d, %d users)", monthKey, effectiveDay, affected)
 }
