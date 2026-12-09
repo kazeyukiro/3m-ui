@@ -186,15 +186,32 @@ func (s *Service) GetByID(id uint) (*models.Listener, error) {
 func (s *Service) Update(l *models.Listener) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var previous models.Listener
+	if err := s.db.First(&previous, l.ID).Error; err != nil {
+		return fmt.Errorf("failed to load previous listener: %w", err)
+	}
+	// Partial updates (API clients, older UI builds) may omit these columns.
+	// Falling back to the stored value keeps an omitted field from becoming a
+	// zero that is meaningful: bind_address "" would listen nowhere,
+	// traffic_multiplier 0 would bill nothing, config "" would drop the node's
+	// settings. The panel always sends them explicitly, including false/1.
+	if strings.TrimSpace(l.BindAddress) == "" {
+		l.BindAddress = previous.BindAddress
+	}
+	if strings.TrimSpace(l.Config) == "" {
+		l.Config = previous.Config
+	}
+	if l.TrafficMultiplier <= 0 {
+		l.TrafficMultiplier = previous.TrafficMultiplier
+	}
+	if l.TrafficMultiplier <= 0 {
+		l.TrafficMultiplier = 1
+	}
 	if err := AutofillListenerDefaults(l); err != nil {
 		return fmt.Errorf("autofill listener defaults: %w", err)
 	}
 	if err := ValidateModel(l); err != nil {
 		return err
-	}
-	var previous models.Listener
-	if err := s.db.First(&previous, l.ID).Error; err != nil {
-		return fmt.Errorf("failed to load previous listener: %w", err)
 	}
 	if err := s.ensureEndpointAvailable(l); err != nil {
 		return err
@@ -202,8 +219,25 @@ func (s *Service) Update(l *models.Listener) error {
 	if err := s.SaveVersion(previous.ID, "before-update"); err != nil {
 		return fmt.Errorf("save listener history: %w", err)
 	}
-	if err := s.db.Save(l).Error; err != nil {
+	// Write only the columns the panel edits. db.Save(l) rewrote every column,
+	// so a UI save of a listener whose type/listen/tls/proxy/rule/status/
+	// routing-mark were set by a template, an API client or the runtime would
+	// silently reset them to Go zero values (and CreatedAt to year 1).
+	// Select keeps intentional zero values (enabled=false, udp=false) while
+	// leaving the server-owned columns untouched.
+	if err := s.db.Model(&models.Listener{}).Where("id = ?", previous.ID).
+		Select(
+			"name", "protocol", "port", "bind_address", "udp", "enabled", "config",
+			"public_host", "public_port", "access_sni", "client_fingerprint",
+			"access_alpn", "traffic_multiplier",
+		).
+		Updates(l).Error; err != nil {
 		return fmt.Errorf("failed to update listener: %w", err)
+	}
+	// Return the persisted row so the caller does not see the zero values the
+	// request body omitted.
+	if err := s.db.First(l, previous.ID).Error; err != nil {
+		return fmt.Errorf("failed to reload listener after update: %w", err)
 	}
 	s.scheduleConfigApply()
 	return nil
