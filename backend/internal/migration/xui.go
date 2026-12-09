@@ -285,16 +285,25 @@ func loadXUISplitClients(db *sql.DB, s schema) ([]User, []xuiSplitLink, bool) {
 	return users, links, true
 }
 
+// xuiSplitUser converts one row from client_records / clients.
+//
+// Quota units: both client_records.total_gb and settings.clients[].totalGB hold
+// bytes despite the "GB" in the name. The panel multiplies the GB figure typed
+// in the UI by 1<<30 before storing it (internal/web/job/ldap_sync_job.go does
+// the same for auto-created clients), and mtproto reads TotalGB straight into
+// QuotaBytes. Treating either field as GiB inflated every imported quota by
+// 2^30 — a 30 GiB client became 30 PiB, i.e. effectively unlimited.
 func xuiSplitUser(row map[string]interface{}) User {
 	email := firstNonEmpty(str(row["email"]), str(row["name"]))
 	id := integer(row["id"])
 	u := User{
-		Ref:          fmt.Sprintf("client:%d:%s", id, email),
-		Username:     email,
-		UUID:         firstNonEmpty(str(row["uuid"]), str(row["id_value"])),
-		Password:     str(row["password"]),
-		Flow:         str(row["flow"]),
-		TrafficLimit: gibToBytes(integer(row["total_gb"])),
+		Ref:      fmt.Sprintf("client:%d:%s", id, email),
+		Username: email,
+		UUID:     firstNonEmpty(str(row["uuid"]), str(row["id_value"])),
+		Password: str(row["password"]),
+		Flow:     str(row["flow"]),
+		// total_gb is 3x-ui's ClientRecord.TotalGB column: bytes, not GB.
+		TrafficLimit: integer(row["total_gb"]),
 		IPLimit:      int(integer(row["limit_ip"])),
 		ExpireAt:     timeFromMillis(integer(row["expiry_time"])),
 		Enabled:      truthy(row["enable"]),
@@ -316,10 +325,11 @@ func xuiClient(c map[string]interface{}, srcProto, port string, traffic map[stri
 	ref := "client:" + email
 	credential := firstNonEmpty(str(c["id"]), str(c["password"]))
 	u := User{
-		Ref:          ref,
-		Username:     email,
-		Flow:         str(c["flow"]),
-		TrafficLimit: gibToBytes(integer(c["totalGB"])),
+		Ref:      ref,
+		Username: email,
+		Flow:     str(c["flow"]),
+		// totalGB carries bytes (see the note on xuiSplitUser).
+		TrafficLimit: integer(c["totalGB"]),
 		IPLimit:      int(integer(c["limitIp"])),
 		ExpireAt:     timeFromMillis(integer(c["expiryTime"])),
 		Enabled:      truthy(c["enable"]),

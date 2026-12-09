@@ -64,7 +64,7 @@ func xuiV2DB(t *testing.T) []byte {
 		"clients": []map[string]interface{}{
 			{
 				"id": "b831381d-6324-4d53-ad4f-8cda48b30811", "email": "alice",
-				"flow": "xtls-rprx-vision", "totalGB": 30, "limitIp": 2,
+				"flow": "xtls-rprx-vision", "totalGB": gibToBytes(30), "limitIp": 2,
 				"expiryTime": int64(1893456000000), "enable": true,
 				"subId": "sub-alice", "tgId": int64(12345), "comment": "phone",
 			},
@@ -217,7 +217,7 @@ func TestParseXUI_V2(t *testing.T) {
 func TestParseXUI_V2_MergesCredentialsAcrossInbounds(t *testing.T) {
 	vless := mustJSON(t, map[string]interface{}{
 		"clients": []map[string]interface{}{
-			{"id": "11111111-1111-4111-8111-111111111111", "email": "shared", "enable": true, "totalGB": 5},
+			{"id": "11111111-1111-4111-8111-111111111111", "email": "shared", "enable": true, "totalGB": gibToBytes(5)},
 		},
 	})
 	trojan := mustJSON(t, map[string]interface{}{
@@ -306,7 +306,7 @@ func xuiV3DB(t *testing.T) []byte {
 			expiry_time INTEGER, enable INTEGER, tg_id INTEGER, group_name TEXT,
 			comment TEXT, sub_id TEXT)`,
 		fmt.Sprintf(`INSERT INTO client_records (id,email,uuid,password,limit_ip,total_gb,expiry_time,enable,comment,sub_id)
-			VALUES (1,'carol','', 'trojan-secret',3,10,0,1,'laptop','sub-carol')`),
+			VALUES (1,'carol','', 'trojan-secret',3,10737418240,0,1,'laptop','sub-carol')`),
 		fmt.Sprintf(`INSERT INTO client_records (id,email,uuid,password,limit_ip,total_gb,expiry_time,enable,comment,sub_id)
 			VALUES (2,'dave','', 'trojan-secret-2',0,0,0,0,'','sub-dave')`),
 		`CREATE TABLE client_inbounds (client_id INTEGER, inbound_id INTEGER)`,
