@@ -126,6 +126,66 @@ func consumeOAuthState(state string) bool {
 	return time.Since(e.Created) <= 15*time.Minute
 }
 
+// oauthExchangeEntry is a one-time login code handed to the SPA after the
+// GitHub callback. The callback used to put the signed JWT straight into the
+// redirect query string, which left it in reverse-proxy access logs, browser
+// history and the Referer header of every subresource on the callback page.
+// Only an opaque, single-use code travels through the URL now.
+type oauthExchangeEntry struct {
+	Token              string
+	Username           string
+	MustChangePassword bool
+	Created            time.Time
+}
+
+// oauthExchangeTTL is deliberately short: the SPA redeems the code within a
+// second or two of the redirect landing.
+const oauthExchangeTTL = 90 * time.Second
+
+var (
+	oauthExchanges   = map[string]oauthExchangeEntry{}
+	oauthExchangesMu sync.Mutex
+)
+
+func newOAuthExchange(token, username string, mustChange bool) (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	code := base64.RawURLEncoding.EncodeToString(b)
+	now := time.Now()
+	oauthExchangesMu.Lock()
+	for k, v := range oauthExchanges {
+		if now.Sub(v.Created) > oauthExchangeTTL {
+			delete(oauthExchanges, k)
+		}
+	}
+	oauthExchanges[code] = oauthExchangeEntry{
+		Token:              token,
+		Username:           username,
+		MustChangePassword: mustChange,
+		Created:            now,
+	}
+	oauthExchangesMu.Unlock()
+	return code, nil
+}
+
+func consumeOAuthExchange(code string) (oauthExchangeEntry, bool) {
+	oauthExchangesMu.Lock()
+	defer oauthExchangesMu.Unlock()
+	e, ok := oauthExchanges[code]
+	if !ok {
+		return oauthExchangeEntry{}, false
+	}
+	// Single use: delete before the TTL check so a replay of a stale code
+	// cannot succeed either.
+	delete(oauthExchanges, code)
+	if time.Since(e.Created) > oauthExchangeTTL {
+		return oauthExchangeEntry{}, false
+	}
+	return e, true
+}
+
 func resolveOAuthRedirectBase(cHost, publicURL string) string {
 	pub := strings.TrimSpace(publicURL)
 	if pub != "" {

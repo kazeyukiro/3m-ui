@@ -29,6 +29,25 @@ export async function login(input: LoginInput): Promise<LoginResult> {
   return data;
 }
 
+// exchangeOAuthCode redeems the one-time code from the GitHub callback.
+// The callback no longer puts the JWT in the URL, so this swap is required
+// before the session can be stored.
+export async function exchangeOAuthCode(code: string): Promise<{
+  token: string;
+  username: string;
+  must_change_password?: boolean;
+}> {
+  const { data } = await client.post<{
+    token: string;
+    username: string;
+    must_change_password?: boolean;
+  }>('/auth/oauth/github/exchange', { code });
+  if (!data?.token) {
+    throw new Error('OAuth exchange returned no token');
+  }
+  return data;
+}
+
 export async function setupTOTP() {
   const { data } = await client.post<{ secret: string; otpauth_url: string }>('/auth/totp/setup');
   return data;

@@ -165,11 +165,39 @@ func (h *Handler) GithubOAuthCallback(c *gin.Context) {
 	resetLoginLimit(clientID)
 	go telegram.NotifyLogin(h.db, result.Username+" (github:"+gh.Login+")", clientID)
 
-	q := url.Values{}
-	q.Set("oauth_token", result.Token)
-	q.Set("username", result.Username)
-	if result.MustChangePassword {
-		q.Set("must_change_password", "1")
+	exchangeCode, err := newOAuthExchange(result.Token, result.Username, result.MustChangePassword)
+	if err != nil {
+		fail("failed to issue login code")
+		return
 	}
+	q := url.Values{}
+	q.Set("oauth_code", exchangeCode)
 	c.Redirect(http.StatusFound, front+"?"+q.Encode())
+}
+
+// GithubOAuthExchange redeems the single-use code issued by the callback for
+// the session token. The callback must not carry the JWT in its redirect URL.
+func (h *Handler) GithubOAuthExchange(c *gin.Context) {
+	var body struct {
+		Code string `json:"code"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	code := strings.TrimSpace(body.Code)
+	if code == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing code"})
+		return
+	}
+	entry, ok := consumeOAuthExchange(code)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired code"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"token":                entry.Token,
+		"username":             entry.Username,
+		"must_change_password": entry.MustChangePassword,
+	})
 }

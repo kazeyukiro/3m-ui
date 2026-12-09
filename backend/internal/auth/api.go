@@ -175,6 +175,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.GET("/oauth/github", h.GithubOAuthPublic)
 	rg.GET("/oauth/github/start", h.GithubOAuthStart)
 	rg.GET("/oauth/github/callback", h.GithubOAuthCallback)
+	// Exchanges the callback's one-time code for the session token so the JWT
+	// never appears in a URL.
+	rg.POST("/oauth/github/exchange", h.GithubOAuthExchange)
 	rg.GET("/oauth/github/settings", RequireAuth(h.db, h.secret), h.GithubOAuthGetSettings)
 	rg.PUT("/oauth/github/settings", RequireAuth(h.db, h.secret), h.GithubOAuthPutSettings)
 }

@@ -9,7 +9,7 @@ import {
   IconBack,
 } from '../icons';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { login, fetchGithubOAuthPublic } from '../api/auth';
+import { login, fetchGithubOAuthPublic, exchangeOAuthCode } from '../api/auth';
 import { useAuthStore } from '../stores/authStore';
 import { useI18n, LOCALE_OPTIONS, type Locale } from '../i18n';
 import { useThemeStore, type ThemeMode } from '../stores/themeStore';
@@ -32,7 +32,9 @@ const Login: React.FC = () => {
   const [githubEnabled, setGithubEnabled] = useState(false);
   const [oauthErr, setOauthErr] = useState<string | null>(null);
 
-  // Handle OAuth callback query (?oauth_token= / ?oauth_error=)
+  // Handle OAuth callback query (?oauth_code= / ?oauth_error=). The callback
+  // only hands over a single-use code; the session token is fetched with a
+  // POST, so it never appears in proxy logs or browser history.
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const err = params.get('oauth_error');
@@ -42,16 +44,30 @@ const Login: React.FC = () => {
       window.history.replaceState({}, '', `${webPath()}/login`);
       return;
     }
-    const tok = params.get('oauth_token');
-    if (tok) {
-      const username = params.get('username') || 'admin';
-      const must = params.get('must_change_password') === '1';
-      useAuthStore.getState().login(tok, username, must);
-      window.history.replaceState({}, '', `${webPath()}/login`);
-      message.success(t('login.welcomeBack'));
-      if (must) navigate('/change-password', { replace: true });
-      else navigate(from === '/login' || from === '/change-password' ? '/' : from, { replace: true });
+    const code = params.get('oauth_code');
+    if (!code) {
+      return;
     }
+    // Drop the code from the address bar before redeeming it.
+    window.history.replaceState({}, '', `${webPath()}/login`);
+    let cancelled = false;
+    exchangeOAuthCode(code)
+      .then((res) => {
+        if (cancelled) return;
+        useAuthStore.getState().login(res.token, res.username || 'admin', !!res.must_change_password);
+        message.success(t('login.welcomeBack'));
+        if (res.must_change_password) navigate('/change-password', { replace: true });
+        else navigate(from === '/login' || from === '/change-password' ? '/' : from, { replace: true });
+      })
+      .catch((e: any) => {
+        if (cancelled) return;
+        const msg = e?.response?.data?.error || e?.message || 'OAuth login failed';
+        setOauthErr(msg);
+        message.error(msg);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [location.search]);
 
   useEffect(() => {
