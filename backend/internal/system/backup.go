@@ -75,8 +75,16 @@ func WriteZip(w io.Writer, paths BackupPaths) error {
 	// skips a missing file), preserving the previous best-effort behavior.
 	if dbPath != "" {
 		if _, err := os.Stat(dbPath); err == nil {
-			snap := dbPath + ".backup-snapshot"
+			// Unique destination: two concurrent exports used to share
+			// "<db>.backup-snapshot" and delete each other's file mid-VACUUM.
+			snapFile, terr := os.CreateTemp(filepath.Dir(dbPath), ".3m-ui-db-snapshot-*")
+			if terr != nil {
+				return fmt.Errorf("create snapshot path: %w", terr)
+			}
+			snap := snapFile.Name()
+			_ = snapFile.Close()
 			if serr := snapshotSQLiteDB(dbPath, snap); serr != nil {
+				_ = os.Remove(snap)
 				return fmt.Errorf("snapshot database: %w", serr)
 			}
 			defer os.Remove(snap)
@@ -210,12 +218,24 @@ func RestoreDatabase(dbPath, mihomoCfgPath string, r io.Reader) (RestoreResult, 
 		return result, fmt.Errorf("not a valid SQLite database: missing magic header")
 	}
 
-	tmp := dbPath + ".restore-tmp"
+	tmpFile, terr := os.CreateTemp(dir, ".3m-ui-restore-*")
+	if terr != nil {
+		return result, fmt.Errorf("create restore temp file: %w", terr)
+	}
+	tmp := tmpFile.Name()
 	// Clean up the temp file on any failure path. If Rename succeeds the temp
 	// no longer exists, so Remove is a no-op (its error is intentionally
 	// discarded — the only failure mode is "not found", which is expected).
 	defer os.Remove(tmp)
-	if err := os.WriteFile(tmp, dbContent, 0o600); err != nil {
+	if _, err := tmpFile.Write(dbContent); err != nil {
+		_ = tmpFile.Close()
+		return result, err
+	}
+	if err := tmpFile.Sync(); err != nil {
+		_ = tmpFile.Close()
+		return result, err
+	}
+	if err := tmpFile.Close(); err != nil {
 		return result, err
 	}
 	if err := os.Rename(tmp, dbPath); err != nil {
@@ -236,10 +256,18 @@ func RestoreDatabase(dbPath, mihomoCfgPath string, r io.Reader) (RestoreResult, 
 		} else {
 			cfgDir := filepath.Dir(mihomoCfgPath)
 			_ = os.MkdirAll(cfgDir, 0o750)
-			cfgTmp := mihomoCfgPath + ".restore-tmp"
+			cfgFile, terr := os.CreateTemp(cfgDir, ".mihomo-restore-*")
+			if terr != nil {
+				return result, fmt.Errorf("create mihomo config temp: %w", terr)
+			}
+			cfgTmp := cfgFile.Name()
 			defer os.Remove(cfgTmp)
-			if err := os.WriteFile(cfgTmp, mihomoCfg, 0o600); err != nil {
+			if _, err := cfgFile.Write(mihomoCfg); err != nil {
+				_ = cfgFile.Close()
 				return result, fmt.Errorf("write mihomo config: %w", err)
+			}
+			if err := cfgFile.Close(); err != nil {
+				return result, fmt.Errorf("close mihomo config: %w", err)
 			}
 			if err := os.Rename(cfgTmp, mihomoCfgPath); err != nil {
 				return result, fmt.Errorf("rename mihomo config: %w", err)
@@ -248,6 +276,34 @@ func RestoreDatabase(dbPath, mihomoCfgPath string, r io.Reader) (RestoreResult, 
 		}
 	}
 	return result, nil
+}
+
+// maxRestoreEntryBytes caps a single uncompressed entry inside an uploaded
+// backup zip. The upload itself is limited to 128 MiB, but a zip bomb can
+// expand those bytes to gigabytes; io.ReadAll on such an entry used to OOM the
+// panel. 512 MiB is far above any real panel database.
+const maxRestoreEntryBytes = 512 << 20
+
+// readZipEntry reads one entry with a hard size bound. The declared
+// UncompressedSize64 is checked first (cheap), then the reader is wrapped in a
+// LimitReader because a malicious archive can understate the header value.
+func readZipEntry(f *zip.File) ([]byte, error) {
+	if f.UncompressedSize64 > maxRestoreEntryBytes {
+		return nil, fmt.Errorf("%s is too large (%d bytes, limit %d)", f.Name, f.UncompressedSize64, maxRestoreEntryBytes)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, maxRestoreEntryBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxRestoreEntryBytes {
+		return nil, fmt.Errorf("%s exceeds the %d-byte extraction limit", f.Name, int64(maxRestoreEntryBytes))
+	}
+	return data, nil
 }
 
 // extractDBFromZip reads a zip archive and returns the contents of
@@ -260,24 +316,14 @@ func extractDBFromZip(raw []byte) (dbContent, mihomoCfg []byte, err error) {
 	for _, f := range zr.File {
 		switch f.Name {
 		case "3m-ui.db":
-			rc, e := f.Open()
-			if e != nil {
-				return nil, nil, fmt.Errorf("open %s in zip: %w", f.Name, e)
-			}
-			dbContent, e = io.ReadAll(rc)
-			rc.Close()
-			if e != nil {
-				return nil, nil, fmt.Errorf("read %s in zip: %w", f.Name, e)
+			dbContent, err = readZipEntry(f)
+			if err != nil {
+				return nil, nil, fmt.Errorf("read %s in zip: %w", f.Name, err)
 			}
 		case "mihomo-config.yaml":
-			rc, e := f.Open()
-			if e != nil {
-				return nil, nil, fmt.Errorf("open %s in zip: %w", f.Name, e)
-			}
-			mihomoCfg, e = io.ReadAll(rc)
-			rc.Close()
-			if e != nil {
-				return nil, nil, fmt.Errorf("read %s in zip: %w", f.Name, e)
+			mihomoCfg, err = readZipEntry(f)
+			if err != nil {
+				return nil, nil, fmt.Errorf("read %s in zip: %w", f.Name, err)
 			}
 		}
 	}
