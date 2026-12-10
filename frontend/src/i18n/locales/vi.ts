@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "Xóa đầu ra này? Hãy gỡ trước các tham chiếu đến nó trong định tuyến",
     "empty": "Chưa cấu hình proxy đầu ra nào",
     "wireguardHint": "Nhập địa chỉ tunnel IPv4 hoặc IPv6 và khóa riêng tư; cấu hình một server/khóa công khai hoặc thêm peer bên dưới",
+    "openvpnHint": "CA phải là chứng chỉ PEM; xác thực bằng cert+key hoặc username+password; tls-auth, tls-crypt và tls-crypt-v2 loại trừ lẫn nhau",
     "fields": {
       "name": "Tên",
       "server": "Máy chủ",

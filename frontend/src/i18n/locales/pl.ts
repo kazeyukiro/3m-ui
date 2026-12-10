@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "Usunąć to połączenie wychodzące? Najpierw usuń odwołania do niego w routingu",
     "empty": "Brak skonfigurowanych proxy wychodzących",
     "wireguardHint": "Podaj adres tunelu IPv4 lub IPv6 oraz klucz prywatny; skonfiguruj jeden serwer/klucz publiczny lub dodaj peerów poniżej",
+    "openvpnHint": "CA musi być certyfikatem PEM; uwierzytelnianie przez cert+key lub username+password; tls-auth, tls-crypt i tls-crypt-v2 wykluczają się wzajemnie",
     "fields": {
       "name": "Nazwa",
       "server": "Serwer",

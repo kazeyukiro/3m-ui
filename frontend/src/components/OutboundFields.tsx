@@ -2,7 +2,7 @@ import React from 'react';
 import { Button, Card, Collapse, Form, Input, InputNumber, Select, Space, Switch, message } from 'antd';
 import { IconAddNode, IconDelete } from '../icons';
 import { useI18n, tStatic } from '../i18n';
-import { OUTBOUND_OBJECTS, type OutboundField } from '../utils/outboundSchema';
+import { OUTBOUND_ENUMS, OUTBOUND_OBJECTS, type OutboundField } from '../utils/outboundSchema';
 
 type MapKind = 'stringMap' | 'stringListMap' | 'map';
 
@@ -58,10 +58,16 @@ export default function OutboundFields({ fields, prefix = [], required = [], pro
         <Button icon={<IconAddNode />} onClick={() => add({})}>{t('outbounds.addEntry')}</Button>
       </Space>}</Form.List>
     </Form.Item>;
+    // Inline PEM / static-key blocks are multi-line and must not be masked:
+    // they are pasted from the provider's .ovpn file.
+    const pemField = protocol === 'openvpn' && ['ca', 'cert', 'key', 'tls-auth', 'tls-crypt', 'tls-crypt-v2'].includes(key);
+    const enumValues = OUTBOUND_ENUMS[protocol || '']?.[key];
     const input = kind === 'boolean' ? <Select allowClear placeholder={t('outbounds.defaultValue')} options={[{ value: 'true', label: t('common.enabled') }, { value: 'false', label: t('common.disabled') }]} />
       : kind === 'number' ? <InputNumber style={{ width: '100%' }} precision={0} min={key === 'port' ? 1 : undefined} max={key === 'port' ? 65535 : undefined} />
       : kind === 'strings' || kind === 'numbers' ? <Select mode="tags" style={{ width: '100%' }} />
       : kind === 'stringMap' || kind === 'stringListMap' || kind === 'map' ? <ValueMap kind={kind} />
+      : enumValues ? <Select allowClear placeholder={t('outbounds.defaultValue')} options={enumValues.map(value => ({ value, label: value }))} />
+      : pemField ? <Input.TextArea autoSize={{ minRows: 3, maxRows: 12 }} spellCheck={false} className="outbound-pem-field" />
       : key === 'certificate' || (key === 'private-key' && protocol !== 'wireguard') ? <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} spellCheck={false} />
       : isSecret(key) ? <Input.Password autoComplete="new-password" />
       : <Input />;

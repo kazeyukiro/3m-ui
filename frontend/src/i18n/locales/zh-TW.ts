@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "刪除此出站？請先移除路由中對它的參照",
     "empty": "尚未設定出站代理",
     "wireguardHint": "填寫隧道 IPv4 或 IPv6 位址與私鑰，設定單個伺服器與公鑰，或在下方新增多個對等節點",
+    "openvpnHint": "CA 必須是 PEM 憑證；認證方式選 cert+key 或 username+password 之一；tls-auth / tls-crypt / tls-crypt-v2 三者互斥",
     "fields": {
       "name": "名稱",
       "server": "伺服器",

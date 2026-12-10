@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "यह आउटबाउंड हटाएँ? पहले रूटिंग में इसके संदर्भ हटाएँ",
     "empty": "कोई आउटबाउंड प्रॉक्सी कॉन्फ़िगर नहीं",
     "wireguardHint": "IPv4 या IPv6 टनल पता और निजी कुंजी दें; एक सर्वर/सार्वजनिक कुंजी सेट करें या नीचे पीयर जोड़ें",
+    "openvpnHint": "CA एक PEM प्रमाणपत्र होना चाहिए; प्रमाणीकरण cert+key या username+password में से एक से करें; tls-auth, tls-crypt और tls-crypt-v2 परस्पर अनन्य हैं",
     "fields": {
       "name": "नाम",
       "server": "सर्वर",

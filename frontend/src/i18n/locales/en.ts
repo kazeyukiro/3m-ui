@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "Delete this outbound? Remove its routing references first",
     "empty": "No outbound proxies configured",
     "wireguardHint": "Provide an IPv4 or IPv6 tunnel address and a private key; configure one server/public key or add peers below",
+    "openvpnHint": "CA must be a PEM certificate; authenticate with either cert+key or username+password; tls-auth, tls-crypt and tls-crypt-v2 are mutually exclusive",
     "fields": {
       "name": "Name",
       "server": "Server",

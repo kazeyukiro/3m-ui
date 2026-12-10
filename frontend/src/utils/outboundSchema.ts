@@ -692,6 +692,60 @@ export const OUTBOUND_OBJECTS: Record<string, readonly OutboundField[]> = {
     ["random-trailers", "boolean"],
     ["disable-cookies", "boolean"],
   ],
+  // adapter/outbound/openvpn.go — OpenVPNOption (mihomo v1.19.34).
+  // Field order follows the struct so the form reads top-down: endpoint and
+  // auth blocks first, protocol tuning second, shared dialer options last.
+  OpenVPNOption: [
+    ["name", "string"],
+    ["server", "string"],
+    ["port", "number"],
+    ["proto", "string"],
+    ["udp", "boolean"],
+    ["username", "string"],
+    ["password", "string"],
+    ["ca", "string"],
+    ["cert", "string"],
+    ["key", "string"],
+    ["tls-auth", "string"],
+    ["key-direction", "string"],
+    ["tls-crypt", "string"],
+    ["tls-crypt-v2", "string"],
+    ["dev", "string"],
+    ["cipher", "string"],
+    ["data-ciphers", "strings"],
+    ["data-ciphers-fallback", "string"],
+    ["auth", "string"],
+    ["comp-lzo", "string"],
+    ["peer-info", "stringMap"],
+    ["ping", "number"],
+    ["ping-restart", "number"],
+    ["tran-window", "number"],
+    ["handshake-timeout", "number"],
+    ["mtu", "number"],
+    ["ip-stack", "object", "IPStackOption"],
+    ["remote-dns-resolve", "boolean"],
+    ["dns", "strings"],
+    ["tfo", "boolean"],
+    ["mptcp", "boolean"],
+    ["interface-name", "string"],
+    ["routing-mark", "number"],
+    ["ip-version", "string"],
+    ["dialer-proxy", "string"],
+  ],
+};
+
+// Closed value sets enforced by the core. Rendered as a Select so the panel
+// cannot emit a value mihomo would reject at config load.
+export const OUTBOUND_ENUMS: Record<string, Record<string, string[]>> = {
+  openvpn: {
+    proto: ['udp', 'tcp'],
+    dev: ['tun'],
+    cipher: ['AES-128-GCM', 'AES-192-GCM', 'AES-256-GCM', 'AES-128-CBC', 'AES-192-CBC', 'AES-256-CBC', 'CHACHA20-POLY1305'],
+    auth: ['MD5', 'SHA1', 'SHA256', 'SHA384', 'SHA512'],
+    'comp-lzo': ['yes', 'no', 'adaptive'],
+    'key-direction': ['0', '1'],
+    'data-ciphers-fallback': ['AES-128-GCM', 'AES-192-GCM', 'AES-256-GCM', 'AES-128-CBC', 'AES-192-CBC', 'AES-256-CBC', 'CHACHA20-POLY1305'],
+  },
 };
 
 export const OUTBOUND_PROTOCOL_SCHEMAS: Record<string, string> = {
@@ -710,5 +764,6 @@ export const OUTBOUND_PROTOCOL_SCHEMAS: Record<string, string> = {
   "trusttunnel": "TrustTunnelOption",
   "http": "HttpOption",
   "socks": "Socks5Option",
-  "wireguard": "WireGuardOption"
+  "wireguard": "WireGuardOption",
+  "openvpn": "OpenVPNOption"
 };

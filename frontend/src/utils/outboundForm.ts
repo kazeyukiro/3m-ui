@@ -6,9 +6,13 @@ export const OUTBOUND_REQUIRED: Record<string, string[]> = {
   shadowsocks: ['cipher', 'password'], snell: ['psk'], vmess: ['uuid', 'cipher'], vless: ['uuid'],
   trojan: ['password'], 'tuic-v4': ['token'], 'tuic-v5': ['uuid', 'password'],
   anytls: ['password'], mieru: ['username', 'password', 'transport'], sudoku: ['key'], wireguard: ['private-key'],
+  openvpn: ['ca'],
 };
 
-export const outboundFields = (protocol: string) => [...(OUTBOUND_OBJECTS[OUTBOUND_PROTOCOL_SCHEMAS[protocol]] || []), ['smux', 'object', 'SingMuxOption'] as const]
+export const outboundFields = (protocol: string) => [...(OUTBOUND_OBJECTS[OUTBOUND_PROTOCOL_SCHEMAS[protocol]] || []),
+  // OpenVPNOption has no smux field (the core silently ignores unknown keys),
+  // so offering the panel would just write dead config.
+  ...(protocol === 'openvpn' ? [] : [['smux', 'object', 'SingMuxOption'] as const])]
   .filter(([key]) => !(protocol === 'tuic-v4' && ['uuid', 'password'].includes(key)) && !(protocol === 'tuic-v5' && key === 'token'));
 
 export const outboundDefaults = (protocol: string) => ({
@@ -16,6 +20,9 @@ export const outboundDefaults = (protocol: string) => ({
   ...(protocol === 'vmess' ? { cipher: 'auto', alterId: 0 } : {}),
   ...(protocol === 'shadowsocks' ? { cipher: 'aes-128-gcm' } : {}),
   ...(protocol === 'mieru' ? { transport: 'TCP' } : {}),
+  // Core defaults: proto udp, dev tun, AES-128-GCM, SHA256. udp=true enables
+  // UDP relay through the tunnel (the outbound is useless for UDP otherwise).
+  ...(protocol === 'openvpn' ? { proto: 'udp', udp: true } : {}),
 });
 
 export function outboundToForm(entry: ServerOutbound): Record<string, any> {

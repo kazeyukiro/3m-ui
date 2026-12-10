@@ -29,6 +29,7 @@ var outboundRequired = map[string][]string{
 	"hysteria2": {}, "tuic": {}, "shadowquic": {}, "anytls": {"password"},
 	"mieru": {"username", "password", "transport"}, "sudoku": {"key"},
 	"trusttunnel": {}, "http": {}, "socks5": {}, "wireguard": {"private-key"},
+	"openvpn": {"ca"},
 }
 
 func ListServerOutbounds(db *gorm.DB) ([]ServerOutbound, error) {
@@ -107,6 +108,11 @@ func validateOutbound(p ProxyEntry, sr ServerRoutingConfig, previous string) err
 		value, ok := p.Options[key].(string)
 		if !ok || value == "" {
 			return invalid(key + " is required")
+		}
+	}
+	if p.Type == "openvpn" {
+		if err := validateOpenVPNOptions(p); err != nil {
+			return invalid(err.Error())
 		}
 	}
 	optionString := func(key string) string { value, _ := p.Options[key].(string); return value }

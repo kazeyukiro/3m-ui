@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "حذف هذا الاتصال الصادر؟ أزل أولًا الإشارات إليه في التوجيه",
     "empty": "لا توجد وكلاء خروج مهيأة",
     "wireguardHint": "أدخل عنوان نفق IPv4 أو IPv6 ومفتاحًا خاصًا؛ اضبط خادمًا/مفتاحًا عامًا واحدًا أو أضف نظراء أدناه",
+    "openvpnHint": "يجب أن يكون CA شهادة PEM؛ المصادقة عبر cert+key أو username+password؛ الخيارات tls-auth وtls-crypt وtls-crypt-v2 متنافية",
     "fields": {
       "name": "الاسم",
       "server": "الخادم",

@@ -223,5 +223,26 @@
         }
       ]
     }
+  },
+  {
+    "protocol": "openvpn",
+    "proxy": {
+      "name": "openvpn",
+      "type": "openvpn",
+      "server": "vpn.example.com",
+      "port": 1194,
+      "proto": "udp",
+      "udp": true,
+      "username": "user",
+      "password": "pass",
+      "ca": "-----BEGIN CERTIFICATE-----\ndGVzdC1jYS1jZXJ0aWZpY2F0ZQ==\n-----END CERTIFICATE-----\n",
+      "cipher": "AES-256-GCM",
+      "auth": "SHA256",
+      "ping": 10,
+      "ping-restart": 60,
+      "peer-info": {
+        "IV_HWADDR": "52:54:00:ff:72:87"
+      }
+    }
   }
 ]

@@ -80,6 +80,7 @@ export default function Outbounds() {
   const alternatePorts = (protocol === 'hysteria2' && ports) || (protocol === 'mieru' && portRange);
   const required = ['name', 'server', 'port', ...(OUTBOUND_REQUIRED[protocol] || []), ...(protocol === 'wireguard' && !peers?.length ? ['public-key'] : [])].filter(key => !(protocol === 'wireguard' && peers?.length && ['server', 'port'].includes(key)) && !(key === 'port' && alternatePorts));
   const basic = protocol === 'wireguard' ? [...required, 'ip', 'ipv6', 'peers', 'server', 'port', 'public-key']
+    : protocol === 'openvpn' ? [...required, 'proto', 'udp', 'username', 'password', 'cert', 'key']
     : [...required, 'port', ...(protocol === 'hysteria2' ? ['ports'] : protocol === 'mieru' ? ['port-range'] : [])];
   const fields = outboundFields(protocol);
   const toolbar = <Space wrap className="page-toolbar">
@@ -126,7 +127,7 @@ export default function Outbounds() {
       {formError && <Alert type="error" showIcon title={formError} style={{ marginBottom: 16 }} />}
       <Form form={form} layout="vertical" onFinish={submit}>
         <Form.Item name="protocol" label={t('listeners.protocol')} rules={[{ required: true }]}>
-          <Select options={OUTBOUND_PROTOCOLS.map(value => ({ value, label: value === 'wireguard' ? 'WireGuard' : value }))} onChange={next => {
+          <Select options={OUTBOUND_PROTOCOLS.map(value => ({ value, label: value === 'wireguard' ? 'WireGuard' : value === 'openvpn' ? 'OpenVPN' : value }))} onChange={next => {
             const common = form.getFieldsValue(['name', 'server', 'port', 'enabled']);
             form.resetFields(); form.setFieldsValue({ ...outboundDefaults(next), ...common });
           }} />
@@ -134,6 +135,7 @@ export default function Outbounds() {
         <Form.Item name="enabled" label={t('common.enabled')} valuePropName="checked"><Switch /></Form.Item>
         <Typography.Paragraph strong>{t('outbounds.required')}</Typography.Paragraph>
         {protocol === 'wireguard' && <Alert type="info" title={t('outbounds.wireguardHint')} style={{ marginBottom: 16 }} />}
+        {protocol === 'openvpn' && <Alert type="info" title={t('outbounds.openvpnHint')} style={{ marginBottom: 16 }} />}
         <OutboundFields fields={fields.filter(([key]) => basic.includes(key))} required={required} protocol={protocol} />
         <Collapse items={[{ key: 'optional', label: t('outbounds.optional'), forceRender: true, children: <OutboundFields fields={fields.filter(([key]) => !basic.includes(key))} protocol={protocol} /> }]} />
       </Form>

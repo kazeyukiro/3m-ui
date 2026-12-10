@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "Hapus outbound ini? Hapus dulu referensinya di routing",
     "empty": "Belum ada proksi keluar yang dikonfigurasi",
     "wireguardHint": "Isi alamat tunnel IPv4 atau IPv6 dan kunci privat; konfigurasikan satu server/kunci publik atau tambah peer di bawah",
+    "openvpnHint": "CA harus berupa sertifikat PEM; autentikasi memakai cert+key atau username+password; tls-auth, tls-crypt, dan tls-crypt-v2 saling eksklusif",
     "fields": {
       "name": "Nama",
       "server": "Server",

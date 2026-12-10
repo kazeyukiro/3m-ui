@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "Supprimer cette sortie ? Retirez d'abord ses références dans le routage",
     "empty": "Aucun proxy de sortie configuré",
     "wireguardHint": "Indiquez une adresse de tunnel IPv4 ou IPv6 et une clé privée ; configurez un serveur/une clé publique ou ajoutez des pairs ci-dessous",
+    "openvpnHint": "Le CA doit être un certificat PEM ; authentification par cert+key ou username+password ; tls-auth, tls-crypt et tls-crypt-v2 sont mutuellement exclusifs",
     "fields": {
       "name": "Nom",
       "server": "Serveur",

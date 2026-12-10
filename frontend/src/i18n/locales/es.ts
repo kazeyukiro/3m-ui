@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "¿Eliminar esta salida? Quita primero sus referencias en el enrutamiento",
     "empty": "No hay proxies de salida configurados",
     "wireguardHint": "Indica una dirección de túnel IPv4 o IPv6 y una clave privada; configura un servidor/clave pública o añade peers abajo",
+    "openvpnHint": "El CA debe ser un certificado PEM; autenticación con cert+key o username+password; tls-auth, tls-crypt y tls-crypt-v2 son mutuamente excluyentes",
     "fields": {
       "name": "Nombre",
       "server": "Servidor",

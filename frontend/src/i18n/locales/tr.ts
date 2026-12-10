@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "Bu giden bağlantı silinsin mi? Önce yönlendirmedeki referanslarını kaldırın",
     "empty": "Yapılandırılmış giden proxy yok",
     "wireguardHint": "Bir IPv4 veya IPv6 tünel adresi ile özel anahtar girin; tek bir sunucu/genel anahtar yapılandırın veya aşağıya peer ekleyin",
+    "openvpnHint": "CA bir PEM sertifikası olmalıdır; kimlik doğrulama cert+key veya username+password ile yapılır; tls-auth, tls-crypt ve tls-crypt-v2 birbirini dışlar",
     "fields": {
       "name": "Ad",
       "server": "Sunucu",

@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "このアウトバウンドを削除しますか？先にルーティングの参照を解除してください",
     "empty": "アウトバウンドプロキシが未設定です",
     "wireguardHint": "トンネルの IPv4 または IPv6 アドレスと秘密鍵を入力し、サーバーと公開鍵を 1 組設定するか、下でピアを追加してください",
+    "openvpnHint": "CA は PEM 証明書が必要です。認証は cert+key か username+password のいずれか。tls-auth / tls-crypt / tls-crypt-v2 は同時に指定できません",
     "fields": {
       "name": "名前",
       "server": "サーバー",

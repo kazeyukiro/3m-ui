@@ -18,6 +18,7 @@ export default {
     "deleteConfirm": "이 아웃바운드를 삭제할까요? 먼저 라우팅에서 참조를 제거하세요",
     "empty": "구성된 아웃바운드 프록시가 없습니다",
     "wireguardHint": "터널 IPv4 또는 IPv6 주소와 개인키를 입력하고, 서버/공개키를 하나 설정하거나 아래에서 피어를 추가하세요",
+    "openvpnHint": "CA는 PEM 인증서여야 합니다. 인증은 cert+key 또는 username+password 중 하나를 사용하세요. tls-auth / tls-crypt / tls-crypt-v2는 동시에 사용할 수 없습니다",
     "fields": {
       "name": "이름",
       "server": "서버",
