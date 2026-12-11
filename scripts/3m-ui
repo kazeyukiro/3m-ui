@@ -385,9 +385,13 @@ _t_zh() {
         adv_title)         printf '%s' '高级选项（每项都可直接回车跳过）' ;;
         adv_staging)       printf '%s' '用 staging 测试环境？(--staging，不占正式签发额度)' ;;
         adv_keylength)     printf '%s' '密钥长度 (-k)' ;;
-        adv_keylength_hint) printf '%s' '可选 2048 / 3072 / 4096 / ec-256 / ec-384 / ec-521，回车用默认' ;;
+        adv_keylength_hint) printf '%s' '可选 2048 / 3072 / 4096 / ec-384 / ec-521（默认 ec-384），回车用默认；ec-256 已不推荐，需额外确认' ;;
+        acme_ec256_warn)   printf '%s' '注意: acme.sh 3.1.8 起 ec-256 不再推荐（Let’s Encrypt 自 2026-12 起建议用 P-384），不加 --force 会被直接拒绝。' ;;
+        acme_ec256_ask)    printf '%s' '仍要使用 ec-256？将追加 --force，已存在的证书会被强制重签。' ;;
+        acme_need_socat)   printf '%s' 'standalone / TLS-ALPN 需要 socat 或 python，当前系统两者都没找到。' ;;
+        acme_socat_hint)   printf '%s' '安装后重试: Debian/Ubuntu 用 apt install socat，RHEL 系用 dnf install socat，Arch 用 pacman -S socat；也可以安装 python3。' ;;
         adv_dnssleep)      printf '%s' 'DNS 传播等待秒数 (--dnssleep，回车不额外等待)' ;;
-        adv_days)          printf '%s' '提前续期天数 (--days，回车用默认)' ;;
+        adv_days)          printf '%s' '提前续期天数 (--days，可填负数表示按到期时间倒推，回车用默认)' ;;
         adv_debug)         printf '%s' '调试级别 (--debug 0-3，回车不启用)' ;;
         adv_ocsp)          printf '%s' '启用 OCSP Must-Staple? (--ocsp-must-staple)' ;;
         adv_chain)         printf '%s' '首选证书链 (--preferred-chain，如 ISRG Root X1)' ;;
@@ -651,9 +655,13 @@ _t_en() {
         adv_title)         printf '%s' 'Advanced options (press Enter to skip any of them)' ;;
         adv_staging)       printf '%s' 'Use the staging server? (--staging, does not count against rate limits)' ;;
         adv_keylength)     printf '%s' 'Domain key length (-k)' ;;
-        adv_keylength_hint) printf '%s' '2048 / 3072 / 4096 / ec-256 / ec-384 / ec-521, Enter for the default' ;;
+        adv_keylength_hint) printf '%s' '2048 / 3072 / 4096 / ec-384 / ec-521 (default ec-384), Enter for the default; ec-256 is deprecated and asks for confirmation' ;;
+        acme_ec256_warn)   printf '%s' 'Note: since acme.sh 3.1.8 ec-256 is no longer recommended (Let’s Encrypt has advised P-384 since 2026-12) and is refused without --force.' ;;
+        acme_ec256_ask)    printf '%s' 'Use ec-256 anyway? --force will be added and an existing certificate will be re-issued.' ;;
+        acme_need_socat)   printf '%s' 'standalone / TLS-ALPN need socat or python, and neither was found on this system.' ;;
+        acme_socat_hint)   printf '%s' 'Install one and retry: apt install socat (Debian/Ubuntu), dnf install socat (RHEL), pacman -S socat (Arch), or install python3.' ;;
         adv_dnssleep)      printf '%s' 'Seconds to wait for DNS propagation (--dnssleep, Enter to skip)' ;;
-        adv_days)          printf '%s' 'Renew this many days before expiry (--days, Enter for default)' ;;
+        adv_days)          printf '%s' 'Renew this many days before expiry (--days, negative counts back from notAfter, Enter for default)' ;;
         adv_debug)         printf '%s' 'Debug level (--debug 0-3, Enter to disable)' ;;
         adv_ocsp)          printf '%s' 'Enable OCSP Must-Staple? (--ocsp-must-staple)' ;;
         adv_chain)         printf '%s' 'Preferred chain (--preferred-chain, e.g. ISRG Root X1)' ;;
@@ -1596,6 +1604,21 @@ _is_ip_addr() {
     esac
 }
 
+# standalone and --alpn both run acme.sh's built-in challenge server, which is
+# a shell wrapper around socat with a python fallback. With neither present
+# acme.sh gets as far as registering the account and then dies with
+# "Please install socat or python tools first." — check first, while the
+# operator can still act on it.
+_acme_local_server_ready() {
+    command -v socat >/dev/null 2>&1 && return 0
+    for p in python python2 python3; do
+        command -v "$p" >/dev/null 2>&1 && return 0
+    done
+    err "$(t acme_need_socat)"
+    say "$(t acme_socat_hint)"
+    return 1
+}
+
 # Issue a certificate. MODE is one of the validation methods documented in
 # wiki/How-to-issue-a-cert: standalone | webroot | nginx | apache | alpn | dns.
 # Every flag below comes from wiki/Options-and-Params, and the free-form ones
@@ -1630,6 +1653,7 @@ acme_issue() {
     set -- --issue -d "$dom"
     case "$mode" in
         standalone)
+            _acme_local_server_ready || { say "$(t g_cancelled)"; return 0; }
             say "$(t ssl_stop_hint)"
             if ! ui_confirm acme_standalone_ask n; then
                 say "$(t g_cancelled)"
@@ -1651,6 +1675,7 @@ acme_issue() {
         nginx)  set -- "$@" --nginx ;;
         apache) set -- "$@" --apache ;;
         alpn)
+            _acme_local_server_ready || { say "$(t g_cancelled)"; return 0; }
             set -- "$@" --alpn
             p=$(ui_input i_tlsport '')
             case "$p" in
@@ -1701,7 +1726,18 @@ acme_issue() {
     kl=$(ui_input adv_keylength '')
     case "$kl" in
         '') ;;
-        2048|3072|4096|8192|ec-256|ec-384|ec-521) set -- "$@" --keylength "$kl" ;;
+        2048|3072|4096|8192|ec-384|ec-521) set -- "$@" --keylength "$kl" ;;
+        ec-256)
+            # acme.sh 3.1.8 refuses ec-256 unless --force is given, and the
+            # wiki's key-length page follows LE's P-384 guidance. Keep the
+            # option for old clients, but require an explicit yes.
+            say "$(t acme_ec256_warn)"
+            if ! ui_confirm acme_ec256_ask n; then
+                say "$(t g_cancelled)"
+                return 0
+            fi
+            set -- "$@" --keylength ec-256 --force
+            ;;
         *) err "$(t adv_bad_value): -k $kl"; return 1 ;;
     esac
     ds=$(ui_input adv_dnssleep '')
@@ -1717,8 +1753,15 @@ acme_issue() {
             # renewal window (60 days) would renew on every cron run.
             [ "$is_ip" = 1 ] && set -- "$@" --days 3
             ;;
-        *[!0-9]*) err "$(t adv_bad_value): --days $dy"; return 1 ;;
-        *) set -- "$@" --days "$dy" ;;
+        *)
+            # Negative values are documented for short-lived certs: renew N
+            # days before notAfter instead of N days after issuance.
+            dnum=${dy#-}
+            case "$dnum" in
+                ''|*[!0-9]*) err "$(t adv_bad_value): --days $dy"; return 1 ;;
+            esac
+            set -- "$@" --days "$dy"
+            ;;
     esac
     dbg=$(ui_input adv_debug '')
     case "$dbg" in

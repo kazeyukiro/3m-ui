@@ -36,6 +36,17 @@ exit ${ACME_EXIT:-0}
 EOS
 chmod +x "$stub/acme.sh"
 
+# standalone/--alpn preflight looks for socat or python on PATH (acme.sh
+# cannot run its built-in challenge server without one). Pin a socat stub so
+# the suite does not depend on what the CI image happens to ship.
+mkdir -p "$work/bin"
+printf '#!/bin/sh\nexit 0\n' > "$work/bin/socat"
+chmod +x "$work/bin/socat"
+# A PATH with bash but no socat/python, for the negative case.
+mkdir -p "$work/onlybash"
+ln -s "$(command -v bash)" "$work/onlybash/bash"
+export PATH=$work/bin:$PATH
+
 export ACME_HOME=$stub
 export ACME_LOG=$work/acme.log
 # The script derives CONFIG_DIR from ROOT (CONFIG_DIR="$ROOT/etc/3m-ui") and
@@ -116,8 +127,9 @@ call '4\ndns_cf\nn\n\n\n\n\nn\n\n\n' 'acme_issue dns example.com'
 expect "dns: CA menu item 4 = ssl.com" '--server sslcom'
 
 : > "$ACME_LOG"
-call '1\ndns_cf\nn\nec-256\n30\n\n\nn\n\n\n' 'acme_issue dns example.com'
+call '1\ndns_cf\nn\nec-256\ny\n30\n\n\nn\n\n\n' 'acme_issue dns example.com'
 expect "dns: --keylength ec-256" '--keylength ec-256'
+expect "dns: ec-256 carries --force (acme.sh 3.1.8 refuses it otherwise)" '--keylength ec-256 --force'
 expect "dns: --dnssleep 30" '--dnssleep 30'
 
 : > "$ACME_LOG"
@@ -154,10 +166,35 @@ expect "advanced: --eab-hmac-key" '--eab-hmac-key hmac456'
 call '1\ny\n\nn\n\n\n\n2\nn\n\n\n' 'acme_issue standalone example.com'
 expect "advanced: --debug 2" '--debug 2'
 
+# Negative --days is acme.sh's documented way to renew relative to notAfter,
+# which is what short-lived certificates need.
+: > "$ACME_LOG"
+call '1\ny\n\nn\n\n\n-1\n\n\nn\n\n\n' 'acme_issue standalone example.com'
+expect "advanced: negative --days" '--days -1'
+
 echo "== input validation (must refuse before calling acme.sh) =="
 
 not_called "reject keylength 1024" '1\ny\n\nn\n1024\n' 'acme_issue standalone example.com'
 not_called "reject keylength bogus" '1\ny\n\nn\nnot-a-size\n' 'acme_issue standalone example.com'
+# ec-256 is refused by acme.sh 3.1.8 unless --force is passed, so declining the
+# extra confirmation must stop before anything is executed.
+not_called "ec-256 declined" '1\ny\n\nn\nec-256\nn\n' 'acme_issue standalone example.com'
+# No socat/python on PATH: acme.sh would die after the account step, so the
+# helper must refuse up front (standalone and TLS-ALPN both).
+: > "$ACME_LOG"
+PATH=$work/onlybash call '1\n' 'acme_issue standalone example.com'
+if [ -s "$ACME_LOG" ]; then
+    no "standalone without socat/python" "acme.sh was invoked with: $(cat "$ACME_LOG")"
+else
+    ok "standalone without socat/python"
+fi
+: > "$ACME_LOG"
+PATH=$work/onlybash call '1\n' 'acme_issue alpn example.com'
+if [ -s "$ACME_LOG" ]; then
+    no "alpn without socat/python" "acme.sh was invoked with: $(cat "$ACME_LOG")"
+else
+    ok "alpn without socat/python"
+fi
 not_called "reject debug 9" '1\ny\n\nn\n\n\n\n9\n' 'acme_issue standalone example.com'
 not_called "reject --days abc" '1\ny\n\nn\n\nabc\n' 'acme_issue standalone example.com'
 not_called "reject --dnssleep abc" '1\ny\n\nn\n\nabc\n' 'acme_issue dns example.com'
