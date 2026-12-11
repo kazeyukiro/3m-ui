@@ -121,3 +121,5 @@ jobs:
           done
       - name: Distribution and lifecycle regression tests
         run: python3 -m unittest discover -s scripts/tests -v
+      - name: SSH menu regression tests
+        run: bash scripts/tests/test_menu.sh

@@ -740,10 +740,17 @@ _ui_menu_classic() {
     done
     printf '\n%s: ' "$(t g_select)" >&2
     # read returns non-zero on EOF, but still fills the variable with whatever
-    # it managed to read (a final line without a trailing newline). Treating
-    # that as "cancelled" silently swallows the operator's last answer, so keep
-    # the data and let the caller decide what an empty choice means.
-    IFS= read -r choice || true
+    # it managed to read (a final line without a trailing newline). Keep that
+    # data, but treat a real EOF (nothing read at all) as "leave the menu".
+    # Swallowing the status here made every caller's `|| exit` unreachable, so
+    # `3m-ui menu < /dev/null` and Ctrl-D redrew the menu forever.
+    if ! IFS= read -r choice; then
+        [ -n "$choice" ] || return 1
+    fi
+    # q is the back/quit key advertised by the menu.
+    case "$choice" in
+        q|Q) return 1 ;;
+    esac
     printf '%s' "$choice"
 }
 
@@ -780,8 +787,12 @@ ui_confirm() {
     esac
     printf '%s [%s]: ' "$(t "$prompt")" "$hint" >&2
     # EOF with a partial line still yields an answer; an empty one falls back
-    # to the default, exactly like pressing Enter.
-    IFS= read -r ans || true
+    # to the default, exactly like pressing Enter. A real EOF, however, must
+    # not silently take the default — "Restart now? [Y/n]" would restart the
+    # panel for a script that simply ran out of input.
+    if ! IFS= read -r ans; then
+        [ -n "$ans" ] || return 1
+    fi
     [ -n "$ans" ] || ans="$def"
     case "$ans" in
         y|Y|yes|YES|Yes) return 0 ;;
@@ -885,6 +896,15 @@ service_disable() {
     esac
 }
 
+yaml_quote() {
+    # Render a YAML double-quoted scalar. A literal backslash or double quote
+    # has to be escaped: writing `"$value"` verbatim turned a path like
+    # abc"def into `web_path: "abc"def"`, which the panel's YAML decoder
+    # rejects at boot ("did not find expected key").
+    _yq=$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+    printf '"%s"' "$_yq"
+}
+
 yaml_get() {
     # yaml_get KEY  e.g. "port:"  — pass the key WITHOUT leading indentation.
     #
@@ -936,7 +956,11 @@ yaml_set() {
     ' "$CONFIG_FILE"
     then
         # Key exists: rewrite it in place, keeping its own indentation.
-        awk -v k="$key" -v v="$val" '
+        # Pass the value through the environment: `awk -v` interprets
+        # backslash escapes, which stripped the \" we just added and wrote
+        # the value back unescaped.
+        YAML_VAL=$val awk -v k="$key" '
+            BEGIN { v = ENVIRON["YAML_VAL"] }
             /^[^[:space:]#]/ { inblk = (/^server:/) }
             inblk && $1 == k && !done {
                 match($0, /^[[:space:]]*/)
@@ -951,7 +975,8 @@ yaml_set() {
         # block's indent. Fail loudly if there is no such block — silently
         # no-oping and then restarting would make the operator believe in a
         # change that never happened.
-        if ! awk -v k="$key" -v v="$val" '
+        if ! YAML_VAL=$val awk -v k="$key" '
+            BEGIN { v = ENVIRON["YAML_VAL"] }
             /^[^[:space:]#]/ {
                 if (inblk && !ins) { print (ind == "" ? "  " : ind) k " " v; ins = 1 }
                 inblk = (/^server:/)
@@ -1090,8 +1115,8 @@ show_access() {
 
     path_suffix=""
     case "$web" in
+        ""|/) path_suffix="" ;;
         /*) path_suffix="$web" ;;
-        "") path_suffix="" ;;
         *) path_suffix="/$web" ;;
     esac
 
@@ -1130,7 +1155,10 @@ change_port() {
         return 1
     }
     [ "$new_port" = "$current" ] && { say "$(t port_unchanged)"; return 0; }
-    yaml_set 'port:' "$new_port"
+    # Do not announce a change that did not happen: when config.yaml has no
+    # server: block, yaml_set fails and the old code still printed
+    # "Port changed ... ✓ Restarted" while the file stayed untouched.
+    yaml_set 'port:' "$new_port" || return 1
     say "$(t port_changed): $current → $new_port"
     say "$(t port_restarting)"
     service_action restart
@@ -1151,7 +1179,7 @@ set_public_url() {
     printf 'public_url (%s: %s)\n' "$(t i_cur)" "${cur:-$(t i_empty)}"
     url=$(ui_input i_puburl "${cur:-}")
     [ -n "$url" ] || return 0
-    yaml_set 'public_url:' "\"$url\""
+    yaml_set 'public_url:' "$(yaml_quote "$url")" || return 1
     say "$(t pub_written)"
     if ui_confirm restart_ask y; then
         service_action restart
@@ -1175,23 +1203,39 @@ set_panel_paths() {
     sp=$(ui_input i_subport "${cur_sp:-0}")
     lis=$(ui_input i_listen "${cur_listen:-}")
 
+    # Validate every field before touching the file. The old code reported an
+    # invalid sub_port and then kept going, applying the other fields and
+    # restarting the panel as if the whole form had succeeded.
+    if [ -n "${sp:-}" ]; then
+        case "$sp" in
+            ''|*[!0-9]*) err "$(t paths_badport)"; return 1 ;;
+        esac
+        # Strip leading zeros, then bound-check. A 20-digit value would make
+        # `test -gt` error out, so reject anything longer than 65535 first.
+        _sp=$(printf '%s' "$sp" | sed 's/^0*//')
+        [ -n "$_sp" ] || _sp=0
+        if [ "${#_sp}" -gt 5 ] || [ "$_sp" -gt 65535 ]; then
+            err "$(t paths_badport)"
+            return 1
+        fi
+        sp=$_sp
+    fi
+
     changed=0
     if [ -n "${web:-}" ]; then
-        yaml_set 'web_path:' "\"$web\""
+        yaml_set 'web_path:' "$(yaml_quote "$web")" || return 1
         changed=1
     fi
     if [ -n "${sub:-}" ]; then
-        yaml_set 'sub_path:' "\"$sub\""
+        yaml_set 'sub_path:' "$(yaml_quote "$sub")" || return 1
         changed=1
     fi
     if [ -n "${sp:-}" ]; then
-        case "$sp" in
-            ''|*[!0-9]*) err "$(t paths_badport)" ;;
-            *) yaml_set 'sub_port:' "$sp"; changed=1 ;;
-        esac
+        yaml_set 'sub_port:' "$sp" || return 1
+        changed=1
     fi
     if [ -n "${lis:-}" ]; then
-        yaml_set 'listen:' "\"$lis\""
+        yaml_set 'listen:' "$(yaml_quote "$lis")" || return 1
         changed=1
     fi
     if [ "$changed" -eq 0 ]; then
@@ -1346,6 +1390,7 @@ open_firewall() {
         ufw allow "${port}/tcp" || true
         say "$(t fw_ufw)"
     elif command -v firewall-cmd >/dev/null 2>&1; then
+        firewall-cmd --permanent --add-port=22/tcp || true
         firewall-cmd --permanent --add-port=80/tcp || true
         firewall-cmd --permanent --add-port=443/tcp || true
         firewall-cmd --permanent --add-port="${port}/tcp" || true
@@ -1534,7 +1579,7 @@ acme_ca_menu() {
         5) printf 'google' ;;
         6) printf 'googletest' ;;
         7) printf 'actalis' ;;
-        *) printf '' ;;
+        *) printf ''; return 1 ;;
     esac
 }
 
@@ -1565,7 +1610,13 @@ acme_issue() {
     [ -n "$dom" ] || { say "$(t g_cancelled)"; return 0; }
     is_ip=0
     _is_ip_addr "$dom" && is_ip=1
-    ca=$(acme_ca_menu) || ca=''
+    # "Back" must cancel. It used to print an empty CA, which was then read
+    # as "no --server flag" and went on to issue the certificate with the
+    # default CA — an accidental issuance the operator never confirmed.
+    if ! ca=$(acme_ca_menu); then
+        say "$(t g_cancelled)"
+        return 0
+    fi
     if [ "$is_ip" = 1 ]; then
         # RFC 8738 certificates are only available through Let's Encrypt's
         # shortlived profile. acme.sh's default CA is ZeroSSL, which rejects
@@ -1937,8 +1988,10 @@ acme_set_default_ca() {
     # --set-default-ca writes the CA into acme.sh's config so later commands
     # do not need --server (wiki/Server).
     acme_require || return 1
-    ca=$(acme_ca_menu) || ca=''
-    [ -n "$ca" ] || { say "$(t g_cancelled)"; return 0; }
+    if ! ca=$(acme_ca_menu); then
+        say "$(t g_cancelled)"
+        return 0
+    fi
     "$(acme_bin)" --set-default-ca --server "$ca" || return 1
     say "✓ $(t ca_default_set) $ca"
 }
