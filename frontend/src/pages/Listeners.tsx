@@ -498,7 +498,24 @@ const columns = [
                   <Form.Item label={t('listeners.deployTo', 'Deploy to')} tooltip={t('listeners.deployToHint', '3m-ui runs one panel per host, so every inbound is created locally.')}>
                     <Select value="local" disabled options={[{ value: 'local', label: t('listeners.deployLocal', 'Local panel') }]} />
                   </Form.Item>
-                  <Form.Item name="protocol" label={t('listeners.protocol')} rules={[{ required: true }]} tooltip={t('listeners.protocolHint')}><Select options={PROTOCOLS.map(p => ({ value: p, label: p }))} onChange={(nextProto: string) => { const keep = form.getFieldsValue(['name', 'port', 'bind_address', 'enabled', 'udp', 'traffic_multiplier']); form.resetFields(); const layerDefaults: Record<string, string> = { transport_layer: 'raw', security_layer: 'none' }; if (nextProto === 'vless') layerDefaults.security_layer = 'reality'; form.setFieldsValue({ ...keep, protocol: nextProto, ...layerDefaults }); }} /></Form.Item>
+                  <Form.Item name="protocol" label={t('listeners.protocol')} rules={[{ required: true }]} tooltip={t('listeners.protocolHint')}><Select options={PROTOCOLS.map(p => ({ value: p, label: p }))} onChange={(nextProto: string) => {
+                    // Switching protocol resets every protocol-specific field, but the
+                    // access profile (public host/port, SNI, fingerprint, ALPN) and the
+                    // identity fields belong to the node, not to the protocol — keep
+                    // them so a user who checks another protocol does not lose them.
+                    const keep = form.getFieldsValue(['name', 'port', 'bind_address', 'enabled', 'udp', 'traffic_multiplier', 'public_host', 'public_port', 'access_sni', 'client_fingerprint', 'access_alpn']);
+                    form.resetFields();
+                    const layerDefaults: Record<string, any> = { transport_layer: 'raw', security_layer: 'none' };
+                    if (nextProto === 'vless') {
+                      layerDefaults.security_layer = 'reality';
+                      // resetFields cleared the REALITY target that openCreate seeds;
+                      // without it, switching away and back to VLESS failed validation
+                      // on a field the user never touched.
+                      layerDefaults.reality_dest = 'www.microsoft.com:443';
+                      layerDefaults['reality-config.dest'] = 'www.microsoft.com:443';
+                    }
+                    form.setFieldsValue({ ...keep, protocol: nextProto, ...layerDefaults });
+                  }} /></Form.Item>
                   <Form.Item name="bind_address" label={t('listeners.bindAddress')} initialValue="0.0.0.0" tooltip={t('listeners.bindAddressTip')}><Input placeholder={t('listeners.addressPlaceholder', 'Leave blank to listen on all IPs')} /></Form.Item>
                   <Form.Item name="port" label={t('listeners.port')} tooltip={t('listeners.portHint')} rules={[{ required: true, whitespace: true, message: t('listeners.portRequired') }, { validator: async (_, v) => { const s = String(v || '').trim(); if (!s) return Promise.resolve(); if (!/^\d{1,5}([,-]\d{1,5})*$/.test(s.replace(/\s/g, ''))) return Promise.reject(new Error(t('listeners.portFormat'))); return Promise.resolve(); } }]}><Input placeholder="443" addonAfter={!editing ? <Button type="link" size="small" onClick={regeneratePort}>{t('listeners.randomPort')}</Button> : undefined} /></Form.Item>
                   <Form.Item

@@ -1429,13 +1429,13 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       {sec('protocol') && protocol === 'mieru' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
-          <Form.Item name="transport" label={t('listeners.transport')} rules={[{ required: true }]} tooltip={fieldTip(t, 'listeners.transportHint')}>
+          <Form.Item name="transport" label={t('listeners.transport')} initialValue="TCP" rules={[{ required: true }]} tooltip={fieldTip(t, 'listeners.transportHint')}>
             <Select options={[{ value: 'TCP', label: 'TCP' }, { value: 'UDP', label: 'UDP' }]} />
           </Form.Item>
           <Form.Item name="traffic-pattern" label={t('listeners.trafficPattern')} tooltip={fieldTip(t, 'listeners.traffic-patternHint')}>
             <Input />
           </Form.Item>
-          <Form.Item name="user-hint-is-mandatory" label={t('listeners.userHintMandatory')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.user-hint-is-mandatoryHint')}>
+          <Form.Item name="user-hint-is-mandatory" label={t('listeners.userHintMandatory')} valuePropName="checked" tooltip={t('listeners.userHintMandatoryHint')}>
             <Switch />
           </Form.Item>
         </>
