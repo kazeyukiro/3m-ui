@@ -976,14 +976,23 @@ const EnableSection: React.FC<{
   </>
 );
 
-type Props = { protocol?: string; autoSelectReality?: boolean };
+export type ListenerFormSection = 'protocol' | 'stream' | 'security' | 'advanced';
 
-const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = false }) => {
+type Props = { protocol?: string; autoSelectReality?: boolean; section?: ListenerFormSection };
+
+const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = false, section }) => {
   const { t } = useI18n();
+  // A section is only filtered when the caller asks for one; omitting it keeps
+  // the original single-page form (used by any caller that predates the tabs).
+  const sec = (name: ListenerFormSection) => !section || section === name;
   const form = Form.useFormInstance();
   // gecko-only packet sizing: mihomo copies these two values into the gecko
   // obfuscator; they have no effect on salamander.
   const hy2Obfs = Form.useWatch('obfs', form);
+  // The transport selector also calls setFieldsValue for the derived flags, and
+  // that extra write made shouldUpdate compare two already-updated snapshots,
+  // so the WS/gRPC/XHTTP fields never appeared. A watcher is order-independent.
+  const transportLayer = Form.useWatch('transport_layer', form) || 'raw';
   const gen = async (kind: string, cipher?: string) => {
     try {
       const data = await generateMaterial({ kind, cipher });
@@ -1012,9 +1021,9 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
 
   return (
     <Space orientation="vertical" style={{ width: '100%' }} size="middle">
-      <Alert type="info" showIcon title={t('listeners.usersHint')} />
+      {sec('protocol') && <Alert type="info" showIcon title={t('listeners.usersHint')} />}
 
-      {(protocol === 'http' || protocol === 'socks') && (
+      {sec('protocol') && (protocol === 'http' || protocol === 'socks') && (
         <Alert
           type="info"
           showIcon
@@ -1028,13 +1037,16 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         />
       )}
 
-      {TRANSPORT_PROTOCOLS.has(protocol) && (
+      {sec('stream') && TRANSPORT_PROTOCOLS.has(protocol) && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
+          {/* Explicitly controlled: when this Radio.Group sat behind a tab panel,
+              Form.Item's injected onChange never reached the store, so the value
+              only changed in the DOM and the WS/gRPC fields never rendered. */}
           <Form.Item
             name="transport_layer"
-            label={t('listeners.transportLayer') || 'Transport'}
             initialValue="raw"
+            label={t('listeners.transportLayer') || 'Transport'}
             extra={
               XHTTP_PROTOCOLS.has(protocol)
                 ? (t('listeners.transportXhttpHint') || 'XHTTP is available for VLESS.')
@@ -1043,12 +1055,14 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
            tooltip={fieldTip(t, 'listeners.transport_layerHint')}>            <Radio.Group
               optionType="button"
               buttonStyle="solid"
+              value={transportLayer}
               onChange={(e) => {
                 const v = e.target.value;
-                if (v !== 'raw') {
-                  form.setFieldsValue({ mkcp_enabled: false, mekya_enabled: false });
-                }
-                form.setFieldsValue({ xhttp_enabled: v === 'xhttp' });
+                form.setFieldsValue({
+                  transport_layer: v,
+                  xhttp_enabled: v === 'xhttp',
+                  ...(v !== 'raw' ? { mkcp_enabled: false, mekya_enabled: false } : {}),
+                });
               }}
             >
               <Radio.Button value="raw">TCP</Radio.Button>
@@ -1067,7 +1081,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           )}
         </>
       )}
-      {OPTIONAL_SECURITY_PROTOCOLS.has(protocol) && (
+      {sec('security') && OPTIONAL_SECURITY_PROTOCOLS.has(protocol) && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionSecurity') || 'Security'}</Divider>
           <Form.Item name="security_layer" label={t('listeners.securityLayer') || 'Security'} initialValue="none" tooltip={fieldTip(t, 'listeners.security_layerHint')}>
@@ -1079,7 +1093,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           </Form.Item>
         </>
       )}
-      {protocol === 'anytls' && (
+      {sec('security') && protocol === 'anytls' && (
         <Alert
           type="info"
           showIcon
@@ -1087,7 +1101,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           title={t('listeners.anytlsNoRealityHint') || 'AnyTLS is TLS-only in mihomo: its inbound has no REALITY fields. Use a VLESS, VMess or Trojan listener when you need REALITY.'}
         />
       )}
-      {ALWAYS_TLS_PROTOCOLS.has(protocol) && (
+      {sec('security') && ALWAYS_TLS_PROTOCOLS.has(protocol) && (
         <Alert
           type="info"
           showIcon
@@ -1097,7 +1111,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- Protocol core options ---- */}
-      {protocol === 'shadowsocks' && (
+      {sec('protocol') && protocol === 'shadowsocks' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
           <Form.Item name="cipher" label={t('listeners.cipher')} initialValue="aes-128-gcm" tooltip={fieldTip(t, 'listeners.cipherHint')}>
@@ -1112,7 +1126,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
-      {protocol === 'snell' && (
+      {sec('protocol') && protocol === 'snell' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
           <Form.Item name="psk" label={t('listeners.psk')} tooltip={fieldTip(t, 'listeners.pskHint')}>
@@ -1154,7 +1168,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
-      {protocol === 'vmess' && (
+      {sec('protocol') && protocol === 'vmess' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
           <Form.Item name="alterId" label={t('listeners.alterId')} tooltip={fieldTip(t, 'listeners.alterIdHint')}>
@@ -1163,27 +1177,19 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
-      {protocol === 'vless' && (
+      {sec('protocol') && protocol === 'vless' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
-          <Form.Item noStyle shouldUpdate={(a, b) => a.transport_layer !== b.transport_layer}>
-            {({ getFieldValue }) => {
-              const layer = getFieldValue('transport_layer') || 'raw';
-              const tcpOnly = layer === 'raw' || layer === 'tcp';
-              return (
-                <Form.Item
-                  name="flow"
-                  label={t('listeners.flow')}
-                  tooltip={fieldTip(t, 'listeners.flowHint', 'xtls-rprx-vision requires TCP (raw). Cleared for ws/grpc/xhttp.')}
-                >
-                  <Select
-                    allowClear
-                    disabled={!tcpOnly}
-                    options={[{ value: 'xtls-rprx-vision', label: 'xtls-rprx-vision' }]}
-                  />
-                </Form.Item>
-              );
-            }}
+          <Form.Item
+            name="flow"
+            label={t('listeners.flow')}
+            tooltip={fieldTip(t, 'listeners.flowHint', 'xtls-rprx-vision requires TCP (raw). Cleared for ws/grpc/xhttp.')}
+          >
+            <Select
+              allowClear
+              disabled={!(transportLayer === 'raw' || transportLayer === 'tcp')}
+              options={[{ value: 'xtls-rprx-vision', label: 'xtls-rprx-vision' }]}
+            />
           </Form.Item>
                     <Form.Item
             name="decryption"
@@ -1202,13 +1208,9 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
-      {TRANSPORT_PROTOCOLS.has(protocol) && (
-        <Form.Item noStyle shouldUpdate={(a, b) => a.transport_layer !== b.transport_layer}>
-          {({ getFieldValue }) => {
-            const layer = getFieldValue('transport_layer') || 'raw';
-            return (
-              <>
-                {layer === 'ws' && (
+      {sec('stream') && TRANSPORT_PROTOCOLS.has(protocol) && (
+        <>
+                {transportLayer === 'ws' && (
                   <>
                   <Form.Item name="ws-path" label={t('listeners.wsPath')} tooltip={fieldTip(t, 'listeners.wsPathHint')} rules={[{ required: true }]}>
                     <Input placeholder="/ws" />
@@ -1222,7 +1224,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                   </Form.Item>
                   </>
                 )}
-                {layer === 'grpc' && (
+                {transportLayer === 'grpc' && (
                   <>
                     <Form.Item name="grpc-service-name" label={t('listeners.grpcServiceName')} tooltip={fieldTip(t, 'listeners.grpcHint')} rules={[{ required: true }]}>
                       <Input placeholder="GunService" />
@@ -1247,7 +1249,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                     </Form.Item>
                   </>
                 )}
-                {layer === 'xhttp' && XHTTP_PROTOCOLS.has(protocol) && (
+                {transportLayer === 'xhttp' && XHTTP_PROTOCOLS.has(protocol) && (
                   <>
                     <Form.Item name="xhttp_path" label={t('listeners.xhttpPath')} rules={[{ required: true }]} tooltip={fieldTip(t, 'listeners.xhttp_pathHint')}>
                       <Input placeholder="/" />
@@ -1260,13 +1262,10 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                     </Form.Item>
                   </>
                 )}
-              </>
-            );
-          }}
-        </Form.Item>
+        </>
       )}
 
-      {protocol === 'trojan' && (
+      {sec('protocol') && protocol === 'trojan' && (
         <EnableSection name="ss_option_enabled" label={t('listeners.sectionSSOption')}>
           <Form.Item name="ss_option_method" label={t('listeners.ssOptionMethod')} tooltip={fieldTip(t, 'listeners.ss_option_methodHint')}>
             <Select
@@ -1280,10 +1279,10 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </EnableSection>
       )}
 
-      {protocol === 'hysteria2' && (
+      {sec('protocol') && protocol === 'hysteria2' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
-          <Form.Item name="up" label={t('listeners.up')} tooltip={fieldTip(t, 'listeners.bandwidthHint')}>
+          <Form.Item name="up"label={t('listeners.up')} tooltip={fieldTip(t, 'listeners.bandwidthHint')}>
             <Input placeholder="100 Mbps" />
           </Form.Item>
           <Form.Item name="down" label={t('listeners.down')} tooltip={fieldTip(t, 'listeners.bandwidthHint')}>
@@ -1341,7 +1340,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
-      {(protocol === 'tuic' || protocol === 'tuic-v4' || protocol === 'tuic-v5') && (
+      {sec('protocol') && (protocol === 'tuic' || protocol === 'tuic-v4' || protocol === 'tuic-v5') && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
           {(protocol === 'tuic-v4') && (
@@ -1370,7 +1369,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
-      {protocol === 'shadowquic' && (
+      {sec('protocol') && protocol === 'shadowquic' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
           <Form.Item name="alpn" label={t('listeners.alpn')} tooltip={fieldTip(t, 'listeners.alpnHint')}>
@@ -1418,7 +1417,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
-      {protocol === 'anytls' && (
+      {sec('protocol') && protocol === 'anytls' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
           <Form.Item name="padding-scheme" label={t('listeners.paddingScheme')} tooltip={fieldTip(t, 'listeners.padding-schemeHint')}>
@@ -1427,7 +1426,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
-      {protocol === 'mieru' && (
+      {sec('protocol') && protocol === 'mieru' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
           <Form.Item name="transport" label={t('listeners.transport')} rules={[{ required: true }]} tooltip={fieldTip(t, 'listeners.transportHint')}>
@@ -1442,7 +1441,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
-      {protocol === 'sudoku' && (
+      {sec('protocol') && protocol === 'sudoku' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
           <Form.Item name="key" label={t('listeners.sudokuKey')} tooltip={t('listeners.sudokuKeyHint')}>
@@ -1495,7 +1494,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
-      {protocol === 'trusttunnel' && (
+      {sec('protocol') && protocol === 'trusttunnel' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
           <Form.Item name="network" label={t('listeners.network')} tooltip={fieldTip(t, 'listeners.networkHint')}>
@@ -1511,6 +1510,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- TLS certificates (always-TLS protocols, or optional security_layer=tls) ---- */}
+      {sec('security') && (
       <Form.Item noStyle shouldUpdate={(a, b) => a.security_layer !== b.security_layer}>
         {({ getFieldValue }) => {
           const layer = getFieldValue('security_layer');
@@ -1561,9 +1561,10 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           );
         }}
       </Form.Item>
+      )}
 
       {/* ---- Reality ---- */}
-      {REALITY_PROTOCOLS.has(protocol) && (
+      {sec('security') && REALITY_PROTOCOLS.has(protocol) && (
         <Form.Item noStyle shouldUpdate={(prev, cur) => prev.security_layer !== cur.security_layer}>
           {({ getFieldValue }) => getFieldValue('security_layer') === 'reality' ? <Card size="small" title={t('listeners.sectionReality')} style={{ marginBottom: 16 }}>
           <RealityTargetFields autoSelect={autoSelectReality} />
@@ -1581,7 +1582,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- tlsmirror (VMess) ---- */}
-      {TLSMIRROR_PROTOCOLS.has(protocol) && (
+      {sec('security') && TLSMIRROR_PROTOCOLS.has(protocol) && (
         <EnableSection
           name="tlsmirror_enabled"
           label={t('listeners.sectionTlsMirror') || 'TLS Mirror'}
@@ -1649,7 +1650,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- simple-obfs (SS) ---- */}
-      {SIMPLE_OBFS_PROTOCOLS.has(protocol) && (
+      {sec('protocol') && SIMPLE_OBFS_PROTOCOLS.has(protocol) && (
         <EnableSection name="simple_obfs_enabled" label={t('listeners.sectionSimpleObfs')}>
           <Form.Item name="simple_obfs_mode" label={t('listeners.simpleObfsMode')} tooltip={fieldTip(t, 'listeners.simple_obfs_modeHint')}>
             <Select options={[{ value: 'http', label: 'http' }, { value: 'tls', label: 'tls' }]} />
@@ -1658,7 +1659,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- shadow-tls ---- */}
-      {WRAPPER_TLS_PROTOCOLS.has(protocol) && (
+      {sec('security') && WRAPPER_TLS_PROTOCOLS.has(protocol) && (
         <EnableSection
           name="shadow_tls_enabled"
           label={t('listeners.sectionShadowTLS')}
@@ -1707,7 +1708,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- res-tls ---- */}
-      {WRAPPER_TLS_PROTOCOLS.has(protocol) && (
+      {sec('security') && WRAPPER_TLS_PROTOCOLS.has(protocol) && (
         <EnableSection name="res_tls_enabled" label={t('listeners.sectionResTLS')} hint={t('listeners.resTlsHint')}>
           <Form.Item name="res_tls_dest" label={t('listeners.resTlsDest')} tooltip={fieldTip(t, 'listeners.res_tls_destHint')}>
             <Input placeholder="www.example.com:443" />
@@ -1731,7 +1732,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- jls-config ---- */}
-      {WRAPPER_TLS_PROTOCOLS.has(protocol) && (
+      {sec('security') && WRAPPER_TLS_PROTOCOLS.has(protocol) && (
         <EnableSection name="jls_enabled" label={t('listeners.sectionJLS')} hint={t('listeners.jlsHint')}>
           <Form.Item name="jls_dest" label={t('listeners.jlsDest')} tooltip={fieldTip(t, 'listeners.jls_destHint')}>
             <Input placeholder="www.example.com:443" />
@@ -1773,7 +1774,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- mux-option ---- */}
-      {MUX_PROTOCOLS.has(protocol) && (
+      {sec('protocol') && MUX_PROTOCOLS.has(protocol) && (
         <EnableSection name="mux_enabled" label={t('listeners.sectionMux')}>
           <Form.Item name="mux_padding" label={t('listeners.muxPadding')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.mux_paddingHint')}>
             <Switch />
@@ -1799,7 +1800,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- kcp-tun (SS) ---- */}
-      {KCP_TUN_PROTOCOLS.has(protocol) && (
+      {sec('stream') && KCP_TUN_PROTOCOLS.has(protocol) && (
         <EnableSection name="kcp_tun_enabled" label={t('listeners.sectionKcpTun')}>
           <Form.Item name="kcp_tun_key" label={t('listeners.kcpTunKey')} tooltip={fieldTip(t, 'listeners.kcp_tun_keyHint')}>
             <Input.Password />
@@ -1838,7 +1839,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       {/* XHTTP path/host/mode are under transport_layer === 'xhttp' */}
 
       {/* ---- mkcp (VMess) ---- */}
-      {MKCP_PROTOCOLS.has(protocol) && (
+      {sec('stream') && MKCP_PROTOCOLS.has(protocol) && (
         <EnableSection name="mkcp_enabled" label={t('listeners.sectionMkcp')} hint={t('listeners.mkcpExclusiveHint') || 'Requires TCP transport; exclusive with WS/gRPC/Mekya. Enabling clears other transports on save.'}>
           <Form.Item name="mkcp_mtu" label="MTU" tooltip={fieldTip(t, 'listeners.mkcp_mtuHint')}>
             <InputNumber min={0} style={{ width: '100%' }} placeholder="1350" />
@@ -1873,7 +1874,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </EnableSection>
       )}
 
-      {MEKYA_PROTOCOLS.has(protocol) && (
+      {sec('stream') && MEKYA_PROTOCOLS.has(protocol) && (
         <EnableSection name="mekya_enabled" label={t('listeners.sectionMekya')} hint={t('listeners.mekyaExclusiveHint') || 'Requires TCP transport; exclusive with WS/gRPC/mKCP. Enabling clears other transports on save.'}>
           <Form.Item name="mekya_max_write_size" label={t('listeners.mekyaMaxWriteSize')} tooltip={fieldTip(t, 'listeners.mekyaMaxWriteSizeHint')}>
             <InputNumber min={0} style={{ width: '100%' }} placeholder="10485760" />
@@ -1929,7 +1930,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- jls-upstream (ShadowQUIC) ---- */}
-      {protocol === 'shadowquic' && (
+      {sec('security') && protocol === 'shadowquic' && (
         <EnableSection name="jls_upstream_enabled" label={t('listeners.sectionJlsUpstream')}>
           <Form.Item name="jls_upstream_addr" label={t('listeners.jlsUpstreamAddr')} tooltip={fieldTip(t, 'listeners.jls_upstream_addrHint')}>
             <Input placeholder="www.example.com:443" />
@@ -1947,7 +1948,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- realm-opts (Hysteria2) ---- */}
-      {protocol === 'hysteria2' && (
+      {sec('security') && protocol === 'hysteria2' && (
         <EnableSection name="realm_enabled" label={t('listeners.sectionRealm')}>
           <Form.Item name="realm_server_url" label={t('listeners.realmServerUrl')} tooltip={fieldTip(t, 'listeners.realm_server_urlHint')}>
             <Input />

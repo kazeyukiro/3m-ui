@@ -1447,3 +1447,49 @@ html.dark .app-header-bar,
     border-radius: 12px;
   }
 }
+
+/* ---- Add/Edit inbound: 3x-ui-style right-aligned label column ------------
+   The dialog keeps AntD's vertical layout for the dense Protocol/Stream/
+   Security tabs; only the Basics tab switches to a label-left row so it
+   matches the reference layout. AntD 6 injects its form styles at runtime
+   (after this file), so the overrides have to win on specificity and use
+   !important on the flex/width declarations that AntD also sets. */
+.ant-modal .inbound-basics .ant-form-item-row {
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center;
+}
+.ant-modal .inbound-basics .ant-form-item-label {
+  flex: 0 0 176px !important;
+  width: 176px !important;
+  max-width: 176px !important;
+  padding-right: 16px !important;
+  text-align: right !important;
+}
+.ant-modal .inbound-basics .ant-form-item-label > label {
+  width: 100%;
+  height: auto;
+  justify-content: flex-end;
+}
+.ant-modal .inbound-basics .ant-form-item-control {
+  flex: 1 1 0% !important;
+  width: auto !important;
+  max-width: none !important;
+  min-width: 0;
+}
+@media (max-width: 575px) {
+  .ant-modal .inbound-basics .ant-form-item-row {
+    flex-direction: column !important;
+    align-items: stretch;
+  }
+  .ant-modal .inbound-basics .ant-form-item-label {
+    flex: none !important;
+    width: auto !important;
+    max-width: none !important;
+    padding-right: 0 !important;
+    text-align: left !important;
+  }
+  .ant-modal .inbound-basics .ant-form-item-label > label {
+    justify-content: flex-start;
+  }
+}
