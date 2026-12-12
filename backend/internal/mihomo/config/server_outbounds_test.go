@@ -289,7 +289,7 @@ func TestServerOutboundRejectsInvalidDefinitions(t *testing.T) {
 }
 
 func TestServerOutboundSnellUserKeyAndXHTTPWindow(t *testing.T) {
-	_, request := outboundTestAPI(t)
+	db, request := outboundTestAPI(t)
 	for _, proxy := range []string{
 		`{"name":"s4","type":"snell","server":"s","port":443,"psk":"0123456789ab","version":4,"userkey":"u"}`,
 		`{"name":"s6","type":"snell","server":"s","port":443,"psk":"0123456789ab","version":6,"userkey":"` + strings.Repeat("x", 256) + `"}`,
@@ -299,6 +299,26 @@ func TestServerOutboundSnellUserKeyAndXHTTPWindow(t *testing.T) {
 	}
 	request("POST", "/config/server-outbounds", `{"proxy":{"name":"s6","type":"snell","server":"s","port":443,"psk":"0123456789ab","version":6,"userkey":"client-a"},"enabled":true}`, 201)
 	request("POST", "/config/server-outbounds", `{"proxy":{"name":"vwin","type":"vless","server":"s","port":443,"uuid":"11111111-1111-1111-1111-111111111111","network":"xhttp","xhttp-opts":{"max-receive-buffer-per-stream":8388608}},"enabled":true}`, 201)
+
+	cfg := generatedOutboundConfig(t, db)
+	proxies := cfg["proxies"].([]interface{})
+	var snell, vless map[string]interface{}
+	for _, p := range proxies {
+		m := p.(map[string]interface{})
+		switch m["name"] {
+		case "s6":
+			snell = m
+		case "vwin":
+			vless = m
+		}
+	}
+	if snell == nil || snell["userkey"] != "client-a" {
+		t.Fatalf("generated Snell outbound lost userkey: %v", snell)
+	}
+	xhttp, _ := vless["xhttp-opts"].(map[string]interface{})
+	if got, ok := optionNumber(xhttp["max-receive-buffer-per-stream"]); xhttp == nil || !ok || got != 8388608 {
+		t.Fatalf("generated VLESS outbound lost the XHTTP window: %v", vless)
+	}
 }
 
 func TestExistingManualWARPCanBeRenamed(t *testing.T) {
