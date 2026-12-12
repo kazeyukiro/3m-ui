@@ -10,7 +10,7 @@
 
 > **稳定版优先：** 默认安装和更新只使用正式 Release。预发布需要主动选择。完整安装包及 Docker 镜像包含固定版本的 Mihomo；详见 [安装、升级与恢复](https://3m-ui.top/guide/install)。
 
-轻量、自托管，用于在 Linux 上管理 [Mihomo](https://github.com/MetaCubeX/mihomo) Listener、用户、订阅与运行状态。
+3m-ui 是自托管的 Web 面板，用于在 Linux 上管理 [Mihomo](https://github.com/MetaCubeX/mihomo) 的 Listener、用户、订阅和运行状态。面板、前端资源与 SQLite 驱动编译为单个 Go 二进制，不依赖外部数据库服务。
 
 [![Go](https://img.shields.io/github/go-mod/go-version/kazeyukiro/3m-ui?filename=backend%2Fgo.mod)](./backend/go.mod)
 <a href="https://linux.do" alt="LINUX DO">
@@ -58,12 +58,12 @@
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-完整安装支持 Linux amd64 / arm64，自动安装面板、配套 Mihomo 和系统服务。首次配置和管理员密码由程序统一生成；配置已存在时保持原值。其他架构可使用独立二进制和自行准备的内核，见 [详细安装说明](https://3m-ui.top/guide/install)。
+完整安装支持 Linux amd64 / arm64，自动安装面板、配套 Mihomo 和系统服务。首次配置和管理员密码由程序统一生成；配置已存在时保持原值。其他架构可使用独立二进制和自行准备的内核，见 [详细安装说明](https://3m-ui.top/guide/install)。安装结束时打印的地址带有随机路径前缀；忘记时可用 `3m-ui status` 查看。
 
 安装完成后：
 
 ```text
-面板地址   http://SERVER_IP:8080/
+面板地址   http://SERVER_IP:8080/<web_path>/
 默认账号   admin
 初始密码   安装时随机生成并显示一次，首次登录必须修改
 管理命令   3m-ui

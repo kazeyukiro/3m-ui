@@ -10,7 +10,7 @@
 
 > **穩定版優先：** 預設安裝與更新僅使用正式 Release。預發布需要主動選擇。完整安裝包及 Docker 映像包含固定版本的 Mihomo；詳見 [安裝、升級與還原](https://3m-ui.top/guide/install)。
 
-輕量、自託管，用於在 Linux 上管理 [Mihomo](https://github.com/MetaCubeX/mihomo) Listener、使用者、訂閱與執行狀態。
+3m-ui 是自託管的 Web 面板，用於在 Linux 上管理 [Mihomo](https://github.com/MetaCubeX/mihomo) 的 Listener、使用者、訂閱與執行狀態。面板、前端資源與 SQLite 驅動編譯為單一 Go 二進位，不依賴外部資料庫服務。
 
 [![Go](https://img.shields.io/github/go-mod/go-version/kazeyukiro/3m-ui?filename=backend%2Fgo.mod)](../../backend/go.mod)
 > 文件：[https://3m-ui.top/docs/](https://3m-ui.top/docs/) · 官網：[https://3m-ui.top/](https://3m-ui.top/)
@@ -60,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/insta
 安裝完成後：
 
 ```text
-面板地址   http://SERVER_IP:8080/
+面板地址   http://SERVER_IP:8080/<web_path>/
 默认账号   admin
 初始密码   安装时随机生成并显示一次，首次登录必须修改
 管理命令   3m-ui

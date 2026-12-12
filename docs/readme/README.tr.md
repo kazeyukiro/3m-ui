@@ -60,7 +60,7 @@ Tam kurulum Linux amd64 / arm64 destekler; paneli, eşlik eden Mihomo'yu ve sist
 Kurulum tamamlandıktan sonra:
 
 ```text
-面板地址   http://SERVER_IP:8080/
+面板地址   http://SERVER_IP:8080/<web_path>/
 默认账号   admin
 初始密码   安装时随机生成并显示一次，首次登录必须修改
 管理命令   3m-ui
