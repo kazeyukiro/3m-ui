@@ -288,6 +288,19 @@ func TestServerOutboundRejectsInvalidDefinitions(t *testing.T) {
 	request("PATCH", "/config/server-routing", `{"proxyGroups":[{"name":"edge","type":"select","proxies":["DIRECT"]}]}`, 400)
 }
 
+func TestServerOutboundSnellUserKeyAndXHTTPWindow(t *testing.T) {
+	_, request := outboundTestAPI(t)
+	for _, proxy := range []string{
+		`{"name":"s4","type":"snell","server":"s","port":443,"psk":"0123456789ab","version":4,"userkey":"u"}`,
+		`{"name":"s6","type":"snell","server":"s","port":443,"psk":"0123456789ab","version":6,"userkey":"` + strings.Repeat("x", 256) + `"}`,
+		`{"name":"vneg","type":"vless","server":"s","port":443,"uuid":"11111111-1111-1111-1111-111111111111","network":"xhttp","xhttp-opts":{"max-receive-buffer-per-stream":-1}}`,
+	} {
+		request("POST", "/config/server-outbounds", `{"proxy":`+proxy+`,"enabled":true}`, 400)
+	}
+	request("POST", "/config/server-outbounds", `{"proxy":{"name":"s6","type":"snell","server":"s","port":443,"psk":"0123456789ab","version":6,"userkey":"client-a"},"enabled":true}`, 201)
+	request("POST", "/config/server-outbounds", `{"proxy":{"name":"vwin","type":"vless","server":"s","port":443,"uuid":"11111111-1111-1111-1111-111111111111","network":"xhttp","xhttp-opts":{"max-receive-buffer-per-stream":8388608}},"enabled":true}`, 201)
+}
+
 func TestExistingManualWARPCanBeRenamed(t *testing.T) {
 	db, request := outboundTestAPI(t)
 	legacy := DefaultServerRouting()

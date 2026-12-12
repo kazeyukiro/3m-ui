@@ -122,6 +122,28 @@ func validateOutbound(p ProxyEntry, sr ServerRoutingConfig, previous string) err
 	if p.Type == "wireguard" && optionString("ip") == "" && optionString("ipv6") == "" {
 		return invalid("WireGuard requires ip or ipv6")
 	}
+	if p.Type == "snell" {
+		if userKey := optionString("userkey"); userKey != "" {
+			if len(userKey) > 255 {
+				return invalid("Snell userkey must be at most 255 bytes")
+			}
+			if version, ok := optionNumber(p.Options["version"]); !ok || version != 6 {
+				return invalid("Snell userkey is only supported on version 6")
+			}
+		}
+	}
+	if p.Type == "vless" {
+		if xhttp, ok := p.Options["xhttp-opts"].(map[string]interface{}); ok {
+			for _, opts := range []map[string]interface{}{xhttp, nestedOptions(xhttp, "download-settings")} {
+				if raw, present := opts["max-receive-buffer-per-stream"]; present && raw != nil {
+					n, ok := optionNumber(raw)
+					if !ok || n < 0 || n > 2147483647 {
+						return invalid("xhttp max-receive-buffer-per-stream must be between 0 and 2147483647 bytes")
+					}
+				}
+			}
+		}
+	}
 	if p.Options["dialer-proxy"] == p.Name {
 		return invalid("dialer-proxy cannot reference itself")
 	}
@@ -145,6 +167,29 @@ func rejectManagedWARP(db *gorm.DB, name string) error {
 		return fmt.Errorf("%w: WARP is managed in Settings", ErrInvalidOutbound)
 	}
 	return nil
+}
+
+func optionNumber(value interface{}) (int64, bool) {
+	switch v := value.(type) {
+	case int:
+		return int64(v), true
+	case int64:
+		return v, true
+	case float64:
+		if v != float64(int64(v)) {
+			return 0, false
+		}
+		return int64(v), true
+	case string:
+		n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+		return n, err == nil
+	}
+	return 0, false
+}
+
+func nestedOptions(opts map[string]interface{}, key string) map[string]interface{} {
+	child, _ := opts[key].(map[string]interface{})
+	return child
 }
 
 func validateOutboundEndpoint(server, port interface{}) error {
