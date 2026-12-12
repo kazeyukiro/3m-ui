@@ -27,6 +27,7 @@ func TestVisualDNSRoundTripAndGeneration(t *testing.T) {
 		"nameserverPolicy": {"+.lan": "system", "rule-set:cn": ["223.5.5.5", "tls://1.1.1.1"]},
 		"fakeIPRange": "198.18.0.1/16", "fakeIPRange6": "fdfe:dcba:9876::1/64",
 		"fakeIPFilterMode": "rule", "fakeIPFilter": ["DOMAIN,example.com,real-ip", "MATCH,fake-ip"],
+		"fakeIPDisableMapping": true,
 		"fakeIPTTL": 1,
 		"fallbackFilter": {"geoip": false, "geoipCode": "CN", "geosite": ["gfw"], "ipcidr": ["240.0.0.0/4"], "domain": ["+.example.com"]}
 	}`
@@ -85,6 +86,7 @@ fake-ip-range: 198.18.0.1/16
 fake-ip-range6: fdfe:dcba:9876::1/64
 fake-ip-filter-mode: rule
 fake-ip-filter: ['DOMAIN,example.com,real-ip', 'MATCH,fake-ip']
+fake-ip-disable-mapping: true
 fake-ip-ttl: 1
 fallback-filter:
   geoip: false

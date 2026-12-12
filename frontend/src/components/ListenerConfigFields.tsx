@@ -487,7 +487,7 @@ export function formValuesToConfig(
         const ver = toInt(values.version);
         if (ver !== undefined) set('version', ver);
         // mihomo v1.19.34: `mode` is a Snell v6-only field.
-        set('mode', values.snell_mode);
+        if (ver === 6) set('mode', values.snell_mode);
         // v6 replaces the simple-obfs layer; http/tls obfs is rejected there.
         if (ver !== 6) {
           const mode = typeof values.obfs_opts_mode === 'string' ? values.obfs_opts_mode.trim() : '';
@@ -1129,41 +1129,73 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       {sec('protocol') && protocol === 'snell' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
-          <Form.Item name="psk" label={t('listeners.psk')} tooltip={fieldTip(t, 'listeners.pskHint')}>
-            <Input.Password placeholder="auto" addonAfter={<Button type="link" size="small" onClick={async () => { const d = await generateMaterial({ kind: 'password' }); form.setFieldsValue({ psk: d.password }); }}>{t('common.generate') || 'Generate'}</Button>} />
-          </Form.Item>
-          <Form.Item name="version" label={t('listeners.snellVersion')} initialValue={4} tooltip={fieldTip(t, 'listeners.versionHint')}>
-            <Select options={[1, 2, 3, 4, 5, 6].map((v) => ({ value: v, label: String(v) }))} />
-          </Form.Item>
-          <Form.Item name="snell_mode" label={t('listeners.snellMode')} tooltip={fieldTip(t, 'listeners.snellModeHint', 'Snell v6 only: default / unshaped / unsafe-raw.')}>
-            <Select allowClear options={[{ value: 'default', label: 'default' }, { value: 'unshaped', label: 'unshaped' }, { value: 'unsafe-raw', label: 'unsafe-raw' }]} />
-          </Form.Item>
-          <Form.Item noStyle dependencies={['version']}>
-            {({ getFieldValue }) => (Number(getFieldValue('version')) === 6 ? (
-              <Alert type="warning" showIcon style={{ marginBottom: 8 }} title={t('listeners.snellV6Hint') || 'Snell version 6 does not support obfs-opts http/tls and requires a psk of 12 to 255 bytes.'} />
-            ) : null)}
-          </Form.Item>
-          <Form.Item name="obfs_opts_mode" label={t('listeners.obfsOptsMode')} tooltip={fieldTip(t, 'listeners.obfsOptsHint', 'Leave both empty to disable. Mode and host must be set together.')}>
-            <Select allowClear options={[{ value: 'http', label: 'http' }, { value: 'tls', label: 'tls' }]} />
-          </Form.Item>
           <Form.Item
-            name="obfs_opts_host"
-            label={t('listeners.obfsOptsHost')}
-            dependencies={['obfs_opts_mode']}
-            tooltip={fieldTip(t, 'listeners.obfs_opts_hostHint')}
+            name="psk"
+            label={t('listeners.psk')}
+            tooltip={fieldTip(t, 'listeners.pskHint')}
             rules={[
               ({ getFieldValue }) => ({
                 validator(_, value) {
-                  const mode = getFieldValue('obfs_opts_mode');
-                  if (mode && !String(value || '').trim()) {
-                    return Promise.reject(new Error(t('listeners.obfsOptsHostRequired') || 'Host is required when obfs mode is set'));
+                  const psk = String(value || '');
+                  if (!psk.trim()) {
+                    return Promise.reject(new Error(t('listeners.pskRequired') || 'PSK is required'));
+                  }
+                  if (Number(getFieldValue('version')) === 6) {
+                    const bytes = new TextEncoder().encode(psk).length;
+                    if (bytes < 12 || bytes > 255) {
+                      return Promise.reject(new Error(t('listeners.snellPskLength') || 'Snell v6 requires a PSK of 12 to 255 bytes'));
+                    }
                   }
                   return Promise.resolve();
                 },
               }),
             ]}
           >
-            <Input placeholder="www.example.com" />
+            <Input.Password placeholder="auto" addonAfter={<Button type="link" size="small" onClick={async () => { const d = await generateMaterial({ kind: 'password' }); form.setFieldsValue({ psk: d.password }); }}>{t('common.generate') || 'Generate'}</Button>} />
+          </Form.Item>
+          <Form.Item name="version" label={t('listeners.snellVersion')} initialValue={4} tooltip={fieldTip(t, 'listeners.versionHint')}>
+            <Select
+              options={[1, 2, 3, 4, 5, 6].map((v) => ({ value: v, label: String(v) }))}
+              onChange={(v) => {
+                // `mode` exists only on v6, obfs only below v6. Clear the other
+                // side so switching versions cannot carry a field the core rejects.
+                if (Number(v) === 6) form.setFieldsValue({ snell_mode: 'default', obfs_opts_mode: undefined, obfs_opts_host: undefined });
+                else form.setFieldsValue({ snell_mode: undefined });
+              }}
+            />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(prev, cur) => prev.version !== cur.version}>
+            {({ getFieldValue }) => {
+              const v6 = Number(getFieldValue('version')) === 6;
+              return <>
+                <Form.Item name="snell_mode" label={t('listeners.snellMode')} tooltip={fieldTip(t, 'listeners.snellModeHint', 'Snell v6 only: default / unshaped / unsafe-raw.')}>
+                  <Select disabled={!v6} allowClear options={[{ value: 'default', label: 'default' }, { value: 'unshaped', label: 'unshaped' }, { value: 'unsafe-raw', label: 'unsafe-raw' }]} />
+                </Form.Item>
+                {v6 && <Alert type="warning" showIcon style={{ marginBottom: 8 }} title={t('listeners.snellV6Hint') || 'Snell version 6 does not support obfs-opts http/tls and requires a psk of 12 to 255 bytes.'} />}
+                <Form.Item name="obfs_opts_mode" label={t('listeners.obfsOptsMode')} tooltip={fieldTip(t, 'listeners.obfsOptsHint', 'Leave both empty to disable. Mode and host must be set together.')}>
+                  <Select disabled={v6} allowClear options={[{ value: 'http', label: 'http' }, { value: 'tls', label: 'tls' }]} />
+                </Form.Item>
+                <Form.Item
+                  name="obfs_opts_host"
+                  label={t('listeners.obfsOptsHost')}
+                  dependencies={['obfs_opts_mode']}
+                  tooltip={fieldTip(t, 'listeners.obfs_opts_hostHint')}
+                  rules={[
+                    ({ getFieldValue: get }) => ({
+                      validator(_, value) {
+                        const mode = get('obfs_opts_mode');
+                        if (mode && !String(value || '').trim()) {
+                          return Promise.reject(new Error(t('listeners.obfsOptsHostRequired') || 'Host is required when obfs mode is set'));
+                        }
+                        return Promise.resolve();
+                      },
+                    }),
+                  ]}
+                >
+                  <Input disabled={v6} placeholder="www.example.com" />
+                </Form.Item>
+              </>;
+            }}
           </Form.Item>
         </>
       )}

@@ -33,7 +33,10 @@ func ValidateListenerConfig(protocol, raw string) error {
 		"proxy": {}, "rule": {}, "enabled": {}, "status": {}, "tls": {}, "udp": {},
 		"routing-mark": {},
 	}
-	return validateListenerObject(schema, values, "", reserved)
+	if err := validateListenerObject(schema, values, "", reserved); err != nil {
+		return err
+	}
+	return validateListenerSemantics(protocol, values)
 }
 
 func validateListenerObject(schema ListenerSchema, values map[string]interface{}, prefix string, reserved map[string]struct{}) error {

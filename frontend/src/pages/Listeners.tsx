@@ -181,6 +181,14 @@ const Listeners: React.FC = () => {
       const previous = editing ? parseConfig(editing.config) : null;
       const cap = capabilities ? protocolCapability(capabilities, proto) : undefined;
       const config = useCapabilityForm && cap ? { ...formValuesToConfig(proto, values, previous), ...capabilityFormToConfig(proto, values, cap) } : formValuesToConfig(proto, values, previous);
+      // The core rejects more than one TLS wrapper, so refuse here while the
+      // relevant switches are on screen instead of failing on apply.
+      const wrappers = ['shadow-tls', 'res-tls', 'jls-config'].filter((key) => (config as any)[key]?.enable === true);
+      if (wrappers.length > 1) {
+        setFormTab('security');
+        message.error(t('listeners.wrappersExclusive') || 'shadow-tls, res-tls and jls-config are mutually exclusive');
+        return;
+      }
       const payload: Partial<Listener> = { name: String(values.name).trim(), protocol: proto, port: String(values.port).trim(), bind_address: values.bind_address || '0.0.0.0', enabled: values.enabled !== false, udp: protocolSupportsUDP(proto) ? !!values.udp : false, config: JSON.stringify(config), public_host: values.public_host || '', public_port: values.public_port || '', access_sni: (proto === 'http' || proto === 'socks') ? '' : (values.access_sni || ''), client_fingerprint: (proto === 'http' || proto === 'socks') ? '' : (values.client_fingerprint || ''), access_alpn: (proto === 'http' || proto === 'socks') ? '' : (values.access_alpn || ''), traffic_multiplier: values.traffic_multiplier != null && values.traffic_multiplier !== '' ? Number(values.traffic_multiplier) : 1 };
       let saved: Listener;
       if (editing) {
@@ -515,6 +523,9 @@ const columns = [
                       layerDefaults['reality-config.dest'] = 'www.microsoft.com:443';
                     }
                     form.setFieldsValue({ ...keep, protocol: nextProto, ...layerDefaults });
+                    // Official Snell listener defaults udp to true (UDP over TCP tunnel);
+                    // the shared form default stays off for the other protocols.
+                    if (nextProto === 'snell' && !editing) form.setFieldsValue({ udp: true });
                   }} /></Form.Item>
                   <Form.Item name="bind_address" label={t('listeners.bindAddress')} initialValue="0.0.0.0" tooltip={t('listeners.bindAddressTip')}><Input placeholder={t('listeners.addressPlaceholder', 'Leave blank to listen on all IPs')} /></Form.Item>
                   <Form.Item name="port" label={t('listeners.port')} tooltip={t('listeners.portHint')} rules={[{ required: true, whitespace: true, message: t('listeners.portRequired') }, { validator: async (_, v) => { const s = String(v || '').trim(); if (!s) return Promise.resolve(); if (!/^\d{1,5}([,-]\d{1,5})*$/.test(s.replace(/\s/g, ''))) return Promise.reject(new Error(t('listeners.portFormat'))); return Promise.resolve(); } }]}><Input placeholder="443" addonAfter={!editing ? <Button type="link" size="small" onClick={regeneratePort}>{t('listeners.randomPort')}</Button> : undefined} /></Form.Item>

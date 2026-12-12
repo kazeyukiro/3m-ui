@@ -32,6 +32,7 @@ type VisualDNS struct {
 	FakeIPRange6                 string                   `json:"fakeIPRange6,omitempty" yaml:"fake-ip-range6,omitempty"`
 	FakeIPFilterMode             string                   `json:"fakeIPFilterMode,omitempty" yaml:"fake-ip-filter-mode,omitempty"`
 	FakeIPFilter                 []string                 `json:"fakeIPFilter,omitempty" yaml:"fake-ip-filter,omitempty"`
+	FakeIPDisableMapping         *bool                    `json:"fakeIPDisableMapping,omitempty" yaml:"fake-ip-disable-mapping,omitempty"`
 	FakeIPTTL                    *uint32                  `json:"fakeIPTTL,omitempty" yaml:"fake-ip-ttl,omitempty"`
 	FallbackFilter               *VisualDNSFallbackFilter `json:"fallbackFilter,omitempty" yaml:"fallback-filter,omitempty"`
 	FallbackLazyQuery            *bool                    `json:"fallbackLazyQuery,omitempty" yaml:"fallback-lazy-query,omitempty"`

@@ -14,9 +14,9 @@ export default function DNSSettingsFields() {
     </Col>
   );
   const choice = (name: string, options: string[]) => field(name, <Select allowClear placeholder={t('config.dnsDefaultValue')} options={options.map(value => ({ value, label: value }))} />);
-  const boolean = (name: string) => field(name,
+  const boolean = (name: string, extra?: string) => field(name,
     <Select allowClear placeholder={t('config.dnsDefaultValue')} options={[{ value: 'true', label: t('common.enabled') }, { value: 'false', label: t('common.disabled') }]} />,
-    { getValueProps: value => ({ value: value == null ? undefined : String(value) }), getValueFromEvent: value => value === undefined ? undefined : value === 'true' });
+    { extra, getValueProps: value => ({ value: value == null ? undefined : String(value) }), getValueFromEvent: value => value === undefined ? undefined : value === 'true' });
   const list = (name: string, hint = t('config.dnsListHint'), wide = false) => field(name,
     <Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} spellCheck={false} />,
     { extra: hint, getValueProps: (value?: string[]) => ({ value: value?.join('\n') ?? '' }), getValueFromEvent: event => event.target.value.split(/\r?\n/).map((line: string) => line.trim()) }, wide);
@@ -55,6 +55,7 @@ export default function DNSSettingsFields() {
         {field('fakeIPRange', <Input placeholder="198.18.0.1/16" />)}
         {field('fakeIPRange6', <Input placeholder="fdfe:dcba:9876::1/64" />)}
         {choice('fakeIPFilterMode', ['blacklist', 'whitelist', 'rule'])}
+        {boolean('fakeIPDisableMapping', t('config.dnsFakeIPDisableMappingHint'))}
         {field('fakeIPTTL', <InputNumber min={0} max={4294967295} precision={0} style={{ width: '100%' }} />, { extra: t('config.dnsTTLHint') })}
         {list('fakeIPFilter', t('config.dnsFakeIPHint'), true)}
       </Row> },
