@@ -114,7 +114,7 @@ const Listeners: React.FC = () => {
     if (port) form.setFieldsValue({ port });
   };
 
-  const openCreate = () => { setSubmitError(''); setEditing(null); setFormTab('basics'); form.resetFields(); form.setFieldsValue({ name: suggestListenerName(data.map((listener) => listener.name)), port: suggestPort(), bind_address: '0.0.0.0', enabled: true, traffic_multiplier: 1, udp: false, protocol: 'vless', transport_layer: 'raw', security_layer: 'reality', reality_enabled: true, client_fingerprint: 'chrome', flow: 'xtls-rprx-vision', reality_dest: 'www.microsoft.com:443', 'reality-config.dest': 'www.microsoft.com:443' }); setModalOpen(true); };
+  const openCreate = () => { setSubmitError(''); setEditing(null); setFormTab('basics'); form.resetFields(); form.setFieldsValue({ name: suggestListenerName(data.map((listener) => listener.name)), port: suggestPort(), bind_address: '0.0.0.0', enabled: true, traffic_multiplier: 1, udp: false, protocol: 'vless', transport_layer: 'raw', security_layer: 'reality', reality_enabled: true, client_fingerprint: 'chrome', flow: 'xtls-rprx-vision', reality_dest: 'www.un.org:443', 'reality-config.dest': 'www.un.org:443' }); setModalOpen(true); };
   const openQuick = () => {
     quickForm.resetFields();
     quickForm.setFieldsValue({ name: suggestListenerName(data.map((listener) => listener.name)), protocol: 'vless' });
@@ -519,8 +519,8 @@ const columns = [
                       // resetFields cleared the REALITY target that openCreate seeds;
                       // without it, switching away and back to VLESS failed validation
                       // on a field the user never touched.
-                      layerDefaults.reality_dest = 'www.microsoft.com:443';
-                      layerDefaults['reality-config.dest'] = 'www.microsoft.com:443';
+                      layerDefaults.reality_dest = 'www.un.org:443';
+                      layerDefaults['reality-config.dest'] = 'www.un.org:443';
                     }
                     form.setFieldsValue({ ...keep, protocol: nextProto, ...layerDefaults });
                     // Official Snell listener defaults udp to true (UDP over TCP tunnel);
