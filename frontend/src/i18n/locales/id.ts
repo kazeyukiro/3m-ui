@@ -240,6 +240,13 @@ export default {
     "coreDown": "Core berhenti, data traffic dan koneksi tidak diperbarui",
   },
   "listeners": {
+    "diagClientCert": "Sertifikat klien diagnostik",
+    "diagClientKey": "Kunci privat klien diagnostik",
+    "diagClientSection": "Sertifikat klien uji koneksi (mTLS)",
+    "diagClientHint": "Hanya digunakan oleh klien sementara pengujian koneksi untuk node mTLS; tidak pernah ditulis ke konfigurasi listener server dan tidak disertakan dalam ekspor langganan atau berbagi.",
+    "diag_client_certHint": "Sertifikat klien PEM atau jalur berkas. Harus diisi bersama kunci privat.",
+    "diag_client_keyHint": "Kunci privat klien PEM atau jalur berkas. Hanya disimpan di basis data panel.",
+    "diagClientPairRequired": "Isi sertifikat klien dan kunci privat bersamaan, atau kosongkan keduanya.",
     "subtitle": "Create and manage Mihomo inbound listeners.",
     "quickSetup": "Pengaturan cepat",
     "quickSetupHint": "Inbound sekali klik (default VLESS+REALITY). Ubah port, SNI, dan kunci di bawah bila perlu.",

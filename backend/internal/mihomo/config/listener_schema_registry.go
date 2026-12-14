@@ -1,5 +1,7 @@
 package config
 
+import "strings"
+
 // ListenerSchema is the protocol-specific allowlist used at the backend trust boundary.
 type ListenerSchema struct {
 	Protocol     string
@@ -235,4 +237,16 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 func GetMihomoListenerSchema(protocol string) (ListenerSchema, bool) {
 	schema, ok := MihomoListenerSchemas[protocol]
 	return schema, ok
+}
+
+// ListenerSupportsClientAuth reports whether the protocol's listener schema
+// accepts TLS client authentication (client-auth-type / client-auth-cert),
+// i.e. whether the node can require a client certificate for mTLS.
+func ListenerSupportsClientAuth(protocol string) bool {
+	schema, ok := GetMihomoListenerSchema(strings.ToLower(strings.TrimSpace(protocol)))
+	if !ok {
+		return false
+	}
+	_, ok = schema.Fields["client-auth-type"]
+	return ok
 }

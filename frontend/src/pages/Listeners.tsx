@@ -114,7 +114,7 @@ const Listeners: React.FC = () => {
     if (port) form.setFieldsValue({ port });
   };
 
-  const openCreate = () => { setSubmitError(''); setEditing(null); setFormTab('basics'); form.resetFields(); form.setFieldsValue({ name: suggestListenerName(data.map((listener) => listener.name)), port: suggestPort(), bind_address: '0.0.0.0', enabled: true, traffic_multiplier: 1, udp: false, protocol: 'vless', transport_layer: 'raw', security_layer: 'reality', reality_enabled: true, client_fingerprint: 'chrome', flow: 'xtls-rprx-vision', reality_dest: 'www.un.org:443', 'reality-config.dest': 'www.un.org:443' }); setModalOpen(true); };
+  const openCreate = () => { setSubmitError(''); setEditing(null); setFormTab('basics'); form.resetFields(); form.setFieldsValue({ name: suggestListenerName(data.map((listener) => listener.name)), port: suggestPort(), bind_address: '0.0.0.0', enabled: true, traffic_multiplier: 1, udp: false, protocol: 'vless', transport_layer: 'raw', security_layer: 'reality', reality_enabled: true, client_fingerprint: 'chrome', flow: 'xtls-rprx-vision', reality_dest: 'www.un.org:443', 'reality-config.dest': 'www.un.org:443', diag_client_cert: '', diag_client_key: '' }); setModalOpen(true); };
   const openQuick = () => {
     quickForm.resetFields();
     quickForm.setFieldsValue({ name: suggestListenerName(data.map((listener) => listener.name)), protocol: 'vless' });
@@ -141,7 +141,7 @@ const Listeners: React.FC = () => {
     }
   };
 
-  const openEdit = (record: Listener) => { setSubmitError(''); setEditing(record); setFormTab('basics'); form.resetFields(); form.setFieldsValue({ name: record.name, protocol: record.protocol, port: record.port, bind_address: record.bind_address || '0.0.0.0', enabled: record.enabled, udp: record.udp, public_host: (record as any).public_host || '', public_port: (record as any).public_port || '', access_sni: (record as any).access_sni || '', client_fingerprint: (record as any).client_fingerprint || 'chrome', access_alpn: (record as any).access_alpn || '', traffic_multiplier: (record as any).traffic_multiplier != null ? Number((record as any).traffic_multiplier) : 1, ...configToFormValues(record.config) }); setModalOpen(true); };
+  const openEdit = (record: Listener) => { setSubmitError(''); setEditing(record); setFormTab('basics'); form.resetFields(); form.setFieldsValue({ name: record.name, protocol: record.protocol, port: record.port, bind_address: record.bind_address || '0.0.0.0', enabled: record.enabled, udp: record.udp, public_host: (record as any).public_host || '', public_port: (record as any).public_port || '', access_sni: (record as any).access_sni || '', client_fingerprint: (record as any).client_fingerprint || 'chrome', access_alpn: (record as any).access_alpn || '', traffic_multiplier: (record as any).traffic_multiplier != null ? Number((record as any).traffic_multiplier) : 1, diag_client_cert: (record as any).diag_client_cert || '', diag_client_key: (record as any).diag_client_key || '', ...configToFormValues(record.config) }); setModalOpen(true); };
   // Validation failures inside a hidden tab are invisible: jump to the tab that
   // owns the first failing field so the red message is actually on screen.
   const tabForField = (name: string) => {
@@ -189,7 +189,7 @@ const Listeners: React.FC = () => {
         message.error(t('listeners.wrappersExclusive') || 'shadow-tls, res-tls and jls-config are mutually exclusive');
         return;
       }
-      const payload: Partial<Listener> = { name: String(values.name).trim(), protocol: proto, port: String(values.port).trim(), bind_address: values.bind_address || '0.0.0.0', enabled: values.enabled !== false, udp: protocolSupportsUDP(proto) ? !!values.udp : false, config: JSON.stringify(config), public_host: values.public_host || '', public_port: values.public_port || '', access_sni: (proto === 'http' || proto === 'socks') ? '' : (values.access_sni || ''), client_fingerprint: (proto === 'http' || proto === 'socks') ? '' : (values.client_fingerprint || ''), access_alpn: (proto === 'http' || proto === 'socks') ? '' : (values.access_alpn || ''), traffic_multiplier: values.traffic_multiplier != null && values.traffic_multiplier !== '' ? Number(values.traffic_multiplier) : 1 };
+      const payload: Partial<Listener> = { name: String(values.name).trim(), protocol: proto, port: String(values.port).trim(), bind_address: values.bind_address || '0.0.0.0', enabled: values.enabled !== false, udp: protocolSupportsUDP(proto) ? !!values.udp : false, config: JSON.stringify(config), public_host: values.public_host || '', public_port: values.public_port || '', access_sni: (proto === 'http' || proto === 'socks') ? '' : (values.access_sni || ''), client_fingerprint: (proto === 'http' || proto === 'socks') ? '' : (values.client_fingerprint || ''), access_alpn: (proto === 'http' || proto === 'socks') ? '' : (values.access_alpn || ''), traffic_multiplier: values.traffic_multiplier != null && values.traffic_multiplier !== '' ? Number(values.traffic_multiplier) : 1, diag_client_cert: String(values.diag_client_cert || '').trim(), diag_client_key: String(values.diag_client_key || '').trim() };
       let saved: Listener;
       if (editing) {
         saved = await updateListener(normalizeId(editing), payload);
@@ -522,7 +522,7 @@ const columns = [
                       layerDefaults.reality_dest = 'www.un.org:443';
                       layerDefaults['reality-config.dest'] = 'www.un.org:443';
                     }
-                    form.setFieldsValue({ ...keep, protocol: nextProto, ...layerDefaults });
+                    form.setFieldsValue({ ...keep, protocol: nextProto, ...layerDefaults, diag_client_cert: '', diag_client_key: '' });
                     // Official Snell listener defaults udp to true (UDP over TCP tunnel);
                     // the shared form default stays off for the other protocols.
                     if (nextProto === 'snell' && !editing) form.setFieldsValue({ udp: true });

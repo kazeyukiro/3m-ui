@@ -240,6 +240,13 @@ export default {
     "coreDown": "核心未运行，流量与连接数据暂不更新"
   },
   "listeners": {
+    "diagClientCert": "诊断客户端证书",
+    "diagClientKey": "诊断客户端私钥",
+    "diagClientSection": "连接测试客户端证书（mTLS）",
+    "diagClientHint": "仅用于 mTLS 节点的连接测试临时客户端；不会写入服务端监听配置，也不会进入订阅或分享导出。",
+    "diag_client_certHint": "客户端证书 PEM 内容或文件路径，必须与私钥同时填写。",
+    "diag_client_keyHint": "客户端私钥 PEM 内容或文件路径，仅保存在面板数据库中。",
+    "diagClientPairRequired": "客户端证书和私钥必须同时填写，或同时留空。",
     "subtitle": "创建与管理 Mihomo 入站",
     "quickSetup": "一键搭建",
     "quickSetupHint": "一键创建入站（默认 VLESS+REALITY）。可在下方覆盖端口、SNI、密钥等。",

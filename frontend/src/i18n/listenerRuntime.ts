@@ -48,6 +48,7 @@ const en = {
     config_not_applied: 'The node is saved in the panel, but it is absent from the configuration loaded by Mihomo. It is not serving connections.',
     listener_config_invalid: 'This node is not running because its saved configuration does not meet the protocol requirements.',
     listener_sni_unsupported: 'The node configuration contains an unsupported sni field. Configuration generation skipped this node, so it is not running.',
+    client_certificate_required: 'This node requires a client certificate (mTLS). Fill in the diagnostic client certificate and private key on the node to run the connection test.',
     status_unavailable: 'The status request failed. The last known result is no longer considered current.',
   } as Record<string, string>,
 };
@@ -100,6 +101,7 @@ const zh: typeof en = {
     config_not_applied: '节点已保存在面板中，但 Mihomo 尚未加载它的配置，因此当前没有提供服务。',
     listener_config_invalid: '节点配置不符合协议要求，尚未加载到 Mihomo，因此当前无法连接。',
     listener_sni_unsupported: '节点配置包含不支持的 sni 字段，生成配置时跳过了此节点，因此节点没有启动。',
+    client_certificate_required: '该节点启用了 mTLS（要求客户端证书）。请在节点中填写诊断用客户端证书和私钥后再重新检测。',
     status_unavailable: '状态查询失败，之前的结果不再视为当前状态。',
   },
 };

@@ -1,6 +1,8 @@
 package node
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -10,10 +12,12 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/converter"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
+	dbconfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/mui"
 	"github.com/kazeyukiro/3m-ui/backend/internal/netutil"
 	"github.com/kazeyukiro/3m-ui/backend/internal/protocol"
 	"github.com/kazeyukiro/3m-ui/backend/internal/user"
+	"gopkg.in/yaml.v3"
 )
 
 func (h *Handler) CheckConnection(c *gin.Context) {
@@ -41,10 +45,80 @@ func (h *Handler) CheckConnection(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+// errClientCertificateRequired reports a node that requires a client
+// certificate (mTLS) while no diagnostic certificate is configured. The
+// checker cannot present credentials it does not have, so it must not run the
+// isolated client and misreport the node as unavailable.
+var errClientCertificateRequired = errors.New("client certificate required")
+
+// listenerRequiresClientCert reports whether the listener's TLS client-auth
+// mode rejects connections without a client certificate. require-any and
+// require-and-verify both demand a certificate; verify-if-given does not.
+func listenerRequiresClientCert(rawConfig string) bool {
+	var cfg map[string]any
+	if err := json.Unmarshal([]byte(rawConfig), &cfg); err != nil {
+		return false
+	}
+	authType, _ := cfg["client-auth-type"].(string)
+	switch strings.ToLower(strings.TrimSpace(authType)) {
+	case "require-any", "require-and-verify":
+		return true
+	}
+	return false
+}
+
+// injectDiagnosticClientCert adds the panel-only diagnostic client
+// certificate/key to the exported client proxy. Mihomo's outbound TLS block
+// enables mTLS with the `certificate` / `private-key` pair (wiki proxies/tls).
+// Only the connection-check client sees this copy; subscription and share
+// exports are produced elsewhere without these fields.
+func injectDiagnosticClientCert(clientYAML, cert, key string) (string, error) {
+	var doc map[string]any
+	if err := yaml.Unmarshal([]byte(clientYAML), &doc); err != nil {
+		return "", fmt.Errorf("parse client yaml: %w", err)
+	}
+	proxies, _ := doc["proxies"].([]any)
+	if len(proxies) == 0 {
+		return "", fmt.Errorf("client yaml has no proxies")
+	}
+	proxy, ok := proxies[0].(map[string]any)
+	if !ok {
+		return "", fmt.Errorf("client yaml proxy is not an object")
+	}
+	proxy["certificate"] = cert
+	proxy["private-key"] = key
+	patched, err := yaml.Marshal(doc)
+	if err != nil {
+		return "", fmt.Errorf("encode client yaml: %w", err)
+	}
+	return string(patched), nil
+}
+
 // Use the same exporter order and access-profile fallbacks as share export.
 // The checker never creates credentials, changes bindings, or trusts a request
 // Host as a probe target. The runner preserves the exported endpoint.
 func (s *Service) connectionClientYAML(l models.Listener) (string, error) {
+	cert := strings.TrimSpace(l.DiagClientCert)
+	key := strings.TrimSpace(l.DiagClientKey)
+	hasDiagCredential := cert != "" && key != ""
+	if !hasDiagCredential && listenerRequiresClientCert(l.Config) {
+		return "", errClientCertificateRequired
+	}
+	clientYAML, err := s.exportedClientYAML(l)
+	if err != nil {
+		return "", err
+	}
+	protocolName := strings.ToLower(strings.TrimSpace(l.Protocol))
+	if protocolName == "" {
+		protocolName = strings.ToLower(strings.TrimSpace(l.Type))
+	}
+	if hasDiagCredential && dbconfig.ListenerSupportsClientAuth(protocolName) {
+		return injectDiagnosticClientCert(clientYAML, cert, key)
+	}
+	return clientYAML, nil
+}
+
+func (s *Service) exportedClientYAML(l models.Listener) (string, error) {
 	byListener, err := user.NewService(s.db).ExistingCredentialsByListener()
 	if err != nil {
 		return "", err

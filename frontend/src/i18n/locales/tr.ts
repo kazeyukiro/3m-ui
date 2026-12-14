@@ -240,6 +240,13 @@ export default {
     "coreDown": "Çekirdek durduruldu, trafik ve bağlantı verileri güncellenmiyor",
   },
   "listeners": {
+    "diagClientCert": "Tanılama istemci sertifikası",
+    "diagClientKey": "Tanılama istemci özel anahtarı",
+    "diagClientSection": "Bağlantı testi istemci sertifikası (mTLS)",
+    "diagClientHint": "Yalnızca mTLS düğümlerinde bağlantı testinin geçici istemcisi tarafından kullanılır; sunucu listener yapılandırmasına yazılmaz ve abonelik ya da paylaşım dışa aktarımlarına dahil edilmez.",
+    "diag_client_certHint": "İstemci sertifikası PEM içeriği veya dosya yolu. Özel anahtarla birlikte girilmelidir.",
+    "diag_client_keyHint": "İstemci özel anahtarı PEM içeriği veya dosya yolu. Yalnızca panel veritabanında saklanır.",
+    "diagClientPairRequired": "İstemci sertifikasını ve özel anahtarı birlikte girin veya ikisini de boş bırakın.",
     "subtitle": "Create and manage Mihomo inbound listeners.",
     "quickSetup": "Hızlı kurulum",
     "quickSetupHint": "Tek tıkla inbound (varsayılan VLESS+REALITY). Gerekirse port, SNI ve anahtarları aşağıdan değiştirin.",

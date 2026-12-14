@@ -240,6 +240,13 @@ export default {
     "coreDown": "Lõi đã dừng, dữ liệu lưu lượng và kết nối không được cập nhật",
   },
   "listeners": {
+    "diagClientCert": "Chứng chỉ máy khách chẩn đoán",
+    "diagClientKey": "Khóa riêng máy khách chẩn đoán",
+    "diagClientSection": "Chứng chỉ máy khách kiểm tra kết nối (mTLS)",
+    "diagClientHint": "Chỉ được máy khách tạm thời của bài kiểm tra kết nối dùng cho nút mTLS; không bao giờ ghi vào cấu hình listener máy chủ và không nằm trong xuất đăng ký hoặc chia sẻ.",
+    "diag_client_certHint": "Chứng chỉ máy khách dạng PEM hoặc đường dẫn tệp. Phải điền cùng với khóa riêng.",
+    "diag_client_keyHint": "Khóa riêng máy khách dạng PEM hoặc đường dẫn tệp. Chỉ lưu trong cơ sở dữ liệu của bảng điều khiển.",
+    "diagClientPairRequired": "Hãy điền cả chứng chỉ máy khách và khóa riêng, hoặc để trống cả hai.",
     "subtitle": "Create and manage Mihomo inbound listeners.",
     "quickSetup": "Thiết lập nhanh",
     "quickSetupHint": "Inbound một chạm (mặc định VLESS+REALITY). Có thể chỉnh cổng, SNI, khóa bên dưới nếu cần.",

@@ -240,6 +240,13 @@ export default {
     "coreDown": "코어가 중지되어 트래픽과 연결 데이터가 갱신되지 않습니다",
   },
   "listeners": {
+    "diagClientCert": "진단용 클라이언트 인증서",
+    "diagClientKey": "진단용 클라이언트 개인 키",
+    "diagClientSection": "연결 테스트 클라이언트 인증서(mTLS)",
+    "diagClientHint": "mTLS 노드의 연결 테스트 임시 클라이언트에만 사용됩니다. 서버 리스너 설정에 기록되지 않으며 구독 또는 공유 내보내기에 포함되지 않습니다.",
+    "diag_client_certHint": "클라이언트 인증서 PEM 또는 파일 경로. 개인 키와 함께 입력해야 합니다.",
+    "diag_client_keyHint": "클라이언트 개인 키 PEM 또는 파일 경로. 패널 데이터베이스에만 저장됩니다.",
+    "diagClientPairRequired": "클라이언트 인증서와 개인 키를 모두 입력하거나 모두 비워 두세요.",
     "subtitle": "Create and manage Mihomo inbound listeners.",
     "quickSetup": "빠른 설정",
     "quickSetupHint": "원클릭 inbound (기본값 VLESS+REALITY). 필요하면 아래에서 포트, SNI, 키를 조정하세요.",

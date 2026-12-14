@@ -240,6 +240,13 @@ export default {
     "coreDown": "النواة متوقفة، بيانات المرور والاتصالات لن تتحدث",
   },
   "listeners": {
+    "diagClientCert": "شهادة العميل التشخيصية",
+    "diagClientKey": "المفتاح الخاص للعميل التشخيصي",
+    "diagClientSection": "شهادة عميل لاختبار الاتصال (mTLS)",
+    "diagClientHint": "تُستخدم فقط من قبل العميل المؤقت لاختبار الاتصال على عقد mTLS؛ لا تُكتب في إعدادات المستمع على الخادم ولا تُضمَّن في تصدير الاشتراك أو المشاركة.",
+    "diag_client_certHint": "شهادة العميل بصيغة PEM أو مسار ملف. يجب إدخالها مع المفتاح الخاص.",
+    "diag_client_keyHint": "المفتاح الخاص للعميل بصيغة PEM أو مسار ملف. يُخزَّن في قاعدة بيانات اللوحة فقط.",
+    "diagClientPairRequired": "أدخل شهادة العميل والمفتاح الخاص معًا، أو اتركهما فارغين.",
     "subtitle": "Create and manage Mihomo inbound listeners.",
     "quickSetup": "إعداد سريع",
     "quickSetupHint": "inbound بنقرة واحدة (VLESS+REALITY افتراضياً). يمكن تعديل المنفذ و SNI والمفاتيح أدناه عند الحاجة.",

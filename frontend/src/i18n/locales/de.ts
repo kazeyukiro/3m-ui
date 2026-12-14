@@ -240,6 +240,13 @@ export default {
     "coreDown": "Der Core ist gestoppt, Traffic- und Verbindungsdaten werden nicht aktualisiert",
   },
   "listeners": {
+    "diagClientCert": "Client-Zertifikat (Diagnose)",
+    "diagClientKey": "Client-Private-Key (Diagnose)",
+    "diagClientSection": "Client-Zertifikat für Verbindungstest (mTLS)",
+    "diagClientHint": "Wird nur vom temporären Client des Verbindungstests für mTLS-Knoten verwendet; nie in die Server-Listener-Konfiguration geschrieben und nie in Abo- oder Freigabe-Exporte aufgenommen.",
+    "diag_client_certHint": "Client-Zertifikat als PEM oder Dateipfad. Muss zusammen mit dem Private Key angegeben werden.",
+    "diag_client_keyHint": "Client-Private-Key als PEM oder Dateipfad. Wird nur in der Panel-Datenbank gespeichert.",
+    "diagClientPairRequired": "Bitte Client-Zertifikat und Private Key beide angeben oder beide leer lassen.",
     "subtitle": "Create and manage Mihomo inbound listeners.",
     "quickSetup": "Schnelleinrichtung",
     "quickSetupHint": "One-Click-Inbound (standardmäßig VLESS+REALITY). Port, SNI und Schlüssel bei Bedarf unten anpassen.",

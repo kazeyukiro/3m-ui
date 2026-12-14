@@ -240,6 +240,13 @@ export default {
     "coreDown": "コアが停止中のため、トラフィックと接続のデータは更新されません",
   },
   "listeners": {
+    "diagClientCert": "診断用クライアント証明書",
+    "diagClientKey": "診断用クライアント秘密鍵",
+    "diagClientSection": "接続テスト用クライアント証明書（mTLS）",
+    "diagClientHint": "mTLS ノードの接続テスト用一時クライアントでのみ使用されます。サーバー側リスナー設定には書き込まれず、サブスクリプションや共有のエクスポートにも含まれません。",
+    "diag_client_certHint": "クライアント証明書の PEM またはファイルパス。秘密鍵と同時に入力してください。",
+    "diag_client_keyHint": "クライアント秘密鍵の PEM またはファイルパス。パネルのデータベースにのみ保存されます。",
+    "diagClientPairRequired": "クライアント証明書と秘密鍵は両方入力するか、両方空欄にしてください。",
     "subtitle": "Create and manage Mihomo inbound listeners.",
     "quickSetup": "クイック設定",
     "quickSetupHint": "ワンクリック inbound（既定は VLESS+REALITY）。必要に応じて下でポート・SNI・鍵を上書きできます。",

@@ -240,6 +240,13 @@ export default {
     "coreDown": "核心未執行，流量與連線資料暫不更新",
   },
   "listeners": {
+    "diagClientCert": "診斷用戶端憑證",
+    "diagClientKey": "診斷用戶端私鑰",
+    "diagClientSection": "連線測試用戶端憑證（mTLS）",
+    "diagClientHint": "僅用於 mTLS 節點的連線測試暫存用戶端；不會寫入伺服器監聽設定，也不會進入訂閱或分享匯出。",
+    "diag_client_certHint": "用戶端憑證 PEM 內容或檔案路徑，必須與私鑰同時填寫。",
+    "diag_client_keyHint": "用戶端私鑰 PEM 內容或檔案路徑，僅儲存在面板資料庫中。",
+    "diagClientPairRequired": "用戶端憑證和私鑰必須同時填寫，或同時留空。",
     "subtitle": "建立與管理 Mihomo 入站",
     "quickSetup": "一键搭建",
     "quickSetupHint": "一键建立入站（預設 VLESS+REALITY）。可在下方覆盖連接埠、SNI、金鑰等。",

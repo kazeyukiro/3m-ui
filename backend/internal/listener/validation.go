@@ -58,6 +58,29 @@ func ValidateModel(l *models.Listener) error {
 			return fmt.Errorf("listener %q: TLS is not supported for protocol %q", l.Name, protocol)
 		}
 	}
+	if err := validateDiagnosticClientCredential(l, protocol); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateDiagnosticClientCredential enforces the mTLS connection-check pair:
+// the diagnostic client certificate and key are stored together and only make
+// sense for protocols whose listener schema accepts client authentication.
+func validateDiagnosticClientCredential(l *models.Listener, protocol string) error {
+	l.DiagClientCert = strings.TrimSpace(l.DiagClientCert)
+	l.DiagClientKey = strings.TrimSpace(l.DiagClientKey)
+	hasCert := l.DiagClientCert != ""
+	hasKey := l.DiagClientKey != ""
+	if !hasCert && !hasKey {
+		return nil
+	}
+	if hasCert != hasKey {
+		return fmt.Errorf("listener %q: diagnostic client certificate and private key must be provided together", l.Name)
+	}
+	if !dbconfig.ListenerSupportsClientAuth(protocol) {
+		return fmt.Errorf("listener %q: protocol %q does not support client authentication", l.Name, protocol)
+	}
 	return nil
 }
 

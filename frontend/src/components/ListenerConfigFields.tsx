@@ -1579,6 +1579,42 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
               <Form.Item name="ech-key" label={t('listeners.echKey')} tooltip={fieldTip(t, 'listeners.ech_keyHint')}>
                 <Input.TextArea rows={2} />
               </Form.Item>
+              <Divider titlePlacement="start" plain>{t('listeners.diagClientSection')}</Divider>
+              <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+                {t('listeners.diagClientHint')}
+              </Text>
+              <Form.Item
+                name="diag_client_cert"
+                label={t('listeners.diagClientCert')}
+                tooltip={fieldTip(t, 'listeners.diag_client_certHint')}
+                dependencies={['diag_client_key']}
+                rules={[{
+                  validator: async (_, value) => {
+                    const other = form.getFieldValue('diag_client_key');
+                    if (String(value || '').trim() !== '' && String(other || '').trim() === '') {
+                      throw new Error(t('listeners.diagClientPairRequired'));
+                    }
+                  },
+                }]}
+              >
+                <Input.TextArea rows={2} />
+              </Form.Item>
+              <Form.Item
+                name="diag_client_key"
+                label={t('listeners.diagClientKey')}
+                tooltip={fieldTip(t, 'listeners.diag_client_keyHint')}
+                dependencies={['diag_client_cert']}
+                rules={[{
+                  validator: async (_, value) => {
+                    const other = form.getFieldValue('diag_client_cert');
+                    if (String(value || '').trim() !== '' && String(other || '').trim() === '') {
+                      throw new Error(t('listeners.diagClientPairRequired'));
+                    }
+                  },
+                }]}
+              >
+                <Input.TextArea rows={2} />
+              </Form.Item>
               {ALLOW_INSECURE_PROTOCOLS.has(protocol) && (
                 <Form.Item
                   name="allow-insecure"

@@ -27,6 +27,9 @@ export interface Listener {
   access_sni?: string;
   client_fingerprint?: string;
   access_alpn?: string;
+  /** Panel-only mTLS client credential used by the connection test */
+  diag_client_cert?: string;
+  diag_client_key?: string;
 }
 
 function mapListener(raw: any): Listener {

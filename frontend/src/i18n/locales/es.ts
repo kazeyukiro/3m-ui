@@ -240,6 +240,13 @@ export default {
     "coreDown": "El núcleo está detenido; el tráfico y las conexiones no se actualizan",
   },
   "listeners": {
+    "diagClientCert": "Certificado de cliente (diagnóstico)",
+    "diagClientKey": "Clave privada de cliente (diagnóstico)",
+    "diagClientSection": "Certificado de cliente para prueba de conexión (mTLS)",
+    "diagClientHint": "Solo lo usa el cliente temporal de la prueba de conexión en nodos mTLS; nunca se escribe en la configuración del listener del servidor ni se incluye en exportaciones de suscripción o compartir.",
+    "diag_client_certHint": "Certificado de cliente en PEM o ruta de archivo. Debe indicarse junto con la clave privada.",
+    "diag_client_keyHint": "Clave privada de cliente en PEM o ruta de archivo. Se guarda solo en la base de datos del panel.",
+    "diagClientPairRequired": "Indica el certificado de cliente y la clave privada juntos, o deja ambos vacíos.",
     "subtitle": "Create and manage Mihomo inbound listeners.",
     "quickSetup": "Configuración rápida",
     "quickSetupHint": "Inbound con un clic (VLESS+REALITY por defecto). Ajuste puerto, SNI y claves abajo si es necesario.",

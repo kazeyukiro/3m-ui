@@ -229,7 +229,7 @@ func (s *Service) Update(l *models.Listener) error {
 		Select(
 			"name", "protocol", "port", "bind_address", "udp", "enabled", "config",
 			"public_host", "public_port", "access_sni", "client_fingerprint",
-			"access_alpn", "traffic_multiplier",
+			"access_alpn", "traffic_multiplier", "diag_client_cert", "diag_client_key",
 		).
 		Updates(l).Error; err != nil {
 		return fmt.Errorf("failed to update listener: %w", err)

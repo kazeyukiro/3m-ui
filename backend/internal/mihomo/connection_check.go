@@ -201,8 +201,17 @@ func (s *Service) CheckConnection(ctx context.Context, l models.Listener, export
 			reason = "no_active_credentials"
 		case strings.Contains(msg, "client yaml unavailable"):
 			reason = "client_yaml_unavailable"
+		case strings.Contains(msg, "client certificate required"):
+			reason = "client_certificate_required"
 		}
-		check.Steps = append(check.Steps, ConnectionStep{"client_config", "failed", reason})
+		stepState := "failed"
+		if reason == "client_certificate_required" {
+			// Not a node failure: the test lacks the client certificate the
+			// listener demands, so the probe deliberately never ran.
+			stepState = "unknown"
+			check.State = "unknown"
+		}
+		check.Steps = append(check.Steps, ConnectionStep{"client_config", stepState, reason})
 		return finish(reason)
 	}
 	proxy, address, err := exportedClientProxy(clientYAML)

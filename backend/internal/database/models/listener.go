@@ -27,4 +27,11 @@ type Listener struct {
 	// TrafficMultiplier scales raw bytes toward the user's traffic quota (default 1).
 	// Example: 1.5 means 1 byte transferred counts as 1.5 against traffic_limit.
 	TrafficMultiplier float64 `gorm:"not null;default:1" json:"traffic_multiplier"`
+
+	// Diagnostic client certificate/key for mTLS-protected nodes. Panel-only
+	// metadata: the connection checker presents the certificate from an isolated
+	// client, while the Mihomo listener and subscription/share exports never see
+	// these fields.
+	DiagClientCert string `gorm:"column:diag_client_cert;type:text" json:"diag_client_cert,omitempty"`
+	DiagClientKey  string `gorm:"column:diag_client_key;type:text" json:"diag_client_key,omitempty"`
 }
