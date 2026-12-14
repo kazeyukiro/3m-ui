@@ -5,6 +5,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"github.com/kazeyukiro/3m-ui/backend/internal/mihomo/api"
@@ -37,11 +38,28 @@ type Collector struct {
 	// failures we clear online flags so the UI does not show stale "online"
 	// users while the core is unreachable.
 	consecutiveMihomoFailures int
+
+	// lastCollectAt measures the real elapsed time between successful ticks so
+	// per-user deltas convert to bytes/second without assuming tick duration.
+	lastCollectAt time.Time
+	// lastUserRates holds each active user's real-time rate from the most
+	// recent successful tick; userRatesAt bounds how long it stays valid.
+	lastUserRates map[uint]UserRate
+	userRatesAt   time.Time
 }
+
+// UserRateStaleAfter is how long a last-collected per-user rate stays valid.
+// Idle users fall back to 0 once the collector stops observing them.
+const UserRateStaleAfter = 30 * time.Second
 
 type connSample struct {
 	upload   int64
 	download int64
+}
+
+// userDelta is one tick's billable upload/download growth for a proxy user.
+type userDelta struct {
+	up, down int64
 }
 
 // NewCollector builds a Collector. baseURL/secret should point at Mihomo's
@@ -72,11 +90,14 @@ func NewCollectorFromDefaults(db *gorm.DB, svc *Service, userSvc *UserService) *
 // expected to be non-fatal to the caller (the scheduler logs and retries
 // on the next tick).
 func (c *Collector) CollectOnce() error {
+	tickStart := time.Now()
 	connResp, connErr := c.client.Connections()
 	if connErr != nil {
 		c.mu.Lock()
 		c.consecutiveMihomoFailures++
 		fails := c.consecutiveMihomoFailures
+		c.lastUserRates = nil
+		c.userRatesAt = time.Time{}
 		c.mu.Unlock()
 		// After repeated failures, drop online markers so the dashboard does
 		// not keep showing users as online while the core is down.
@@ -119,14 +140,17 @@ func (c *Collector) CollectOnce() error {
 
 	c.mu.Lock()
 	prevConn := c.prevConn
+	prevCollectAt := c.lastCollectAt
 	c.mu.Unlock()
+
+	elapsed := tickStart.Sub(prevCollectAt)
+	if prevCollectAt.IsZero() || elapsed <= 0 {
+		elapsed = DefaultInterval
+	}
 
 	nextPrev := make(map[string]connSample, len(connResp.Connections))
 	views := make([]ConnectionView, 0, len(connResp.Connections))
 
-	type userDelta struct {
-		up, down int64 // billable (after multiplier)
-	}
 	type nodeKey struct {
 		uid, lid uint
 	}
@@ -300,13 +324,60 @@ func (c *Collector) CollectOnce() error {
 		c.svc.Update(connResp.UploadTotal, connResp.DownloadTotal, len(connResp.Connections))
 	}
 
+	rates := computeUserRates(activeUserIDs, userDeltas, elapsed)
 	c.mu.Lock()
 	c.prevConn = nextPrev
 	c.lastConnections = views
 	c.lastListenerName = listenerIDToName
+	c.lastCollectAt = tickStart
+	c.lastUserRates = rates
+	c.userRatesAt = time.Now()
 	c.mu.Unlock()
 
 	return nil
+}
+
+// computeUserRates converts this tick's billable per-user deltas into
+// bytes/second using the real elapsed time since the previous successful tick.
+func computeUserRates(activeUserIDs []uint, deltas map[uint]userDelta, elapsed time.Duration) map[uint]UserRate {
+	secs := elapsed.Seconds()
+	if secs <= 0 {
+		secs = DefaultInterval.Seconds()
+	}
+	rates := make(map[uint]UserRate, len(activeUserIDs))
+	add := func(uid uint, d userDelta) {
+		rates[uid] = UserRate{
+			UploadRate:   int64(float64(d.up) / secs),
+			DownloadRate: int64(float64(d.down) / secs),
+		}
+	}
+	for _, uid := range activeUserIDs {
+		add(uid, deltas[uid])
+	}
+	for uid, d := range deltas {
+		if _, ok := rates[uid]; !ok {
+			add(uid, d)
+		}
+	}
+	return rates
+}
+
+// UserRates returns a copy of the latest per-user real-time rates. It returns
+// nil when no recent successful collection exists (callers treat that as 0).
+func (c *Collector) UserRates() map[uint]UserRate {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.lastUserRates) == 0 || c.userRatesAt.IsZero() || time.Since(c.userRatesAt) > UserRateStaleAfter {
+		return nil
+	}
+	out := make(map[uint]UserRate, len(c.lastUserRates))
+	for id, r := range c.lastUserRates {
+		out[id] = r
+	}
+	return out
 }
 
 // CurrentConnections returns the most recently mapped connection snapshot.

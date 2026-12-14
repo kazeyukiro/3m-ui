@@ -988,7 +988,21 @@ export default {
     "byUser": "Tráfico por usuario",
     "listener": "Nodo",
     "network": "Red",
-    "rule": "Regla"
+    "rule": "Regla",
+    "historyTitle": "Historial de tráfico",
+    "historyInterval": "Intervalo de agregación",
+    "historyAuto": "Automático",
+    "historyEmpty": "Aún no hay historial de tráfico",
+    "historyLoadFailed": "No se pudo cargar el historial de tráfico",
+    "historyClear": "Borrar historial",
+    "historyClearConfirm": "¿Borrar el historial de tráfico de este usuario? El uso y la cuota actuales no se ven afectados.",
+    "historyCleared": "Historial de tráfico borrado",
+    "historyCleanAll": "Borrar todo el historial de tráfico",
+    "historyCleanAllConfirm": "¿Borrar todo el historial de tráfico? El uso, los totales y las cuotas no se ven afectados.",
+    "historyRetentionDays": "Retención del historial (días)",
+    "historyRetentionDaysHint": "Los registros más antiguos se eliminan automáticamente. 0 conserva el historial para siempre.",
+    "historyUpload": "Subido",
+    "historyDownload": "Descargado"
   },
   "cluster": {
     "title": "Nodos del clúster",

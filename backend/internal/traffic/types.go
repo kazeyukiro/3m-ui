@@ -24,6 +24,16 @@ type UserTraffic struct {
 	ExpireTime    time.Time  `json:"expire_time"`
 	LastSeen      *time.Time `json:"last_seen"`
 	Blocked       bool       `json:"blocked"`
+	// UploadRate/DownloadRate are real-time billable bytes/second computed
+	// from the collector's latest tick; 0 when the user is idle/offline.
+	UploadRate   int64 `json:"upload_rate"`
+	DownloadRate int64 `json:"download_rate"`
+}
+
+// UserRate is the per-user real-time transfer rate payload.
+type UserRate struct {
+	UploadRate   int64 `json:"upload_rate"`
+	DownloadRate int64 `json:"download_rate"`
 }
 
 // ConnectionView is the per-connection payload for

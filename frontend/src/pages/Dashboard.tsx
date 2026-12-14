@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Card, Table, Tag, Typography, message, theme } from 'antd';
+import { Button, Card, Select, Table, Tag, Typography, message, theme } from 'antd';
 import { Link } from 'react-router-dom';
 import {
   IconArrowDownRight,
@@ -29,6 +29,7 @@ import { isCanceledError } from '../api/client';
 import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
 import PageHeader from '../components/PageHeader';
+import TrafficHistoryChart from '../components/TrafficHistoryChart';
 import { formatBytes } from '../utils/format';
 import { startVisiblePolling } from '../utils/visiblePolling';
 import '../styles/dashboard.css';
@@ -167,7 +168,16 @@ const DashboardPage: React.FC = () => {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [hist, setHist] = useState({ up: [] as number[], down: [] as number[] });
+  const [historyUserID, setHistoryUserID] = useState<number | undefined>();
   const usersFetchedAt = useRef(0);
+
+  useEffect(() => {
+    if (historyUserID && users.some((u) => u.id === historyUserID)) return;
+    if (users.length) {
+      const top = [...users].sort((a, b) => (Number(b.traffic_used) || 0) - (Number(a.traffic_used) || 0))[0];
+      setHistoryUserID(top.id ?? users[0].id);
+    }
+  }, [users, historyUserID]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -569,6 +579,27 @@ const DashboardPage: React.FC = () => {
           />
         </Card>
       </div>
+
+      <Card className="dash-card" style={{ marginTop: 16 }} styles={{ body: { padding: '18px 20px' } }}>
+        <div className="dash-card-head">
+          <span className="dash-card-title" style={{ color: token.colorTextSecondary }}>
+            {t('traffic.historyTitle')}
+          </span>
+          <Select
+            size="small"
+            style={{ minWidth: 150 }}
+            value={historyUserID}
+            onChange={setHistoryUserID}
+            placeholder={t('users.username')}
+            showSearch
+            optionFilterProp="label"
+            options={users.map((u) => ({ value: u.id, label: u.username }))}
+          />
+        </div>
+        <div style={{ marginTop: 10 }}>
+          <TrafficHistoryChart userId={historyUserID ?? null} height={isMobile ? 120 : 160} />
+        </div>
+      </Card>
     </div>
   );
 };

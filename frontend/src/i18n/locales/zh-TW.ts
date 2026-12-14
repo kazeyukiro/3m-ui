@@ -988,7 +988,21 @@ export default {
     "byUser": "使用者流量",
     "listener": "節點",
     "network": "網路",
-    "rule": "規則"
+    "rule": "規則",
+    "historyTitle": "流量歷史",
+    "historyInterval": "聚合間隔",
+    "historyAuto": "自動",
+    "historyEmpty": "暫無流量紀錄",
+    "historyLoadFailed": "載入流量歷史失敗",
+    "historyClear": "清除歷史",
+    "historyClearConfirm": "清除此使用者的流量歷史？已用流量與配額不受影響。",
+    "historyCleared": "流量歷史已清除",
+    "historyCleanAll": "清除全部流量歷史",
+    "historyCleanAllConfirm": "清除全部流量歷史？已用流量、累計值與配額不受影響。",
+    "historyRetentionDays": "歷史保留天數",
+    "historyRetentionDaysHint": "超過此天數的紀錄會自動清理。0 表示永久保留。",
+    "historyUpload": "上傳",
+    "historyDownload": "下載"
   },
   "cluster": {
     "title": "多机節點",

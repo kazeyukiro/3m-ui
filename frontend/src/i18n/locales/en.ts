@@ -989,7 +989,21 @@ export default {
     "byUser": "Per-user traffic",
     "listener": "Listener",
     "network": "Network",
-    "rule": "Rule"
+    "rule": "Rule",
+    "historyTitle": "Traffic history",
+    "historyInterval": "Aggregation interval",
+    "historyAuto": "Auto",
+    "historyEmpty": "No traffic history yet",
+    "historyLoadFailed": "Failed to load traffic history",
+    "historyClear": "Clear history",
+    "historyClearConfirm": "Clear this user's traffic history? Current usage and quota are not affected.",
+    "historyCleared": "Traffic history cleared",
+    "historyCleanAll": "Clear all traffic history",
+    "historyCleanAllConfirm": "Clear all traffic history? Current usage, totals and quotas are not affected.",
+    "historyRetentionDays": "History retention (days)",
+    "historyRetentionDaysHint": "Records older than this are removed automatically. 0 keeps history forever.",
+    "historyUpload": "Uploaded",
+    "historyDownload": "Downloaded"
   },
   "cluster": {
     "title": "Cluster nodes",

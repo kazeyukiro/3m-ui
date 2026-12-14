@@ -72,6 +72,7 @@ import {
 import { fetchTelegramSettings, saveTelegramSettings, testTelegram, setTelegramCommands, TelegramSettings } from '../api/telegram';
 import { fetchTunnelHealthSettings, saveTunnelHealthSettings, fetchTunnelHealthStatus, testTunnelHealth, TunnelHealthSettings } from '../api/tunnelHealth';
 import client from '../api/client';
+import { clearTrafficHistory } from '../api/traffic';
 import { setupTOTP, enableTOTP, disableTOTP, fetchMe, fetchGithubOAuthSettings, saveGithubOAuthSettings } from '../api/auth';
 import QRCode from '../components/QRCode';
 
@@ -206,6 +207,7 @@ const Settings: React.FC = () => {
   const [acmeForm] = Form.useForm();
   const [acmeCmd, setAcmeCmd] = useState('');
   const [resetDay, setResetDay] = useState<number>(0);
+  const [retentionDays, setRetentionDays] = useState<number>(0);
   const [sslForm] = Form.useForm();
   const [subPageForm] = Form.useForm();
   const [sslStatus, setSslStatus] = useState<Record<string, unknown> | null>(null);
@@ -253,6 +255,8 @@ const Settings: React.FC = () => {
       .then((r) => {
         const day = Number(r.data?.traffic_reset_day || 0);
         if (!Number.isNaN(day)) setResetDay(day);
+        const retention = Number(r.data?.traffic_retention_days || 0);
+        if (!Number.isNaN(retention)) setRetentionDays(retention);
         setAccessSettings(r.data || {});
       })
       .catch((e: any) => {
@@ -1907,25 +1911,70 @@ const Settings: React.FC = () => {
           )}
 
           {section === 'traffic' && (
-            <Card title={t('settings.trafficReset')}>
-              <Space wrap>
-                <span>{t('settings.trafficResetDay')}</span>
-                <InputNumber min={0} max={31} value={resetDay} onChange={(v) => setResetDay(Number(v || 0))} />
+            <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+              <Card title={t('settings.trafficReset')}>
+                <Space wrap>
+                  <span>{t('settings.trafficResetDay')}</span>
+                  <InputNumber min={0} max={31} value={resetDay} onChange={(v) => setResetDay(Number(v || 0))} />
+                  <Button
+                    type="primary"
+                    onClick={async () => {
+                      try {
+                        await client.put('/panel-settings', { traffic_reset_day: String(resetDay) });
+                        message.success(t('common.saved'));
+                      } catch (e: any) {
+                        message.error(e.message || t('common.error'));
+                      }
+                    }}
+                  >
+                    {t('common.save')}
+                  </Button>
+                </Space>
+              </Card>
+              <Card title={t('traffic.historyRetentionDays')}>
+                <Space wrap>
+                  <InputNumber min={0} max={3650} value={retentionDays} onChange={(v) => setRetentionDays(Number(v || 0))} />
+                  <Button
+                    type="primary"
+                    onClick={async () => {
+                      try {
+                        await client.put('/panel-settings', { traffic_retention_days: String(retentionDays) });
+                        message.success(t('common.saved'));
+                      } catch (e: any) {
+                        message.error(e.message || t('common.error'));
+                      }
+                    }}
+                  >
+                    {t('common.save')}
+                  </Button>
+                  <Text type="secondary">{t('traffic.historyRetentionDaysHint')}</Text>
+                </Space>
+              </Card>
+              <Card title={t('traffic.historyCleanAll')}>
                 <Button
-                  type="primary"
-                  onClick={async () => {
-                    try {
-                      await client.put('/panel-settings', { traffic_reset_day: String(resetDay) });
-                      message.success(t('common.saved'));
-                    } catch (e: any) {
-                      message.error(e.message || t('common.error'));
-                    }
+                  danger
+                  onClick={() => {
+                    Modal.confirm({
+                      title: t('traffic.historyCleanAll'),
+                      content: t('traffic.historyCleanAllConfirm'),
+                      okText: t('common.confirm'),
+                      cancelText: t('common.cancel'),
+                      okButtonProps: { danger: true },
+                      onOk: async () => {
+                        try {
+                          await clearTrafficHistory();
+                          message.success(t('traffic.historyCleared'));
+                        } catch (e: any) {
+                          message.error(e.message || t('common.error'));
+                        }
+                      },
+                    });
                   }}
                 >
-                  {t('common.save')}
+                  {t('traffic.historyCleanAll')}
                 </Button>
-              </Space>
-            </Card>
+              </Card>
+            </Space>
           )}
 
           {section === 'ops' && (

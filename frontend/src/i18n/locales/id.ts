@@ -988,7 +988,21 @@ export default {
     "byUser": "Lalu lintas per pengguna",
     "listener": "Node",
     "network": "Jaringan",
-    "rule": "Aturan"
+    "rule": "Aturan",
+    "historyTitle": "Riwayat trafik",
+    "historyInterval": "Interval agregasi",
+    "historyAuto": "Otomatis",
+    "historyEmpty": "Belum ada riwayat trafik",
+    "historyLoadFailed": "Gagal memuat riwayat trafik",
+    "historyClear": "Hapus riwayat",
+    "historyClearConfirm": "Hapus riwayat trafik pengguna ini? Penggunaan dan kuota saat ini tidak terpengaruh.",
+    "historyCleared": "Riwayat trafik dihapus",
+    "historyCleanAll": "Hapus semua riwayat trafik",
+    "historyCleanAllConfirm": "Hapus semua riwayat trafik? Penggunaan, total, dan kuota tidak terpengaruh.",
+    "historyRetentionDays": "Retensi riwayat (hari)",
+    "historyRetentionDaysHint": "Catatan yang lebih lama dihapus otomatis. 0 menyimpan riwayat selamanya.",
+    "historyUpload": "Diunggah",
+    "historyDownload": "Diunduh"
   },
   "cluster": {
     "title": "Klaster",

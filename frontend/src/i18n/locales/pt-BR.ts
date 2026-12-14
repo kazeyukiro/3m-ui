@@ -988,7 +988,21 @@ export default {
     "byUser": "Tráfego por usuário",
     "listener": "Nó",
     "network": "Rede",
-    "rule": "Regra"
+    "rule": "Regra",
+    "historyTitle": "Histórico de tráfego",
+    "historyInterval": "Intervalo de agregação",
+    "historyAuto": "Automático",
+    "historyEmpty": "Ainda não há histórico de tráfego",
+    "historyLoadFailed": "Falha ao carregar o histórico de tráfego",
+    "historyClear": "Limpar histórico",
+    "historyClearConfirm": "Limpar o histórico de tráfego deste usuário? O uso e a cota atuais não são afetados.",
+    "historyCleared": "Histórico de tráfego limpo",
+    "historyCleanAll": "Limpar todo o histórico de tráfego",
+    "historyCleanAllConfirm": "Limpar todo o histórico de tráfego? O uso, os totais e as cotas não são afetados.",
+    "historyRetentionDays": "Retenção do histórico (dias)",
+    "historyRetentionDaysHint": "Registros mais antigos são removidos automaticamente. 0 mantém o histórico para sempre.",
+    "historyUpload": "Enviado",
+    "historyDownload": "Recebido"
   },
   "cluster": {
     "title": "Cluster",

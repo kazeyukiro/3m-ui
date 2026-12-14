@@ -989,7 +989,21 @@ export default {
     "byUser": "用户流量",
     "listener": "节点",
     "network": "网络",
-    "rule": "规则"
+    "rule": "规则",
+    "historyTitle": "流量历史",
+    "historyInterval": "聚合间隔",
+    "historyAuto": "自动",
+    "historyEmpty": "暂无流量记录",
+    "historyLoadFailed": "加载流量历史失败",
+    "historyClear": "清除历史",
+    "historyClearConfirm": "清除该用户的流量历史？已用流量和配额不受影响。",
+    "historyCleared": "流量历史已清除",
+    "historyCleanAll": "清除全部流量历史",
+    "historyCleanAllConfirm": "清除全部流量历史？已用流量、累计值和配额不受影响。",
+    "historyRetentionDays": "历史保留天数",
+    "historyRetentionDaysHint": "超过该天数的记录会自动清理。0 表示永久保留。",
+    "historyUpload": "上传",
+    "historyDownload": "下载"
   },
   "cluster": {
     "title": "多机节点",

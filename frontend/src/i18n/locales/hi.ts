@@ -988,7 +988,21 @@ export default {
     "byUser": "उपयोगकर्ता अनुसार ट्रैफ़िक",
     "listener": "नोड",
     "network": "नेटवर्क",
-    "rule": "नियम"
+    "rule": "नियम",
+    "historyTitle": "ट्रैफ़िक इतिहास",
+    "historyInterval": "समेकन अंतराल",
+    "historyAuto": "स्वतः",
+    "historyEmpty": "अभी तक कोई ट्रैफ़िक इतिहास नहीं",
+    "historyLoadFailed": "ट्रैफ़िक इतिहास लोड नहीं हो सका",
+    "historyClear": "इतिहास साफ़ करें",
+    "historyClearConfirm": "इस उपयोगकर्ता का ट्रैफ़िक इतिहास साफ़ करें? मौजूदा उपयोग और कोटा प्रभावित नहीं होंगे।",
+    "historyCleared": "ट्रैफ़िक इतिहास साफ़ हो गया",
+    "historyCleanAll": "सारा ट्रैफ़िक इतिहास साफ़ करें",
+    "historyCleanAllConfirm": "सारा ट्रैफ़िक इतिहास साफ़ करें? उपयोग, कुल और कोटा प्रभावित नहीं होंगे।",
+    "historyRetentionDays": "इतिहास प्रतिधारण (दिन)",
+    "historyRetentionDaysHint": "इससे पुराने रिकॉर्ड अपने आप हटा दिए जाते हैं। 0 का अर्थ है हमेशा के लिए रखना।",
+    "historyUpload": "अपलोड",
+    "historyDownload": "डाउनलोड"
   },
   "cluster": {
     "title": "क्लस्टर",

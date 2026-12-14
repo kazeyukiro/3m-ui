@@ -17,6 +17,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/node"
 	"github.com/kazeyukiro/3m-ui/backend/internal/subpage"
 	"github.com/kazeyukiro/3m-ui/backend/internal/subpull"
+	"github.com/kazeyukiro/3m-ui/backend/internal/traffic"
 	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 	"gorm.io/gorm"
 )
@@ -295,6 +296,11 @@ func RegisterPublicSubscriptionRoutes(api *gin.RouterGroup, db *gorm.DB, cfg *co
 	handler := subscriptionHandler(db, cfg)
 	api.GET("/client/sub/:token", handler)
 	api.GET("/client/sub/:token/", handler)
+	// Traffic history for custom subscription templates, authenticated by the
+	// user's subscription token (same token the subscription itself uses).
+	historyHandler := subscriptionHistoryHandler(db)
+	api.GET("/client/sub/:token/traffic/history", historyHandler)
+	api.GET("/client/sub/:token/traffic/history/", historyHandler)
 	// Path-based formats (docs.sanaei.dev style /sub /json /clash).
 	api.GET("/client/json/:token", forcedTargetHandler(db, cfg, "singbox"))
 	api.GET("/client/json/:token/", forcedTargetHandler(db, cfg, "singbox"))
@@ -321,6 +327,9 @@ func RegisterCustomSubPathRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config)
 	handler := subscriptionHandler(db, cfg)
 	r.GET(prefix+"/:token", handler)
 	r.GET(prefix+"/:token/", handler)
+	historyHandler := subscriptionHistoryHandler(db)
+	r.GET(prefix+"/:token/traffic/history", historyHandler)
+	r.GET(prefix+"/:token/traffic/history/", historyHandler)
 }
 
 // forcedTargetHandler serves a subscription with a fixed target format.
@@ -350,6 +359,58 @@ func RegisterLegacySubscriptionRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Co
 	r.GET("/v2ray/:token/", forcedTargetHandler(db, cfg, "v2ray"))
 	r.GET("/api/client/sub/:token", handler)
 	r.GET("/api/client/sub/:token/", handler)
+	historyHandler := subscriptionHistoryHandler(db)
+	r.GET("/sub/:token/traffic/history", historyHandler)
+	r.GET("/sub/:token/traffic/history/", historyHandler)
+	r.GET("/api/client/sub/:token/traffic/history", historyHandler)
+	r.GET("/api/client/sub/:token/traffic/history/", historyHandler)
+}
+
+// subscriptionHistoryHandler serves per-user traffic history authenticated by
+// the subscription token, so custom subscription templates can render charts
+// without an admin session. It never accepts a user_id parameter: the token
+// always resolves to its own user.
+func subscriptionHistoryHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if db == nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "database is not configured"})
+			return
+		}
+		tok := strings.TrimSpace(c.Param("token"))
+		if tok == "" {
+			c.JSON(http.StatusNotFound, gin.H{"error": "subscription not found"})
+			return
+		}
+		var pu models.ProxyUser
+		if err := db.Where("sub_token = ?", tok).First(&pu).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "subscription not found"})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load subscription"})
+			return
+		}
+		if !user.IsCredentialActive(pu) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "user is not active"})
+			return
+		}
+		resp, err := traffic.QueryHistory(db, pu.ID, traffic.HistoryParams{
+			Range:    c.Query("range"),
+			Interval: c.Query("interval"),
+		})
+		if err != nil {
+			var qerr *traffic.HistoryQueryError
+			if errors.As(err, &qerr) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": qerr.Message})
+				return
+			}
+			log.Printf("subscription history error: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load traffic history"})
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, resp)
+	}
 }
 
 func writeSubInfo(c *gin.Context, db *gorm.DB, tok string) {

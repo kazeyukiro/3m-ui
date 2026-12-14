@@ -988,7 +988,21 @@ export default {
     "byUser": "Lưu lượng theo người dùng",
     "listener": "Nút",
     "network": "Mạng",
-    "rule": "Quy tắc"
+    "rule": "Quy tắc",
+    "historyTitle": "Lịch sử lưu lượng",
+    "historyInterval": "Khoảng tổng hợp",
+    "historyAuto": "Tự động",
+    "historyEmpty": "Chưa có lịch sử lưu lượng",
+    "historyLoadFailed": "Không tải được lịch sử lưu lượng",
+    "historyClear": "Xóa lịch sử",
+    "historyClearConfirm": "Xóa lịch sử lưu lượng của người dùng này? Mức sử dụng và hạn mức hiện tại không bị ảnh hưởng.",
+    "historyCleared": "Đã xóa lịch sử lưu lượng",
+    "historyCleanAll": "Xóa toàn bộ lịch sử lưu lượng",
+    "historyCleanAllConfirm": "Xóa toàn bộ lịch sử lưu lượng? Mức sử dụng, tổng và hạn mức không bị ảnh hưởng.",
+    "historyRetentionDays": "Thời gian lưu lịch sử (ngày)",
+    "historyRetentionDaysHint": "Bản ghi cũ hơn sẽ tự động bị xóa. 0 giữ lịch sử vĩnh viễn.",
+    "historyUpload": "Đã gửi",
+    "historyDownload": "Đã nhận"
   },
   "cluster": {
     "title": "Cụm",

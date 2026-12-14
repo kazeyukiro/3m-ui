@@ -966,6 +966,66 @@ paths:
       responses:
         "200":
           description: Connection list
+  /traffic/history:
+    get:
+      tags: [traffic]
+      summary: Per-user traffic history aggregated from traffic_records
+      parameters:
+        - in: query
+          name: user_id
+          required: true
+          schema: { type: integer }
+        - in: query
+          name: range
+          description: 1h, 6h, 24h, 7d, 30d or 90d (default 24h)
+          schema: { type: string, default: 24h }
+        - in: query
+          name: interval
+          description: "\"auto\" or <n>m / <n>h / <n>d (max 1500 points)"
+          schema: { type: string, default: auto }
+      responses:
+        "200":
+          description: Zero-filled buckets with upload/download bytes and totals
+        "400":
+          description: Invalid user_id, range or interval
+        "404":
+          description: User not found
+    delete:
+      tags: [traffic]
+      summary: Purge stored traffic history globally or for one user
+      description: Hard-deletes traffic_records rows only; usage and quota counters are untouched.
+      parameters:
+        - in: query
+          name: user_id
+          description: When omitted, all users' history is purged
+          schema: { type: integer }
+      responses:
+        "200":
+          description: "{ deleted: number }"
+  /client/sub/{token}/traffic/history:
+    get:
+      tags: [subscription]
+      summary: Per-user traffic history authenticated by subscription token
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema: { type: string }
+        - in: query
+          name: range
+          schema: { type: string, default: 24h }
+        - in: query
+          name: interval
+          schema: { type: string, default: auto }
+      responses:
+        "200":
+          description: Same payload as /traffic/history
+        "400":
+          description: Invalid range or interval
+        "403":
+          description: User is not active
+        "404":
+          description: Subscription token not found
 
   /mihomo/releases:
     get:

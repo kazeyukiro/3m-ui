@@ -110,6 +110,10 @@ type ViewModel struct {
 	// URL pre-encoded (clash://install-config?url=…, sing-box://import-remote?url=…).
 	ClashDeepLink   template.URL
 	SingboxDeepLink template.URL
+	// HistoryURL is the subscription-token-authenticated traffic history API
+	// endpoint (GET {HistoryURL}?range=24h&interval=auto) exposed for custom
+	// subscription templates and used by the built-in chart.
+	HistoryURL string
 }
 
 // Settings holds subscription page branding options stored in PanelSetting.
@@ -295,6 +299,7 @@ func RenderHTML(db *gorm.DB, pu models.ProxyUser, subBase string, links []string
 		Notices:         notices,
 		ClashDeepLink:   template.URL("clash://install-config?url=" + url.QueryEscape(base+"?target=clash")),
 		SingboxDeepLink: template.URL("sing-box://import-remote?url=" + url.QueryEscape(base+"?target=singbox")),
+		HistoryURL:      base + "/traffic/history",
 	}
 
 	tpl, err := loadTemplate(page.ThemeDir)
@@ -894,6 +899,27 @@ const defaultHTML = `<!DOCTYPE html>
     .chip.g { background: rgba(34, 197, 94, .1); color: #22c55e; color: var(--green, #22c55e); }
     .chip.warn { background: rgba(245, 158, 11, .16); }
     .chip.bad { background: rgba(239, 68, 68, .12); color: #ef4444; color: var(--red, #ef4444); }
+    /* ===== 流量趋势 ===== */
+    .hist-controls { display: -webkit-box; display: -webkit-flex; display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-box-align: center; -webkit-flex-align: center; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .hist-ranges { display: -webkit-box; display: -webkit-flex; display: flex; gap: 5px; }
+    .hist-range {
+      font-family: inherit; font-size: .68rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid #26324a; border: 1px solid var(--stroke, #26324a);
+      background: transparent; color: #8b9bb4; color: var(--muted, #8b9bb4);
+      cursor: pointer; -webkit-appearance: none; appearance: none;
+    }
+    .hist-range.active { border-color: #f59e0b; border-color: var(--accent, #f59e0b); color: #f59e0b; color: var(--accent, #f59e0b); background: rgba(245, 158, 11, .12); background: var(--accent-soft, rgba(245, 158, 11, .12)); }
+    .hist-interval {
+      font-family: inherit; font-size: .68rem; font-weight: 700; padding: 4px 8px; border-radius: 8px;
+      border: 1px solid #26324a; border: 1px solid var(--stroke, #26324a);
+      background: #0e1420; background: var(--bg, #0e1420);
+      color: #eef2f9; color: var(--text, #eef2f9);
+      -webkit-appearance: none; appearance: none;
+    }
+    .hist-total { display: -webkit-box; display: -webkit-flex; display: flex; gap: 14px; font-size: .72rem; color: #8b9bb4; color: var(--muted, #8b9bb4); margin-bottom: 4px; }
+    .hist-total b { color: #eef2f9; color: var(--text, #eef2f9); font-variant-numeric: tabular-nums; }
+    .hist-chart { width: 100%; height: 104px; display: block; }
+    .hist-empty { font-size: .74rem; color: #5c6c86; color: var(--faint, #5c6c86); padding: 18px 0; text-align: center; }
     /* ===== 节点 ===== */
     .nodes {
       background: #161f30;
@@ -1052,6 +1078,27 @@ const defaultHTML = `<!DOCTYPE html>
     </div>
   </details>
 
+  <details class="acct" id="histCard" open data-url="{{.HistoryURL}}">
+    <summary>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>
+      <span class="ttl" data-i18n="history">流量趋势</span>
+      <span class="chev">&#9660;</span>
+    </summary>
+    <div class="body">
+      <div class="hist-controls">
+        <div class="hist-ranges" id="histRanges">
+          <button type="button" class="hist-range" data-range="1h">1h</button>
+          <button type="button" class="hist-range active" data-range="24h">24h</button>
+          <button type="button" class="hist-range" data-range="7d">7d</button>
+          <button type="button" class="hist-range" data-range="30d">30d</button>
+        </div>
+        <select class="hist-interval" id="histInterval" aria-label="interval"></select>
+      </div>
+      <div class="hist-total" id="histTotal"></div>
+      <div id="histChartWrap"><div class="hist-empty" data-i18n="histLoading">加载中…</div></div>
+    </div>
+  </details>
+
   {{if .URIItems}}
   <section class="nodes">
     <div class="hd">
@@ -1078,6 +1125,12 @@ const defaultHTML = `<!DOCTYPE html>
   var I18N = {
     zh: {
       account: "账号资源",
+      history: "流量趋势",
+      histUp: "上传",
+      histDown: "下载",
+      histEmpty: "暂无流量记录",
+      histLoading: "加载中…",
+      auto: "自动",
       trafficUsed: "已用流量",
       remain: "剩余流量",
       unlimited: "不限量",
@@ -1109,6 +1162,12 @@ const defaultHTML = `<!DOCTYPE html>
     },
     en: {
       account: "Account",
+      history: "Traffic history",
+      histUp: "Uploaded",
+      histDown: "Downloaded",
+      histEmpty: "No traffic history yet",
+      histLoading: "Loading…",
+      auto: "Auto",
       trafficUsed: "Traffic used",
       remain: "Remaining",
       unlimited: "Unlimited",
@@ -1190,6 +1249,7 @@ const defaultHTML = `<!DOCTYPE html>
     document.getElementById("lang-zh").classList.toggle("active", lang === "zh");
     document.getElementById("lang-en").classList.toggle("active", lang === "en");
     renderDaysChip();
+    if (window.__histReload) window.__histReload();
   }
 
   function fallbackCopy(text, ok, fail) {
@@ -1294,6 +1354,154 @@ const defaultHTML = `<!DOCTYPE html>
     bar.style.width = "0%";
     requestAnimationFrame(function () {
       requestAnimationFrame(function () { bar.style.width = pct + "%"; });
+    });
+  }
+
+  // Traffic history chart: uses the subscription-token-authenticated history
+  // API (data-url rendered by the template). Range/interval selectors rebuild
+  // the SVG timeline from the server's aggregated buckets.
+  var histCard = document.getElementById("histCard");
+  if (histCard) {
+    var histUrl = histCard.getAttribute("data-url") || "";
+    var histState = { range: "24h", interval: "auto" };
+    var histIntervals = {
+      "1h": ["auto", "1m", "5m"],
+      "24h": ["auto", "15m", "1h", "6h"],
+      "7d": ["auto", "1h", "6h", "1d"],
+      "30d": ["auto", "6h", "1d"]
+    };
+    var histRangeEl = document.getElementById("histRanges");
+    var histIntervalEl = document.getElementById("histInterval");
+    var histTotalEl = document.getElementById("histTotal");
+    var histWrapEl = document.getElementById("histChartWrap");
+
+    var fmtBytes = function (n) {
+      n = Number(n) || 0;
+      var u = ["B", "KiB", "MiB", "GiB", "TiB"], i = 0;
+      while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+      return (i === 0 ? String(Math.round(n)) : n.toFixed(2)) + " " + u[i];
+    };
+
+    var fillHistIntervals = function () {
+      var opts = histIntervals[histState.range] || ["auto"];
+      if (opts.indexOf(histState.interval) < 0) histState.interval = "auto";
+      histIntervalEl.innerHTML = "";
+      opts.forEach(function (v) {
+        var o = document.createElement("option");
+        o.value = v;
+        o.textContent = v === "auto" ? I18N[lang].auto : v;
+        histIntervalEl.appendChild(o);
+      });
+      histIntervalEl.value = histState.interval;
+    };
+
+    var drawHistory = function (data) {
+      var pts = (data && data.points) || [];
+      var maxV = 0;
+      pts.forEach(function (p) { maxV = Math.max(maxV, p.upload_bytes || 0, p.download_bytes || 0); });
+      histTotalEl.innerHTML = "";
+      if (!data || !pts.length || maxV <= 0) {
+        histWrapEl.innerHTML = '<div class="hist-empty">' + I18N[lang].histEmpty + '</div>';
+        return;
+      }
+      var up = document.createElement("span");
+      up.textContent = I18N[lang].histUp + " ";
+      var upb = document.createElement("b");
+      upb.textContent = fmtBytes(data.total_upload_bytes);
+      up.appendChild(upb);
+      var dn = document.createElement("span");
+      dn.textContent = I18N[lang].histDown + " ";
+      var dnb = document.createElement("b");
+      dnb.textContent = fmtBytes(data.total_download_bytes);
+      dn.appendChild(dnb);
+      histTotalEl.appendChild(up);
+      histTotalEl.appendChild(dn);
+
+      var NS = "http://www.w3.org/2000/svg";
+      var W = 340, H = 96, P = 4;
+      var svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+      svg.setAttribute("class", "hist-chart");
+      svg.setAttribute("preserveAspectRatio", "none");
+      [0.25, 0.5, 0.75].forEach(function (f) {
+        var ln = document.createElementNS(NS, "line");
+        ln.setAttribute("x1", "0"); ln.setAttribute("x2", String(W));
+        ln.setAttribute("y1", String(H * f)); ln.setAttribute("y2", String(H * f));
+        ln.setAttribute("stroke", "rgba(139,155,180,.18)");
+        ln.setAttribute("stroke-dasharray", "3 3");
+        svg.appendChild(ln);
+      });
+      var poly = function (key, color) {
+        var d = pts.map(function (p, i) {
+          var x = pts.length > 1 ? (i / (pts.length - 1)) * W : W / 2;
+          var y = H - P - ((p[key] || 0) / maxV) * (H - P * 2);
+          return x.toFixed(1) + "," + y.toFixed(1);
+        });
+        var pl = document.createElementNS(NS, "polyline");
+        pl.setAttribute("points", d.join(" "));
+        pl.setAttribute("fill", "none");
+        pl.setAttribute("stroke", color);
+        pl.setAttribute("stroke-width", "1.8");
+        pl.setAttribute("stroke-linejoin", "round");
+        svg.appendChild(pl);
+      };
+      poly("download_bytes", "#22c55e");
+      poly("upload_bytes", "#f59e0b");
+      histWrapEl.innerHTML = "";
+      histWrapEl.appendChild(svg);
+
+      var axis = document.createElement("div");
+      axis.className = "hist-total";
+      axis.style.marginTop = "2px";
+      var p2 = function (x) { return x < 10 ? "0" + x : "" + x; };
+      var longRange = histState.range === "7d" || histState.range === "30d";
+      var tf = function (iso) {
+        var d = new Date(iso);
+        return longRange ? (p2(d.getMonth() + 1) + "-" + p2(d.getDate())) : (p2(d.getHours()) + ":" + p2(d.getMinutes()));
+      };
+      var left = document.createElement("span");
+      left.textContent = tf(pts[0].time);
+      var right = document.createElement("span");
+      right.textContent = tf(pts[pts.length - 1].time);
+      axis.appendChild(left);
+      axis.appendChild(right);
+      histWrapEl.appendChild(axis);
+    };
+
+    var loadHistory = function () {
+      if (!histUrl) {
+        histWrapEl.innerHTML = '<div class="hist-empty">' + I18N[lang].histEmpty + '</div>';
+        return;
+      }
+      histWrapEl.innerHTML = '<div class="hist-empty">' + I18N[lang].histLoading + '</div>';
+      var url = histUrl + "?range=" + encodeURIComponent(histState.range) + "&interval=" + encodeURIComponent(histState.interval);
+      fetch(url, { credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (data) drawHistory(data);
+          else histWrapEl.innerHTML = '<div class="hist-empty">' + I18N[lang].histEmpty + '</div>';
+        })
+        .catch(function () {
+          histWrapEl.innerHTML = '<div class="hist-empty">' + I18N[lang].histEmpty + '</div>';
+        });
+    };
+
+    window.__histReload = function () { fillHistIntervals(); loadHistory(); };
+
+    histRangeEl.addEventListener("click", function (e) {
+      var btn = e.target.closest ? e.target.closest(".hist-range") : null;
+      if (!btn) return;
+      histState.range = btn.getAttribute("data-range");
+      histState.interval = "auto";
+      histRangeEl.querySelectorAll(".hist-range").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      fillHistIntervals();
+      loadHistory();
+    });
+    histIntervalEl.addEventListener("change", function () {
+      histState.interval = histIntervalEl.value;
+      loadHistory();
     });
   }
 

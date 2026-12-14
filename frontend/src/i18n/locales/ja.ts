@@ -988,7 +988,21 @@ export default {
     "byUser": "ユーザー別トラフィック",
     "listener": "ノード",
     "network": "ネットワーク",
-    "rule": "ルール"
+    "rule": "ルール",
+    "historyTitle": "トラフィック履歴",
+    "historyInterval": "集計間隔",
+    "historyAuto": "自動",
+    "historyEmpty": "トラフィック履歴はまだありません",
+    "historyLoadFailed": "トラフィック履歴の読み込みに失敗しました",
+    "historyClear": "履歴を削除",
+    "historyClearConfirm": "このユーザーのトラフィック履歴を削除しますか？使用量とクォータには影響しません。",
+    "historyCleared": "トラフィック履歴を削除しました",
+    "historyCleanAll": "すべてのトラフィック履歴を削除",
+    "historyCleanAllConfirm": "すべてのトラフィック履歴を削除しますか？使用量・累計・クォータには影響しません。",
+    "historyRetentionDays": "履歴の保存日数",
+    "historyRetentionDaysHint": "この日数を超えた履歴は自動的に削除されます。0 は無期限保存。",
+    "historyUpload": "アップロード",
+    "historyDownload": "ダウンロード"
   },
   "cluster": {
     "title": "クラスターノード",

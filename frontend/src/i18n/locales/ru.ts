@@ -988,7 +988,21 @@ export default {
     "byUser": "Трафик по пользователям",
     "listener": "Узел",
     "network": "Сеть",
-    "rule": "Правило"
+    "rule": "Правило",
+    "historyTitle": "История трафика",
+    "historyInterval": "Интервал агрегации",
+    "historyAuto": "Авто",
+    "historyEmpty": "Истории трафика пока нет",
+    "historyLoadFailed": "Не удалось загрузить историю трафика",
+    "historyClear": "Очистить историю",
+    "historyClearConfirm": "Очистить историю трафика этого пользователя? Текущее использование и квота не изменятся.",
+    "historyCleared": "История трафика очищена",
+    "historyCleanAll": "Очистить всю историю трафика",
+    "historyCleanAllConfirm": "Очистить всю историю трафика? Использование, итоги и квоты не изменятся.",
+    "historyRetentionDays": "Хранить историю (дней)",
+    "historyRetentionDaysHint": "Записи старше этого срока удаляются автоматически. 0 — хранить бессрочно.",
+    "historyUpload": "Отдано",
+    "historyDownload": "Получено"
   },
   "cluster": {
     "title": "Узлы кластера",

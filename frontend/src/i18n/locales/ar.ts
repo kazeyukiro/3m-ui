@@ -988,7 +988,21 @@ export default {
     "byUser": "البيانات حسب المستخدم",
     "listener": "العقدة",
     "network": "الشبكة",
-    "rule": "القاعدة"
+    "rule": "القاعدة",
+    "historyTitle": "سجل حركة المرور",
+    "historyInterval": "فاصل التجميع",
+    "historyAuto": "تلقائي",
+    "historyEmpty": "لا يوجد سجل حركة مرور بعد",
+    "historyLoadFailed": "فشل تحميل سجل حركة المرور",
+    "historyClear": "مسح السجل",
+    "historyClearConfirm": "هل تريد مسح سجل حركة المرور لهذا المستخدم؟ لن يتأثر الاستخدام الحالي أو الحصة.",
+    "historyCleared": "تم مسح سجل حركة المرور",
+    "historyCleanAll": "مسح كل سجل حركة المرور",
+    "historyCleanAllConfirm": "هل تريد مسح كل سجل حركة المرور؟ لن يتأثر الاستخدام والإجماليات والحصص.",
+    "historyRetentionDays": "مدة الاحتفاظ بالسجل (أيام)",
+    "historyRetentionDaysHint": "تُحذف السجلات الأقدم تلقائيًا. 0 يعني الاحتفاظ بالسجل إلى الأبد.",
+    "historyUpload": "المرفوع",
+    "historyDownload": "المنزّل"
   },
   "cluster": {
     "title": "العنقود",

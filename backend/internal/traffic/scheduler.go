@@ -8,11 +8,17 @@ import (
 
 const DefaultInterval = 5 * time.Second
 
+// historyCleanupInterval bounds how often the traffic history retention policy
+// runs. The first tick after startup runs immediately.
+const historyCleanupInterval = 10 * time.Minute
+
 type Scheduler struct {
 	collector *Collector
 	enforcer  *Enforcer
 	notifier  interface{ CheckAndNotify() }
 	interval  time.Duration
+
+	lastHistoryCleanup time.Time
 
 	stopCh chan struct{}
 	wg     sync.WaitGroup
@@ -65,6 +71,13 @@ func (s *Scheduler) Start() {
 }
 
 func (s *Scheduler) tick() {
+	if s.collector != nil && s.collector.db != nil &&
+		(s.lastHistoryCleanup.IsZero() || time.Since(s.lastHistoryCleanup) >= historyCleanupInterval) {
+		s.lastHistoryCleanup = time.Now()
+		if _, err := MaybeCleanupHistory(s.collector.db); err != nil {
+			log.Printf("traffic: retention cleanup: %v", err)
+		}
+	}
 	if err := s.collector.CollectOnce(); err != nil {
 		log.Printf("traffic: collection skipped: %v", err)
 		return

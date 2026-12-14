@@ -988,7 +988,21 @@ export default {
     "byUser": "Trafic par utilisateur",
     "listener": "Nœud",
     "network": "Réseau",
-    "rule": "Règle"
+    "rule": "Règle",
+    "historyTitle": "Historique du trafic",
+    "historyInterval": "Intervalle d'agrégation",
+    "historyAuto": "Auto",
+    "historyEmpty": "Aucun historique de trafic pour l'instant",
+    "historyLoadFailed": "Échec du chargement de l'historique du trafic",
+    "historyClear": "Effacer l'historique",
+    "historyClearConfirm": "Effacer l'historique de trafic de cet utilisateur ? L'usage et le quota actuels ne sont pas affectés.",
+    "historyCleared": "Historique du trafic effacé",
+    "historyCleanAll": "Effacer tout l'historique du trafic",
+    "historyCleanAllConfirm": "Effacer tout l'historique du trafic ? L'usage, les totaux et les quotas ne sont pas affectés.",
+    "historyRetentionDays": "Rétention de l'historique (jours)",
+    "historyRetentionDaysHint": "Les enregistrements plus anciens sont supprimés automatiquement. 0 conserve l'historique indéfiniment.",
+    "historyUpload": "Envoyé",
+    "historyDownload": "Reçu"
   },
   "cluster": {
     "title": "Nœuds du cluster",

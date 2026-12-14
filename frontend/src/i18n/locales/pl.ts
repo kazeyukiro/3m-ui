@@ -988,7 +988,21 @@ export default {
     "byUser": "Ruch według użytkownika",
     "listener": "Węzeł",
     "network": "Sieć",
-    "rule": "Reguła"
+    "rule": "Reguła",
+    "historyTitle": "Historia ruchu",
+    "historyInterval": "Interwał agregacji",
+    "historyAuto": "Automatycznie",
+    "historyEmpty": "Brak historii ruchu",
+    "historyLoadFailed": "Nie udało się wczytać historii ruchu",
+    "historyClear": "Wyczyść historię",
+    "historyClearConfirm": "Wyczyścić historię ruchu tego użytkownika? Bieżące zużycie i limit nie zostaną zmienione.",
+    "historyCleared": "Historia ruchu wyczyszczona",
+    "historyCleanAll": "Wyczyść całą historię ruchu",
+    "historyCleanAllConfirm": "Wyczyścić całą historię ruchu? Zużycie, sumy i limity nie zostaną zmienione.",
+    "historyRetentionDays": "Retencja historii (dni)",
+    "historyRetentionDaysHint": "Starsze wpisy są usuwane automatycznie. 0 oznacza wieczyste przechowywanie.",
+    "historyUpload": "Wysłane",
+    "historyDownload": "Pobrane"
   },
   "cluster": {
     "title": "Klaster",

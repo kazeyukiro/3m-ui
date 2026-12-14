@@ -988,7 +988,21 @@ export default {
     "byUser": "Verkehr pro Benutzer",
     "listener": "Listener",
     "network": "Netzwerk",
-    "rule": "Regel"
+    "rule": "Regel",
+    "historyTitle": "Traffic-Verlauf",
+    "historyInterval": "Aggregationsintervall",
+    "historyAuto": "Automatisch",
+    "historyEmpty": "Noch kein Traffic-Verlauf",
+    "historyLoadFailed": "Traffic-Verlauf konnte nicht geladen werden",
+    "historyClear": "Verlauf löschen",
+    "historyClearConfirm": "Traffic-Verlauf dieses Benutzers löschen? Aktuelle Nutzung und Kontingent bleiben unverändert.",
+    "historyCleared": "Traffic-Verlauf gelöscht",
+    "historyCleanAll": "Gesamten Traffic-Verlauf löschen",
+    "historyCleanAllConfirm": "Gesamten Traffic-Verlauf löschen? Nutzung, Summen und Kontingente bleiben unverändert.",
+    "historyRetentionDays": "Aufbewahrung des Verlaufs (Tage)",
+    "historyRetentionDaysHint": "Ältere Einträge werden automatisch entfernt. 0 behält den Verlauf dauerhaft.",
+    "historyUpload": "Hochgeladen",
+    "historyDownload": "Heruntergeladen"
   },
   "cluster": {
     "title": "Cluster-Knoten",

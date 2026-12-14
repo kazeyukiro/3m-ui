@@ -988,7 +988,21 @@ export default {
     "byUser": "사용자별 트래픽",
     "listener": "노드",
     "network": "네트워크",
-    "rule": "규칙"
+    "rule": "규칙",
+    "historyTitle": "트래픽 기록",
+    "historyInterval": "집계 간격",
+    "historyAuto": "자동",
+    "historyEmpty": "아직 트래픽 기록이 없습니다",
+    "historyLoadFailed": "트래픽 기록을 불러오지 못했습니다",
+    "historyClear": "기록 삭제",
+    "historyClearConfirm": "이 사용자의 트래픽 기록을 삭제하시겠습니까? 현재 사용량과 할당량에는 영향이 없습니다.",
+    "historyCleared": "트래픽 기록이 삭제되었습니다",
+    "historyCleanAll": "모든 트래픽 기록 삭제",
+    "historyCleanAllConfirm": "모든 트래픽 기록을 삭제하시겠습니까? 사용량, 누적값, 할당량에는 영향이 없습니다.",
+    "historyRetentionDays": "기록 보존 일수",
+    "historyRetentionDaysHint": "이 일수보다 오래된 기록은 자동으로 삭제됩니다. 0은 영구 보존.",
+    "historyUpload": "업로드",
+    "historyDownload": "다운로드"
   },
   "cluster": {
     "title": "클러스터 노드",

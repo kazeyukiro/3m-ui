@@ -988,7 +988,21 @@ export default {
     "byUser": "Kullanıcı başına trafik",
     "listener": "Düğüm",
     "network": "Ağ",
-    "rule": "Kural"
+    "rule": "Kural",
+    "historyTitle": "Trafik geçmişi",
+    "historyInterval": "Toplama aralığı",
+    "historyAuto": "Otomatik",
+    "historyEmpty": "Henüz trafik geçmişi yok",
+    "historyLoadFailed": "Trafik geçmişi yüklenemedi",
+    "historyClear": "Geçmişi temizle",
+    "historyClearConfirm": "Bu kullanıcının trafik geçmişi temizlensin mi? Mevcut kullanım ve kota etkilenmez.",
+    "historyCleared": "Trafik geçmişi temizlendi",
+    "historyCleanAll": "Tüm trafik geçmişini temizle",
+    "historyCleanAllConfirm": "Tüm trafik geçmişi temizlensin mi? Kullanım, toplamlar ve kotalar etkilenmez.",
+    "historyRetentionDays": "Geçmiş saklama süresi (gün)",
+    "historyRetentionDaysHint": "Bu süreden eski kayıtlar otomatik olarak silinir. 0 geçmişi sonsuza kadar saklar.",
+    "historyUpload": "Yüklenen",
+    "historyDownload": "İndirilen"
   },
   "cluster": {
     "title": "Küme",

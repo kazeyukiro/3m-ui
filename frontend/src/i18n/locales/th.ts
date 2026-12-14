@@ -988,7 +988,21 @@ export default {
     "byUser": "ทราฟฟิกตามผู้ใช้",
     "listener": "โหนด",
     "network": "เครือข่าย",
-    "rule": "กฎ"
+    "rule": "กฎ",
+    "historyTitle": "ประวัติการใช้งาน",
+    "historyInterval": "ช่วงเวลารวมข้อมูล",
+    "historyAuto": "อัตโนมัติ",
+    "historyEmpty": "ยังไม่มีประวัติการใช้งาน",
+    "historyLoadFailed": "โหลดประวัติการใช้งานไม่สำเร็จ",
+    "historyClear": "ล้างประวัติ",
+    "historyClearConfirm": "ล้างประวัติการใช้งานของผู้ใช้นี้หรือไม่? ปริมาณการใช้งานและโควตาปัจจุบันไม่ได้รับผลกระทบ",
+    "historyCleared": "ล้างประวัติการใช้งานแล้ว",
+    "historyCleanAll": "ล้างประวัติการใช้งานทั้งหมด",
+    "historyCleanAllConfirm": "ล้างประวัติการใช้งานทั้งหมดหรือไม่? ปริมาณการใช้งาน ยอดรวม และโควตาไม่ได้รับผลกระทบ",
+    "historyRetentionDays": "เก็บประวัติไว้ (วัน)",
+    "historyRetentionDaysHint": "บันทึกที่เก่ากว่าจะถูกลบอัตโนมัติ 0 คือเก็บตลอดไป",
+    "historyUpload": "อัปโหลด",
+    "historyDownload": "ดาวน์โหลด"
   },
   "cluster": {
     "title": "คลัสเตอร์",

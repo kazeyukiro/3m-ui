@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Card, Table, Tag, Space, Statistic, Row, Col, message, Button } from 'antd';
+import { Card, Table, Tag, Space, Statistic, Row, Col, message, Button, Popconfirm } from 'antd';
 import { IconRefreshList } from '../icons';
-import { fetchTrafficStatus, fetchTrafficUsers, fetchConnections, UserTraffic, ConnectionView, TrafficStatus } from '../api/traffic';
+import { fetchTrafficStatus, fetchTrafficUsers, fetchConnections, clearTrafficHistory, UserTraffic, ConnectionView, TrafficStatus } from '../api/traffic';
 import { useI18n } from '../i18n';
 import PageHeader from '../components/PageHeader';
 import useIsMobile from '../hooks/useIsMobile';
@@ -56,6 +56,18 @@ const TrafficPage: React.FC = () => {
       render: (v: number) => formatBytes(v),
     },
     {
+      title: t('traffic.uploadRate'),
+      key: 'upRate',
+      width: 110,
+      render: (_: any, r: UserTraffic) => `${formatBytes(r.upload_rate || 0)}/s`,
+    },
+    {
+      title: t('traffic.downloadRate'),
+      key: 'downRate',
+      width: 110,
+      render: (_: any, r: UserTraffic) => `${formatBytes(r.download_rate || 0)}/s`,
+    },
+    {
       title: t('users.traffic'),
       key: 'quota',
       render: (_: any, r: UserTraffic) =>
@@ -71,6 +83,31 @@ const TrafficPage: React.FC = () => {
           {r.online ? <Tag color="success">{t('users.online')}</Tag> : <Tag>{t('users.offline')}</Tag>}
           {r.blocked && <Tag color="error">{t('users.blocked')}</Tag>}
         </Space>
+      ),
+    },
+    {
+      title: t('common.actions'),
+      key: 'actions',
+      width: 120,
+      render: (_: any, r: UserTraffic) => (
+        <Popconfirm
+          title={t('traffic.historyClearConfirm')}
+          okText={t('common.confirm')}
+          cancelText={t('common.cancel')}
+          onConfirm={async () => {
+            try {
+              await clearTrafficHistory(r.user_id);
+              message.success(t('traffic.historyCleared'));
+              await load(true);
+            } catch (e: any) {
+              message.error(e.message || t('common.error'));
+            }
+          }}
+        >
+          <Button size="small" type="text" danger>
+            {t('traffic.historyClear')}
+          </Button>
+        </Popconfirm>
       ),
     },
   ];
@@ -133,7 +170,7 @@ const TrafficPage: React.FC = () => {
         </Col>
       </Row>
       <Card size={isMobile ? "small" : "medium"} title={t('traffic.byUser')} style={{ marginBottom: 16 }}>
-        <Table rowKey="user_id" loading={loading} dataSource={users} columns={userColumns} scroll={{ x: 720 }} size={isMobile ? "small" : "middle"} />
+        <Table rowKey="user_id" loading={loading} dataSource={users} columns={userColumns} scroll={{ x: 980 }} size={isMobile ? "small" : "middle"} />
       </Card>
       <Card size={isMobile ? "small" : "medium"} title={t('traffic.connections')}>
         <Table

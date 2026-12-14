@@ -988,7 +988,21 @@ export default {
     "byUser": "Трафік за користувачами",
     "listener": "Вузол",
     "network": "Мережа",
-    "rule": "Правило"
+    "rule": "Правило",
+    "historyTitle": "Історія трафіку",
+    "historyInterval": "Інтервал агрегації",
+    "historyAuto": "Авто",
+    "historyEmpty": "Історії трафіку ще немає",
+    "historyLoadFailed": "Не вдалося завантажити історію трафіку",
+    "historyClear": "Очистити історію",
+    "historyClearConfirm": "Очистити історію трафіку цього користувача? Поточне використання та квота не зміняться.",
+    "historyCleared": "Історію трафіку очищено",
+    "historyCleanAll": "Очистити всю історію трафіку",
+    "historyCleanAllConfirm": "Очистити всю історію трафіку? Використання, підсумки та квоти не зміняться.",
+    "historyRetentionDays": "Зберігати історію (днів)",
+    "historyRetentionDaysHint": "Записи старші за цей термін видаляються автоматично. 0 — зберігати безстроково.",
+    "historyUpload": "Надіслано",
+    "historyDownload": "Отримано"
   },
   "cluster": {
     "title": "Кластер",
