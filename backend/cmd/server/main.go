@@ -36,7 +36,7 @@ func main() {
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--version", "version":
-			println(versionString())
+			fmt.Println(versionString())
 			return
 		case "--config", "-c":
 			if i+1 >= len(args) || args[i+1] == "" {
@@ -47,7 +47,7 @@ func main() {
 				log.Fatalf("set config path: %v", err)
 			}
 			i++
-		case "reset-admin", "init", "healthcheck", "storage-paths", "reset-config":
+		case "reset-admin", "init", "healthcheck", "storage-paths", "reset-config", "panel-info":
 			cmd = args[i]
 		default:
 			if cmd == "" && !hasPrefixDash(args[i]) {
@@ -95,6 +95,13 @@ func main() {
 	}
 	if cmd == "storage-paths" {
 		if err := printStoragePaths(configPath, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
+	if cmd == "panel-info" {
+		if err := runPanelInfo(configPath); err != nil {
 			log.Fatal(err)
 		}
 		return

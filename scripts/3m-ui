@@ -100,15 +100,16 @@ menu_conf_set() {
 }
 
 detect_lang() {
-    # locale-based detection: any zh* locale -> zh, otherwise en
-    for v in "${THREE_M_UI_LANG:-}" "${LC_ALL:-}" "${LC_MESSAGES:-}" "${LANG:-}"; do
+    # Locale-based detection. Explicit zh*/en* locale wins; anything unknown
+    # (including an unset LANG) falls back to zh in lang_init.
+    # THREE_M_UI_LANG is handled by lang_init (explicit override) and must not
+    # leak in here: "auto" is not a locale.
+    for v in "${LC_ALL:-}" "${LC_MESSAGES:-}" "${LANG:-}"; do
         case "$v" in
             zh|zh_*|zh_CN*|zh_TW*|zh_HK*) printf 'zh'; return 0 ;;
+            en|en_*|en_US*|en_GB*) printf 'en'; return 0 ;;
         esac
     done
-    case "${THREE_M_UI_LANG:-}" in
-        zh|en) printf '%s' "${THREE_M_UI_LANG}"; return 0 ;;
-    esac
     printf ''
 }
 
@@ -177,7 +178,7 @@ _t_zh() {
         m_resetconf)      printf '%s' 'SSH 救援重置面板配置' ;;
         m_health)         printf '%s' '健康检查' ;;
         m_bbr)            printf '%s' 'BBR' ;;
-        m_geo)            printf '%s' '更新 Geo' ;;
+        m_geo)            printf '%s' 'Geo 更新说明' ;;
         m_fw)             printf '%s' '防火墙放行提示' ;;
         m_ssl)            printf '%s' 'SSL 证书助手' ;;
         m_backup)         printf '%s' '备份' ;;
@@ -230,6 +231,12 @@ _t_zh() {
         ver_notfound)     printf '%s' '3m-ui 未安装或无法读取版本信息。' ;;
         access_cfg)       printf '%s' '配置文件' ;;
         access_port)      printf '%s' '面板端口' ;;
+        access_port_fallback) printf '%s' '面板 HTTP 回退端口' ;;
+        access_ssl_on)    printf '%s' 'SSL: 已启用（监听由面板 SSL 设置控制）' ;;
+        access_ssl_tls)   printf '%s' 'HTTPS 监听' ;;
+        access_ssl_http)  printf '%s' 'ACME/HTTP 监听' ;;
+        access_ssl_tip)   printf '%s' '修改 HTTPS/HTTP 监听端口请到面板「系统设置 → SSL」；也可先在面板关闭 SSL 后修改 HTTP 端口。' ;;
+        access_example_https) printf '%s' '面板 HTTPS 访问示例 (请换成公网 IP/域名)' ;;
         access_listen)    printf '%s' '监听' ;;
         access_uri)       printf '%s' '面板访问' ;;
         access_example)   printf '%s' '面板访问示例 (请换成公网 IP/域名)' ;;
@@ -245,6 +252,9 @@ _t_zh() {
         port_restarting)  printf '%s' '正在重启 3m-ui...' ;;
         port_ok)          printf '%s' '已重启。配置端口' ;;
         port_fail)        printf '%s' '启动失败，请检查: 3m-ui logs' ;;
+        port_ssl_locked)  printf '%s' '当前已启用 SSL：实际监听 HTTPS %s、HTTP %s；修改 server.port 不会改变监听端口。请在面板「系统设置 → SSL」中调整，或先关闭 SSL。' ;;
+        pub_bad_url)      printf '%s' 'public_url 格式无效：需以 http:// 或 https:// 开头并包含主机名（可带端口与路径）。' ;;
+        listen_bad)       printf '%s' 'listen 地址无效：请填写空值、IP 或主机名（不要包含端口、协议或空格）。' ;;
         pub_written)      printf '%s' '已写入 public_url。' ;;
         paths_hint)       printf '%s' '留空则保持现有值。' ;;
         paths_badport)    printf '%s' 'sub_port 无效' ;;
@@ -281,8 +291,8 @@ _t_zh() {
         ssl_cert)         printf '%s' '# 证书' ;;
         ssl_key)          printf '%s' '# 私钥' ;;
         ssl_cf_note)      printf '%s' '# 不占用 80，适合面板已占用 ACME 端口时给节点另签证书' ;;
-        geo_panel)        printf '%s' 'Geo 数据库请在面板「系统设置 → 网络与 Geo」中更新。' ;;
-        geo_en)           printf '%s' 'Use Settings → Network & Geo in the authenticated panel to update Geo files.' ;;
+        geo_panel)        printf '%s' 'Geo 数据库请在面板「系统设置 → 反代与 Geo」中更新。' ;;
+        geo_en)           printf '%s' 'Use Settings → Proxy & Geo in the authenticated panel to update Geo files.' ;;
         geo_note)         printf '%s' '该入口会显示每个文件的更新结果；管理脚本不会下载未校验的 latest 资产。' ;;
         fw_try)           printf '%s' '尝试放行常用端口 (22, 80, 443, 面板端口)...' ;;
         fw_ufw)           printf '%s' '已向 ufw 提交规则 (请自行 ufw enable / status)。' ;;
@@ -297,6 +307,13 @@ _t_zh() {
         svc_disable_fail) printf '%s' 'disable 失败' ;;
         svc_init_bad)     printf '%s' '不支持的 init' ;;
         svc_noinit)       printf '%s' '未检测到 systemd 或 OpenRC。' ;;
+        svc_started)      printf '%s' '服务已启动。' ;;
+        svc_restarted)    printf '%s' '服务已重启。' ;;
+        svc_stopped)      printf '%s' '服务已停止。' ;;
+        svc_start_fail)   printf '%s' '启动失败。' ;;
+        svc_restart_fail) printf '%s' '重启失败。' ;;
+        svc_stop_fail)    printf '%s' '停止失败。' ;;
+        upd_confirm)      printf '%s' '将更新 3m-ui（更新过程中服务会重启），确认继续?' ;;
         # lang / uimode commands
         lang_usage)       printf '%s' '用法: 3m-ui lang [zh|en|auto]' ;;
         lang_current)     printf '%s' '当前语言' ;;
@@ -338,7 +355,7 @@ _t_zh() {
         acme_no_cron)      printf '%s' '未检测到 crontab，acme.sh 需要它来自动续期证书。' ;;
         acme_force_ask)    printf '%s' '是否用 --force 继续安装？（证书将无法自动续期）' ;;
         acme_no_cron_warn) printf '%s' '注意: 未安装定时任务，证书不会自动续期；请自行添加 cron 每天调用 acme.sh --cron' ;;
-        acme_no_cert)      printf '%s' '未找到该域名的证书，请先申请（菜单 2 或 3）' ;;
+        acme_no_cert)      printf '%s' '未找到该域名的证书，请先申请证书' ;;
         cert_key_label)    printf '%s' '私钥' ;;
         cert_crt_label)    printf '%s' '证书' ;;
         acme_ca_title)     printf '%s' '选择证书颁发机构 (CA)' ;;
@@ -451,7 +468,7 @@ _t_en() {
         m_resetconf)      printf '%s' 'Reset-config (SSH rescue)' ;;
         m_health)         printf '%s' 'Healthcheck' ;;
         m_bbr)            printf '%s' 'BBR' ;;
-        m_geo)            printf '%s' 'Update Geo' ;;
+        m_geo)            printf '%s' 'Geo update info' ;;
         m_fw)             printf '%s' 'Firewall hint' ;;
         m_ssl)            printf '%s' 'SSL certificate helper' ;;
         m_backup)         printf '%s' 'Backup' ;;
@@ -501,6 +518,12 @@ _t_en() {
         ver_notfound)     printf '%s' '3m-ui is not installed or version info is unreadable.' ;;
         access_cfg)       printf '%s' 'Config file' ;;
         access_port)      printf '%s' 'Panel port' ;;
+        access_port_fallback) printf '%s' 'Panel HTTP fallback port' ;;
+        access_ssl_on)    printf '%s' 'SSL: enabled (listeners are controlled by panel SSL settings)' ;;
+        access_ssl_tls)   printf '%s' 'HTTPS listener' ;;
+        access_ssl_http)  printf '%s' 'ACME/HTTP listener' ;;
+        access_ssl_tip)   printf '%s' 'Change the HTTPS/HTTP listener ports in Settings → SSL in the panel; to change the HTTP port here, disable SSL in the panel first.' ;;
+        access_example_https) printf '%s' 'Panel HTTPS access example (replace with your public IP/domain)' ;;
         access_listen)    printf '%s' 'Listen' ;;
         access_uri)       printf '%s' 'Panel URI' ;;
         access_example)   printf '%s' 'Panel access examples (replace with your public IP/domain)' ;;
@@ -516,6 +539,9 @@ _t_en() {
         port_restarting)  printf '%s' 'Restarting 3m-ui...' ;;
         port_ok)          printf '%s' 'Restarted. Configured port' ;;
         port_fail)        printf '%s' 'Start failed, check: 3m-ui logs' ;;
+        port_ssl_locked)  printf '%s' 'SSL is enabled: listening on HTTPS %s and HTTP %s. Changing server.port does not change the listener ports. Adjust them in Settings → SSL in the panel, or disable SSL first.' ;;
+        pub_bad_url)      printf '%s' 'Invalid public_url: it must start with http:// or https:// and include a host (port and path allowed).' ;;
+        listen_bad)       printf '%s' 'Invalid listen address: use empty, an IP or a hostname (no port, scheme or spaces).' ;;
         pub_written)      printf '%s' 'public_url written.' ;;
         paths_hint)       printf '%s' 'Leave blank to keep the current value.' ;;
         paths_badport)    printf '%s' 'Invalid sub_port' ;;
@@ -552,8 +578,8 @@ _t_en() {
         ssl_cert)         printf '%s' '# Certificate' ;;
         ssl_key)          printf '%s' '# Private key' ;;
         ssl_cf_note)      printf '%s' '# Does not use port 80; handy when the panel already occupies the ACME port' ;;
-        geo_panel)        printf '%s' 'Update Geo databases in Settings → Network & Geo in the panel.' ;;
-        geo_en)           printf '%s' 'Use Settings → Network & Geo in the authenticated panel to update Geo files.' ;;
+        geo_panel)        printf '%s' 'Update Geo databases in Settings → Proxy & Geo in the panel.' ;;
+        geo_en)           printf '%s' 'Use Settings → Proxy & Geo in the authenticated panel to update Geo files.' ;;
         geo_note)         printf '%s' 'That view shows the result per file; this script never downloads unverified latest assets.' ;;
         fw_try)           printf '%s' 'Opening common ports (22, 80, 443, panel port)...' ;;
         fw_ufw)           printf '%s' 'Rules submitted to ufw (run ufw enable / status yourself).' ;;
@@ -568,6 +594,13 @@ _t_en() {
         svc_disable_fail) printf '%s' 'disable failed' ;;
         svc_init_bad)     printf '%s' 'Unsupported init' ;;
         svc_noinit)       printf '%s' 'No systemd or OpenRC detected.' ;;
+        svc_started)      printf '%s' 'Service started.' ;;
+        svc_restarted)    printf '%s' 'Service restarted.' ;;
+        svc_stopped)      printf '%s' 'Service stopped.' ;;
+        svc_start_fail)   printf '%s' 'Failed to start the service.' ;;
+        svc_restart_fail) printf '%s' 'Failed to restart the service.' ;;
+        svc_stop_fail)    printf '%s' 'Failed to stop the service.' ;;
+        upd_confirm)      printf '%s' 'Update 3m-ui now (the service will be restarted during the update)?' ;;
         lang_usage)       printf '%s' 'Usage: 3m-ui lang [zh|en|auto]' ;;
         lang_current)     printf '%s' 'Current language' ;;
         lang_set)         printf '%s' 'Language set to' ;;
@@ -608,7 +641,7 @@ _t_en() {
         acme_no_cron)      printf '%s' 'No crontab found; acme.sh needs it to renew certificates automatically.' ;;
         acme_force_ask)    printf '%s' 'Install with --force anyway? (certificates will not renew automatically)' ;;
         acme_no_cron_warn) printf '%s' 'Warning: no cron job was installed, so certificates will NOT renew automatically. Add your own cron to run acme.sh --cron daily.' ;;
-        acme_no_cert)      printf '%s' 'No certificate found for this domain; issue one first (menu 2 or 3)' ;;
+        acme_no_cert)      printf '%s' 'No certificate found for this domain; issue a certificate first' ;;
         cert_key_label)    printf '%s' 'Private key' ;;
         cert_crt_label)    printf '%s' 'Certificate' ;;
         acme_ca_title)     printf '%s' 'Choose a certificate authority (CA)' ;;
@@ -870,6 +903,25 @@ service_is_active() {
     esac
 }
 
+service_menu_action() {
+    # Like service_action, but reports the result so menu 5/6/7 never look inert.
+    action=$1
+    if service_action "$action"; then
+        case "$action" in
+            start)   say "✓ $(t svc_started)" ;;
+            restart) say "✓ $(t svc_restarted)" ;;
+            stop)    say "✓ $(t svc_stopped)" ;;
+        esac
+        return 0
+    fi
+    case "$action" in
+        start)   err "✗ $(t svc_start_fail)" ;;
+        restart) err "✗ $(t svc_restart_fail)" ;;
+        stop)    err "✗ $(t svc_stop_fail)" ;;
+    esac
+    return 1
+}
+
 service_enable() {
     case "$(init_system)" in
         systemd)
@@ -1041,7 +1093,7 @@ status() {
     esac
     if [ -x "$APP_BIN" ]; then
         say "$(t status_app): $APP_BIN"
-        "$APP_BIN" --version 2>/dev/null || true
+        "$APP_BIN" --version 2>&1 || true
     else
         say "$(t status_noapp)"
     fi
@@ -1074,8 +1126,8 @@ logs() {
 version() {
     printed=0
     if [ -x "$APP_BIN" ]; then
-        out="$("$APP_BIN" --version 2>/dev/null || true)"
-        [ -z "$out" ] && out="$("$APP_BIN" version 2>/dev/null || true)"
+        out="$("$APP_BIN" --version 2>&1 || true)"
+        [ -z "$out" ] && out="$("$APP_BIN" version 2>&1 || true)"
         if [ -n "$out" ]; then
             printf '%s\n' "$out"
             printed=1
@@ -1104,6 +1156,105 @@ version() {
 
 # --- config / access ---------------------------------------------------------
 
+_panel_info_get() {
+    printf '%s\n' "$PANEL_INFO" | awk -v k="$1" '
+        index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }
+    '
+}
+
+panel_ssl_status() {
+    # Read the effective SSL listener settings from the panel DB. Falls back to
+    # "disabled" when the binary/config/DB is unavailable (e.g. isolated tests).
+    PANEL_SSL_ENABLED=0
+    PANEL_SSL_HTTP=''
+    PANEL_SSL_TLS=''
+    PANEL_SSL_DOMAIN=''
+    PANEL_SSL_PORT=''
+    PANEL_INFO=''
+    if [ ! -x "$APP_BIN" ]; then
+        return 0
+    fi
+    PANEL_INFO=$(run_app panel-info 2>/dev/null || true)
+    [ -n "$PANEL_INFO" ] || return 0
+    _pi_val=$(_panel_info_get ssl_enabled)
+    case "$_pi_val" in
+        true|1) PANEL_SSL_ENABLED=1 ;;
+    esac
+    if [ "$PANEL_SSL_ENABLED" -eq 1 ]; then
+        PANEL_SSL_HTTP=$(_panel_info_get listen_http)
+        PANEL_SSL_TLS=$(_panel_info_get listen_tls)
+        PANEL_SSL_DOMAIN=$(_panel_info_get domain)
+        _pi_port=${PANEL_SSL_TLS##*:}
+        case "$_pi_port" in ''|*[!0-9]*) _pi_port='' ;; esac
+        [ "$_pi_port" = 443 ] && _pi_port=''
+        PANEL_SSL_PORT=$_pi_port
+    fi
+    return 0
+}
+
+valid_public_url() {
+    case "$1" in
+        http://*|https://*) ;;
+        *) return 1 ;;
+    esac
+    case "$1" in
+        *[[:space:]]*|*\"*|*\'*|*\\*|*\?*|*\#*) return 1 ;;
+    esac
+    _vpu_rest=${1#*://}
+    _vpu_auth=${_vpu_rest%%/*}
+    [ -n "$_vpu_auth" ] || return 1
+    case "$_vpu_auth" in
+        *@*) return 1 ;;
+    esac
+    _vpu_host=$_vpu_auth
+    _vpu_port=''
+    case "$_vpu_auth" in
+        \[*\]:*)
+            _vpu_host=${_vpu_auth#\[}
+            _vpu_host=${_vpu_host%%\]*}
+            _vpu_port=${_vpu_auth##*\]:}
+            [ -n "$_vpu_host" ] || return 1
+            case "$_vpu_host" in *[!0-9A-Fa-f:.]*) return 1 ;; esac
+            ;;
+        \[*\])
+            _vpu_host=${_vpu_auth#\[}
+            _vpu_host=${_vpu_host%\]}
+            [ -n "$_vpu_host" ] || return 1
+            case "$_vpu_host" in *[!0-9A-Fa-f:.]*) return 1 ;; esac
+            ;;
+        *:*)
+            _vpu_host=${_vpu_auth%%:*}
+            _vpu_port=${_vpu_auth#*:}
+            ;;
+    esac
+    [ -n "$_vpu_host" ] || return 1
+    case "$_vpu_host" in *[!A-Za-z0-9.-]*) return 1 ;; esac
+    if [ -n "$_vpu_port" ]; then
+        case "$_vpu_port" in ''|*[!0-9]*) return 1 ;; esac
+        [ "${#_vpu_port}" -le 5 ] || return 1
+        [ "$_vpu_port" -ge 1 ] && [ "$_vpu_port" -le 65535 ] || return 1
+    fi
+    return 0
+}
+
+valid_listen_addr() {
+    [ -n "$1" ] || return 0
+    case "$1" in
+        *[[:space:]]*|*/*|*\\*|*\"*|*\'*|*@*|*\[*|*\]*|*\?*|*\#*) return 1 ;;
+    esac
+    case "$1" in
+        *:*)
+            # Bare IPv6 only; "ip:port" is rejected by requiring 2+ colons.
+            case "$1" in *:*:*) ;; *) return 1 ;; esac
+            case "$1" in *[!0-9A-Fa-f:.]*) return 1 ;; esac
+            ;;
+        *)
+            case "$1" in *[!A-Za-z0-9.-]*) return 1 ;; esac
+            ;;
+    esac
+    return 0
+}
+
 show_access() {
     port=$(yaml_get 'port:' 2>/dev/null || true)
     port="${port:-8080}"
@@ -1113,8 +1264,18 @@ show_access() {
     subp=$(yaml_get 'sub_path:' 2>/dev/null || true)
     subport=$(yaml_get 'sub_port:' 2>/dev/null || true)
 
+    panel_ssl_status
     say "$(t access_cfg): $CONFIG_FILE"
-    say "$(t access_port): $port"
+    if [ "$PANEL_SSL_ENABLED" -eq 1 ]; then
+        say "$(t access_port_fallback): $port"
+        say "  $(t access_ssl_on)"
+        say "  $(t access_ssl_tls): ${PANEL_SSL_TLS:-:443}"
+        say "  $(t access_ssl_http): ${PANEL_SSL_HTTP:-:80}"
+        [ -n "$PANEL_SSL_DOMAIN" ] && say "  domain: $PANEL_SSL_DOMAIN"
+        say "$(t access_ssl_tip)"
+    else
+        say "$(t access_port): $port"
+    fi
     [ -n "$listen" ] && say "$(t access_listen): $listen"
     [ -n "$pub" ] && [ "$pub" != "null" ] && say "public_url: $pub"
     [ -n "$web" ] && say "web_path: $web"
@@ -1131,12 +1292,20 @@ show_access() {
     if [ -n "$pub" ] && [ "$pub" != "null" ]; then
         base=$(printf '%s' "$pub" | sed 's|/*$||')
         say "$(t access_uri): ${base}${path_suffix}/"
+    elif [ "$PANEL_SSL_ENABLED" -eq 1 ]; then
+        say "$(t access_example_https):"
+        host=${PANEL_SSL_DOMAIN:-<domain>}
+        if [ -n "$PANEL_SSL_PORT" ]; then
+            say "  https://${host}:${PANEL_SSL_PORT}${path_suffix}/"
+        else
+            say "  https://${host}${path_suffix}/"
+        fi
     else
         say "$(t access_example):"
         say "  http://<IP>:${port}${path_suffix}/"
         say "  https://<domain>/   (if panel SSL is enabled and listening on 443)"
     fi
-    say "$(t access_https)"
+    [ "$PANEL_SSL_ENABLED" -eq 1 ] || say "$(t access_https)"
     if run_app healthcheck >/dev/null 2>&1; then
         say "$(t access_ok)"
     else
@@ -1149,6 +1318,15 @@ show_access() {
 change_port() {
     if [ ! -f "$CONFIG_FILE" ]; then
         err "$(t cfg_missing): $CONFIG_FILE"
+        return 1
+    fi
+    panel_ssl_status
+    if [ "$PANEL_SSL_ENABLED" -eq 1 ]; then
+        # server.port is only the HTTP fallback while panel SSL is on; editing
+        # it and restarting would report success while the real listeners stay
+        # on the SSL ports.
+        err "$(printf "$(t port_ssl_locked)" "${PANEL_SSL_TLS:-:443}" "${PANEL_SSL_HTTP:-:80}")"
+        say "$(t access_ssl_tip)"
         return 1
     fi
     current=$(yaml_get 'port:' 2>/dev/null || echo "8080")
@@ -1187,6 +1365,10 @@ set_public_url() {
     printf 'public_url (%s: %s)\n' "$(t i_cur)" "${cur:-$(t i_empty)}"
     url=$(ui_input i_puburl "${cur:-}")
     [ -n "$url" ] || return 0
+    if ! valid_public_url "$url"; then
+        err "$(t pub_bad_url)"
+        return 1
+    fi
     yaml_set 'public_url:' "$(yaml_quote "$url")" || return 1
     say "$(t pub_written)"
     if ui_confirm restart_ask y; then
@@ -1227,6 +1409,10 @@ set_panel_paths() {
             return 1
         fi
         sp=$_sp
+    fi
+    if [ -n "${lis:-}" ] && ! valid_listen_addr "$lis"; then
+        err "$(t listen_bad)"
+        return 1
     fi
 
     changed=0
@@ -1530,13 +1716,12 @@ acme_install() {
         say "✓ $(t acme_installed): $(acme_bin)"
         return 0
     fi
-    say "$(t acme_installing)"
-    # Ask for the source up front. On mainland-China servers the GitHub archive
-    # usually times out (acme.sh itself then prints its "Install-in-China"
-    # hint), and waiting two minutes for that timeout is miserable.
+    # Ask for the source before announcing anything: cancelling at the source
+    # picker must not look like an install already started.
     src=$(ui_menu acme_src_title acme_src_official acme_src_gitee g_back) || src=''
     case "$src" in
         1)
+            say "$(t acme_installing)"
             # Prefer bash: the installer aborts under dash (which is /bin/sh on
             # Debian/Ubuntu) with "shift: can't shift that many".
             if command -v bash >/dev/null 2>&1; then
@@ -1554,6 +1739,7 @@ acme_install() {
             fi
             ;;
         2)
+            say "$(t acme_installing)"
             acme_install_gitee "$em" || return 1
             ;;
         *)
@@ -1880,16 +2066,19 @@ _acme_key_path() {
 # Show what an issued certificate actually says: subject, issuer, validity
 # window, and whether it survives the next 30 days.
 acme_cert_info() {
-    acme_require || return 1
+    # Viewing a deployed certificate does not require acme.sh at all; only fall
+    # back to acme.sh's own store when the panel copy is missing.
     dom=$(ui_input i_domain '')
     [ -n "$dom" ] || { say "$(t g_cancelled)"; return 0; }
-    ash=$(acme_bin)
-    home=$(dirname "$ash")
-    # Prefer the copy deployed into the panel, fall back to acme.sh's store.
     cert=$CERT_DIR/${dom}.crt
-    [ -f "$cert" ] || cert="$home/$dom/fullchain.cer"
-    # ECC certificates live in <domain>_ecc rather than <domain>.
-    [ -f "$cert" ] || cert="$home/${dom}_ecc/fullchain.cer"
+    if [ ! -f "$cert" ]; then
+        if ash=$(acme_bin); then
+            home=$(dirname "$ash")
+            # ECC certificates live in <domain>_ecc rather than <domain>.
+            cert="$home/$dom/fullchain.cer"
+            [ -f "$cert" ] || cert="$home/${dom}_ecc/fullchain.cer"
+        fi
+    fi
     [ -f "$cert" ] || { err "$(t acme_no_cert): $dom"; return 1; }
     if ! command -v openssl >/dev/null 2>&1; then
         err "$(t cert_need_openssl)"
@@ -2048,7 +2237,15 @@ ssl_cert_menu() {
         ssl_cert_info ssl_renew ssl_renew_all ssl_revoke ssl_export_pfx \
         ssl_remove ssl_set_ca ssl_print g_back) || return 0
     case "$c" in
-        1) acme_install "$(ui_input i_email '')" ;;
+        1)
+            # Updating an existing acme.sh does not use an account email, so
+            # do not ask for one until an install is actually needed.
+            if acme_bin >/dev/null 2>&1; then
+                acme_install ''
+            else
+                acme_install "$(ui_input i_email '')"
+            fi
+            ;;
         2)
             mode=$(acme_mode_menu) || mode=''
             [ -n "$mode" ] || { say "$(t g_cancelled)"; return 0; }
@@ -2134,6 +2331,14 @@ update_self() {
     run_script "$UPDATER" || return 1
 }
 
+update_latest() {
+    if ! ui_confirm upd_confirm n; then
+        say "$(t g_cancelled)"
+        return 0
+    fi
+    run_script "$UPDATER" || return 1
+}
+
 update_to_version() {
     ver=$(ui_input i_version '')
     [ -n "$ver" ] || return 0
@@ -2141,6 +2346,10 @@ update_to_version() {
         v*) ;;
         *) ver="v$ver" ;;
     esac
+    if ! ui_confirm upd_confirm n; then
+        say "$(t g_cancelled)"
+        return 0
+    fi
     say "$(t upd_to) $ver ..."
     run_script "$UPDATER" "$ver" || return 1
 }
@@ -2207,12 +2416,12 @@ menu() {
         }
         case "$choice" in
             1) run_script "$INSTALLER" || true; ui_pause ;;
-            2) run_script "$UPDATER" || true; ui_pause ;;
+            2) update_latest || true; ui_pause ;;
             3) update_to_version || true; ui_pause ;;
             4) status || true; ui_pause ;;
-            5) service_action start || true; ui_pause ;;
-            6) service_action restart || true; ui_pause ;;
-            7) service_action stop || true; ui_pause ;;
+            5) service_menu_action start || true; ui_pause ;;
+            6) service_menu_action restart || true; ui_pause ;;
+            7) service_menu_action stop || true; ui_pause ;;
             8)
                 ed=$(ui_menu ed_title ed_enable ed_disable g_back) || ed=''
                 case "$ed" in
