@@ -8,42 +8,40 @@
 
 **Mihomo server-side web management panel**
 
-> **Stable first:** installation and updates use formal releases only by default. Pre-releases require an explicit choice. Full install bundles and Docker images ship a pinned Mihomo core — see [Installation, Upgrade and Recovery](https://3m-ui.top/guide/install).
+> **Stable first:** installation and updates use formal releases only by default. Pre-releases require an explicit choice. Full install bundles and Docker images ship a pinned Mihomo core — see [Installation, Upgrade and Recovery](https://3m-ui.top/en/guide/install).
 
 3m-ui is a self-hosted web panel for managing [Mihomo](https://github.com/MetaCubeX/mihomo) listeners, users, subscriptions and runtime status on Linux. The panel, its frontend assets and the SQLite driver are compiled into a single Go binary, so no external database service is required.
 
 [![Go](https://img.shields.io/github/go-mod/go-version/kazeyukiro/3m-ui?filename=backend%2Fgo.mod)](../../backend/go.mod)
-> Documentation: [https://3m-ui.top/docs/](https://3m-ui.top/docs/) · Website: [https://3m-ui.top/](https://3m-ui.top/)
+> Documentation: [https://3m-ui.top/en/docs/](https://3m-ui.top/en/docs/) · Website: [https://3m-ui.top/](https://3m-ui.top/)
 
 ---
 
 ## Features
 
 | Area | Capabilities |
-|------|------|
-| **Nodes** | Protocol-registry-driven listeners: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Snell / ShadowQUIC and more; Reality, TLS self-signed, one-click batch certificates, **traffic multiplier**, transport-layer field mutual-exclusion validation |
-| **Users** | **One-click create** (random username/password/UUID, optionally bind all nodes), bind nodes, traffic quota, **per-node metering** (billed = actual × node multiplier), expiry, IP/subscription pull limits, start counting from first use, cycle renewal/reset, group tags, external subscription merge, batch operations, subscription Token |
-| **Subscriptions** | UA auto-detection for Clash/Mihomo YAML, v2ray Base64 (`?target=v2ray` is always Base64), sing-box JSON; optional `?target=`; HTML subscription page; TUIC/HY2 share links carrying SNI/`allow_insecure` and other client parameters |
+|------|--------------|
+| **Nodes** | Protocol-registry-driven listeners: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC (v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS and more; REALITY (with target scanning), self-signed TLS, mTLS client certificates, one-click batch certificates, **traffic multiplier**, transport-field exclusivity validation |
+| **Users & traffic** | **One-click create** (random username/password/UUID, optionally bind all nodes), node binding, traffic quota, **per-node metering** (billed = actual × node multiplier), expiry, IP/subscription pull limits, start counting on first use, periodic renewal/reset, group tags, external subscription merge, batch actions, subscription tokens; **traffic-history charts**, live upload/download rates, per-user or global history cleanup, configurable retention days |
+| **Subscriptions** | UA auto-detection for Clash/Mihomo YAML, v2ray Base64 (`?target=v2ray` is always Base64), sing-box JSON; optional `?target=`; HTML subscription page (with a traffic-trend card); TUIC/HY2 share links carrying SNI/`allow_insecure` and other client parameters |
 | **Config** | Generate → validate → apply, kept separate; rolls back to the previous `config.yaml` on failure |
 | **Telegram** | Alerts and management commands (requires Token + Chat ID) |
-| **Cluster** | Register remote panels, health checks, sync node mirrors, merge subscriptions; **select local nodes by name and push them** to remotes (created disabled by default, name/port editable) |
-| **Security** | JWT, forced password change on first login, TOTP two-factor, optional **GitHub OAuth**, web_path prefix, credential encryption, CORS |
-| **Ops** | Core start/stop/update, Geo, panel SSL/ACME (including DNS-01 wildcards), backup, **Cloudflare WARP** one-click registration (WireGuard/MASQUE YAML) |
+| **Cluster** | Register remote panels, health checks, sync node mirrors, merge subscriptions; **select local nodes by name and push them** to remotes (created disabled by default, name/port editable); remote API tokens are stored encrypted with the credential key |
+| **Security** | Web sessions use `HttpOnly`, `SameSite=Lax` cookies (`Secure` over HTTPS), with a custom request header checked on writes to prevent CSRF; API clients may use Bearer JWT; forced password change on first login, TOTP two-factor (rotates the session when enabled/disabled), optional **GitHub OAuth**, random `web_path` prefix, credential encryption, CORS |
+| **Operations** | Core start/stop/update, Geo, panel SSL/ACME (including DNS-01 wildcards), snapshot backup and restore, SSH management menu, BBR, firewall opening, one-click **Cloudflare WARP** registration (WireGuard/MASQUE YAML) |
 
-### Supplementary notes (user limits / certificates / subscriptions)
+### Documentation
 
-- [User limits: IP · subscription pulls](https://3m-ui.top/guide/users-limits)
-- [Per-node traffic and multiplier](https://3m-ui.top/guide/node-traffic)
-- [Panel SSL / ACME (HTTP-01, DNS-01 wildcard)](https://3m-ui.top/guide/ssl-cert)
-- [Batch apply node certificates](https://3m-ui.top/guide/batch-certificate)
-- [Subscription formats and target](https://3m-ui.top/guide/subscription-formats)
-- [Cluster nodes / push](https://3m-ui.top/guide/cluster)
-- [Routing (client subscription + server egress)](https://3m-ui.top/guide/routing)
-- [Cloudflare WARP](https://3m-ui.top/guide/warp)
+- [Installation, upgrade and recovery](https://3m-ui.top/en/guide/install)
+- [Traffic history and live rates](https://3m-ui.top/en/guide/traffic-history)
+- [Users & traffic](https://3m-ui.top/en/guide/users-traffic) · [User limits: IP · subscription pulls](https://3m-ui.top/en/guide/users-limits) · [Per-node traffic and multiplier](https://3m-ui.top/en/guide/node-traffic)
+- [Panel SSL / ACME (HTTP-01, DNS-01 wildcard)](https://3m-ui.top/en/guide/ssl-cert) · [Batch node certificates](https://3m-ui.top/en/guide/batch-certificate)
+- [Subscription formats and target](https://3m-ui.top/en/guide/subscription-formats) · [Cluster / push](https://3m-ui.top/en/guide/cluster) · [Routing (client subscription + server egress)](https://3m-ui.top/en/guide/routing)
+- [Cloudflare WARP](https://3m-ui.top/en/guide/warp) · [SSH management menu](https://3m-ui.top/en/guide/ssh-menu) · [Backup and restore](https://3m-ui.top/en/guide/backup-restore) · [Security](https://3m-ui.top/en/guide/security)
 
 Frontend: **React + Ant Design + Lucide Icons** (`frontend/`), embedded into a single Go binary after building.
 
-Release artifacts: **purely statically linked** (`CGO_ENABLED=0` + modernc SQLite) — no system `libsqlite3` required, compatible with glibc / musl.
+Release artifacts: **purely statically linked** (`CGO_ENABLED=0` + modernc SQLite), no system `libsqlite3` required, compatible with glibc / musl.
 
 Full install bundles / Docker: `linux/amd64` · `arm64`. The advanced standalone panel binary additionally supports `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`, which require you to prepare a compatible kernel yourself.
 
@@ -55,37 +53,53 @@ Full install bundles / Docker: `linux/amd64` · `arm64`. The advanced standalone
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-Full installation supports Linux amd64 / arm64 and installs the panel, the matching Mihomo core and the system service automatically. The first-time configuration and the admin password are both generated by the installer; existing configuration values are preserved. Other architectures can use the standalone binary with a self-prepared kernel — see [detailed installation notes](https://3m-ui.top/guide/install). The address printed at the end of the installation carries a random path prefix; `3m-ui status` prints it again.
+Full installation supports Linux amd64 / arm64 and installs the panel, a pinned Mihomo core and the system service automatically. First-time configuration and the admin password are generated by the program; existing configuration values are preserved. Other architectures can use `--no-mihomo` with a self-prepared core — see [installation notes](https://3m-ui.top/en/guide/install). The URL printed at the end carries a random `web_path` prefix generated on first install (requesting the bare root returns 404); run `3m-ui status` to see it again.
 
-After installation:
+Main output after installation:
 
 ```text
-Panel URL    http://SERVER_IP:8080/<web_path>/
-Default user admin
-Initial pwd  randomly generated at install and shown once; must be changed at first login
-CLI command  3m-ui
+Panel URL: http://SERVER_IP:8080/<web_path>/
+Initial administrator: admin
+Initial password: <random, shown once; must be changed at first login>
 ```
 
-Update:
+### Management commands
+
+`3m-ui` is the single management entry point. With no arguments it opens the interactive SSH menu; with arguments it runs the matching subcommand:
+
+| Command | Description |
+|---------|-------------|
+| `3m-ui` | Open the interactive SSH menu (services, updates, backup, SSL/ACME, BBR, Geo, firewall, language, …) |
+| `3m-ui status` / `version` | Show service status and panel URL / version, build info, update channel and bundled Mihomo |
+| `3m-ui start` / `restart` / `stop` | Start, restart or stop the panel service |
+| `3m-ui enable` / `disable` | Enable or disable the service at boot |
+| `3m-ui logs [-f]` | Show recent logs, or follow them with `-f` |
+| `3m-ui update [version\|pre]` / `channel [stable\|pre] [--update]` | Update, or view/switch the update channel and optionally update immediately |
+| `3m-ui backup` / `restore <snapshot.tar.gz>` | Stop the service and create a full snapshot, then resume it / restore installation and data from a snapshot |
+| `3m-ui reset-admin` | Generate a new random admin password; existing sessions become invalid |
+| `3m-ui reset-config [--panel\|--access\|--public\|--all] [--yes]` | SSH rescue when the panel is unreachable, resetting listen/SSL and related settings |
+| `3m-ui healthcheck` / `config show` | Probe the configured HTTP/HTTPS panel / print current `config.yaml` |
+| `3m-ui config port <port>` | Change the panel port and restart (with panel SSL enabled, real listeners follow SSL settings) |
+| `3m-ui lang [zh\|en\|auto]` | Set the SSH menu language |
+| `3m-ui uninstall [--purge]` / `help` | Uninstall (`--purge` also deletes config and data) / show command help |
+
+Update and uninstall:
 
 ```bash
 # Recommended (once installed)
 sudo 3m-ui update
 # Pin a version: sudo 3m-ui update v1.0.6
+# Pre-release: sudo 3m-ui update pre
 # When migrating from an older install script, re-run the latest install command above first — configuration and accounts are preserved.
-```
 
-Uninstall:
-
-```bash
 sudo 3m-ui uninstall
 ```
 
 ### Install with an AI prompt
 
-Copy the prompt into ChatGPT / Claude / Cursor or a similar assistant, and tell it your system (e.g. Ubuntu 22.04) and whether you already have root SSH. The assistant should only help run the official script and must not rewrite it into commands from unknown sources. The full prompt and usage notes are in the [AI install prompt doc](../ai-install-prompt.md).
+Copy the prompt into ChatGPT / Claude / Cursor or a similar assistant, and tell it your system (e.g. Ubuntu 22.04) and whether you already have root SSH. The assistant should only help run the official script and must not rewrite it into commands from unknown sources. See the [AI install prompt doc](../ai-install-prompt.md) for the full prompt and usage notes.
 
-No need to copy a long block of text by hand — load the plain-text prompt straight into your clipboard with `curl` and paste it:
+Alternatively load the plain-text prompt straight into your clipboard with `curl` and paste it:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/docs/ai-install-prompt.en.txt | pbcopy        # macOS
@@ -93,30 +107,32 @@ curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/docs/ai-insta
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/docs/ai-install-prompt.en.txt | wl-copy       # Linux Wayland
 ```
 
-The prompt only ever guides you to the official one-liner below; every download verifies `SHA256SUMS`:
+The prompt only guides the assistant to the official one-liner below; every download verifies `SHA256SUMS`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-For the optional test / pre-release channel (not the default), see [installation docs](../installation.md#ai-提示词安装).
+For the optional test / pre-release channel (not the default), see the [AI install prompt doc](../ai-install-prompt.md).
 
 ---
 
 ## Docker install
 
-On a Linux VPS, download `docker-compose.yml` from the release, then run in the same directory:
+On a Linux VPS, download `docker-compose.yml` from the release and run in the same directory:
 
 ```bash
 docker compose up -d
 docker compose logs 3m-ui
 ```
 
-The image is `ghcr.io/kazeyukiro/3m-ui:latest`, containing the panel and a pinned Mihomo core; `latest` tracks stable releases only. Configuration, random secrets and the admin account are initialized automatically, and the first password is printed only on the first start. Host networking is used by default — after adding nodes, open the TCP/UDP ports actually in use. A `docker-compose.bridge.yml` is also provided, along with version pinning, certificate configuration and persistent restore notes — see [installation docs](https://3m-ui.top/guide/install).
+The image is `ghcr.io/kazeyukiro/3m-ui:latest`, containing the panel and a pinned Mihomo core; `latest` tracks stable releases only. Configuration, random secrets and the admin account are initialized automatically, and the first password is printed once on first start. Host networking is used by default — open the TCP/UDP ports actually used after adding nodes. A `docker-compose.bridge.yml` is also provided (maps only `127.0.0.1:8080`; bring your own TLS reverse proxy and node port mappings), along with version pinning, certificate configuration and restore notes — see the [install docs](https://3m-ui.top/en/guide/install).
 
 ---
 
 ## Build from source
+
+Requires Node.js ≥ 22.23.4 and Go 1.26. Manual build:
 
 ```bash
 # Frontend
@@ -129,25 +145,41 @@ cd backend
 CGO_ENABLED=0 go build -tags sqlite_modernc -trimpath -ldflags='-s -w' -o ../3m-ui ./cmd/server
 ```
 
-A compatible **Mihomo** binary must already be installed on the machine, and its path must be set in the configuration.
+`Makefile` targets are also available: `make build` (builds frontend assets, then the host target), `make build-linux` (pure static builds for all official Linux architectures), and `make release` (also bundles install/update scripts).
+
+A compatible **Mihomo** binary must be installed on the machine and pointed to in the configuration.
 
 ---
 
 ## Configuration notes
 
-Default data and configuration roughly live at:
+Default data and configuration paths:
 
 | Path | Purpose |
-|------|------|
+|------|---------|
 | `/etc/3m-ui/config.yaml` | Panel configuration |
-| `/var/lib/3m-ui/3m-ui.db` | SQLite |
+| `/var/lib/3m-ui/3m-ui.db` | SQLite database |
 | `/var/lib/3m-ui/listener-certs/` | Node self-signed certificates (**back these up together with the database**) |
 | `/var/lib/3m-ui/mihomo/` | Mihomo working directory and `config.yaml` |
+| `/var/lib/3m-ui/backups/` | Snapshots from `3m-ui backup` and pre-update snapshots |
 
-Use independent random values for the JWT / credential secrets (≥ 32 bytes); never use the examples from the documentation.
+Common environment variables:
 
-Custom panel port: `3m-ui config port <port>`, or edit the configuration and restart the service.
-New nodes get a random listening port in the 10000–60000 range by default (light sampling that avoids ports of already loaded nodes; reverse ranges supported), which you can edit manually or re-roll with the "random port" button.
+| Variable | Description |
+|----------|-------------|
+| `THREE_M_UI_CONFIG` | Config file path, default `/etc/3m-ui/config.yaml` |
+| `THREE_M_UI_DATA_DIR` | Data directory, default `/var/lib/3m-ui` |
+| `THREE_M_UI_WEB_PATH` | Panel path prefix, overrides `server.web_path` |
+| `PANEL_PORT` / `THREE_M_UI_PORT` | Override the panel port (used as the initial port at install time) |
+| `THREE_M_UI_CHANNEL` | Install/update channel: `stable` (default) or `pre` |
+| `THREE_M_UI_REPO` | Release source `owner/repo` |
+| `THREE_M_UI_VERIFY_COSIGN` | Set to `1` to require release provenance verification |
+| `THREE_M_UI_MIHOMO_BINARY` | Explicit external Mihomo core path |
+| `THREE_M_UI_GOMEMLIMIT` / `THREE_M_UI_GOGC` | Panel memory cap and GC ratio (auto-tuned on low-RAM hosts) |
+
+JWT and credential secrets are generated randomly at first initialization (32-byte hex each); when setting your own, use independent random values (≥ 32 bytes) rather than documentation examples. After changing the credential key, saved encrypted remote cluster tokens must be logged in again.
+
+The first initialization generates a 32-character hex `server.web_path`; requesting the bare root returns 404. Change it in the config or set it to an empty string to restore the root path. Use `3m-ui config port <port>` to change the panel port; once panel HTTPS is enabled, the actual listeners are controlled by panel SSL settings and should be adjusted under Settings → SSL in the panel. New nodes get a random listening port in the 10000–60000 range (sampling that avoids ports of already loaded nodes); edit it manually or use the "random port" button.
 
 ---
 
@@ -155,23 +187,23 @@ New nodes get a random listening port in the 10000–60000 range by default (lig
 
 ```text
   Browser (Ant Design + Lucide)
-        │  REST + JWT
+        │  REST + HttpOnly Cookie / Bearer JWT
         ▼
   Gin API  ── Telegram Bot
         │
-   Service layer (users / listeners / sub / cluster / …)
+   Service layer (users / listeners / sub / cluster / traffic / …)
         │
    SQLite · certstore · visual config
         │
         ▼
-     Mihomo (-t 校验 → 应用 / 回滚)
+     Mihomo (-t validate → apply / roll back)
 ```
 
 ---
 
 ## Backup recommendations
 
-Back up at least:
+`3m-ui backup` (and every update) creates a `3m-ui-snapshot-v1` snapshot covering configuration, encryption keys, SQLite/WAL, certificates, app data, program files and the service definition, stored under `backups/` in the data directory. Manual backups should include at least:
 
 1. `3m-ui.db`
 2. `listener-certs/`
@@ -183,7 +215,7 @@ When only the binary is updated, certificates are hydrated from disk whenever po
 
 ## Acknowledgements
 
-Special thanks to the following open-source projects and communities:
+Special thanks to these open-source projects and communities:
 
 - [Mihomo](https://github.com/MetaCubeX/mihomo) — core proxy engine and listener configuration model
 - [acme.sh](https://github.com/acmesh-official/acme.sh) — certificate issuance/deployment/renewal in the SSH menu
@@ -210,7 +242,7 @@ Contributors: [Contributors](https://github.com/kazeyukiro/3m-ui/graphs/contribu
 <a href="https://www.star-history.com/?repos=kazeyukiro%2F3m-ui&type=date&legend=top-left">
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&theme=dark&legend=top-left" />
    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&legend=top-left" />
  </picture>
 </a>
@@ -224,8 +256,6 @@ From commit `226c460` onward, this project is licensed under the **GNU General P
 [GNU General Public License v3.0](../../LICENSE)
 
 Third-party components: [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
-
----
 
 ---
 

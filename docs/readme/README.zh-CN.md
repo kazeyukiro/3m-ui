@@ -21,25 +21,23 @@
 
 | 类别 | 能力 |
 |------|------|
-| **节点** | 协议注册表驱动的 Listener：VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Snell / ShadowQUIC 等；Reality、TLS 自签、一键批量证书、**流量倍率**、传输层字段互斥校验 |
-| **用户** | **一键创建**（随机用户名/密码/UUID，可选绑定全部节点）、绑定节点、流量限额、**按节点分别计量**（计费 = 实际 × 节点倍率）、到期、IP/订阅拉取限制、首次使用起算、周期续期/重置、分组标签、外部订阅合并、批量操作、订阅 Token |
-| **订阅** | UA 自动识别 Clash/Mihomo YAML、v2ray Base64（`?target=v2ray` 始终 Base64）、sing-box JSON；可选 `?target=`；HTML 订阅页；TUIC/HY2 分享链含 SNI/`allow_insecure` 等客户端参数 |
+| **节点** | 协议注册表驱动的 Listener：VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC（v4 / v5）/ AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS 等；Reality（含目标探测）、TLS 自签、mTLS 客户端证书、一键批量证书、**流量倍率**、传输层字段互斥校验 |
+| **用户与流量** | **一键创建**（随机用户名/密码/UUID，可选绑定全部节点）、绑定节点、流量限额、**按节点分别计量**（计费 = 实际 × 节点倍率）、到期、IP/订阅拉取限制、首次使用起算、周期续期/重置、分组标签、外部订阅合并、批量操作、订阅 Token；**流量历史趋势图**、上传/下载实时速率、按用户或全局清理历史、可配置保留天数 |
+| **订阅** | UA 自动识别 Clash/Mihomo YAML、v2ray Base64（`?target=v2ray` 始终 Base64）、sing-box JSON；可选 `?target=`；HTML 订阅页（含流量趋势卡片）；TUIC/HY2 分享链含 SNI/`allow_insecure` 等客户端参数 |
 | **配置** | 生成 → 校验 → 应用 分离；失败回滚上一份 `config.yaml` |
 | **Telegram** | 告警与管理命令（需 Token + Chat ID） |
-| **多机** | 登记远程面板、健康检查、同步节点镜像、合并订阅；**按名称选择本机节点推送**到远程（默认禁用，可改名/端口） |
-| **安全** | JWT、首登改密、TOTP 两步验证、可选 **GitHub OAuth**、web_path 路径前缀、凭据加密、CORS |
-| **运维** | 核心启停/更新、Geo、面板 SSL/ACME（含 DNS-01 通配符）、备份、**Cloudflare WARP** 一键注册（WireGuard/MASQUE YAML） |
+| **多机** | 登记远程面板、健康检查、同步节点镜像、合并订阅；**按名称选择本机节点推送**到远程（默认禁用，可改名/端口）；远端 API Token 经凭据密钥加密存储 |
+| **安全** | Web 会话使用 `HttpOnly`、`SameSite=Lax` Cookie（HTTPS 下带 `Secure`），写请求校验自定义请求头防 CSRF；API 客户端可用 Bearer JWT；首登改密、TOTP 两步验证（启用/关闭时轮换会话）、可选 **GitHub OAuth**、随机 `web_path` 前缀、凭据加密、CORS |
+| **运维** | 核心启停/更新、Geo、面板 SSL/ACME（含 DNS-01 通配符）、快照备份与恢复、SSH 管理菜单、BBR、防火墙放行、**Cloudflare WARP** 一键注册（WireGuard/MASQUE YAML） |
 
-### 补充说明（用户限制 / 证书 / 订阅）
+### 文档入口
 
-- [用户限制：IP · 订阅拉取](https://3m-ui.top/guide/users-limits)
-- [按节点流量与倍率](https://3m-ui.top/guide/node-traffic)
-- [面板 SSL / ACME（HTTP-01、DNS-01 通配符）](https://3m-ui.top/guide/ssl-cert)
-- [批量应用节点证书](https://3m-ui.top/guide/batch-certificate)
-- [订阅格式与 target](https://3m-ui.top/guide/subscription-formats)
-- [多机节点 / 推送](https://3m-ui.top/guide/cluster)
-- [路由（客户端订阅 + 服务端出站）](https://3m-ui.top/guide/routing)
-- [Cloudflare WARP](https://3m-ui.top/guide/warp)
+- [安装、升级与恢复](https://3m-ui.top/guide/install)
+- [流量历史与实时速率](https://3m-ui.top/guide/traffic-history)
+- [用户与流量](https://3m-ui.top/guide/users-traffic) · [用户限制：IP · 订阅拉取](https://3m-ui.top/guide/users-limits) · [按节点流量与倍率](https://3m-ui.top/guide/node-traffic)
+- [面板 SSL / ACME（HTTP-01、DNS-01 通配符）](https://3m-ui.top/guide/ssl-cert) · [批量应用节点证书](https://3m-ui.top/guide/batch-certificate)
+- [订阅格式与 target](https://3m-ui.top/guide/subscription-formats) · [多机节点 / 推送](https://3m-ui.top/guide/cluster) · [路由（客户端订阅 + 服务端出站）](https://3m-ui.top/guide/routing)
+- [Cloudflare WARP](https://3m-ui.top/guide/warp) · [SSH 管理菜单](https://3m-ui.top/guide/ssh-menu) · [备份与恢复](https://3m-ui.top/guide/backup-restore) · [安全](https://3m-ui.top/guide/security)
 
 前端：**React + Ant Design + Lucide Icons**（`frontend/`），构建后嵌入单一 Go 二进制。
 
@@ -55,29 +53,50 @@
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-完整安装支持 Linux amd64 / arm64，自动安装面板、配套 Mihomo 和系统服务。首次配置和管理员密码由程序统一生成；配置已存在时保持原值。其他架构可使用独立二进制和自行准备的内核，见 [详细安装说明](https://3m-ui.top/guide/install)。安装结束时打印的地址带有随机路径前缀；忘记时可用 `3m-ui status` 查看。
+完整安装支持 Linux amd64 / arm64，自动安装面板、固定版本的 Mihomo 和系统服务。首次配置与管理员密码由程序统一生成；配置已存在时保持原值。其他架构可使用 `--no-mihomo` 配合自行准备的内核，见 [详细安装说明](https://3m-ui.top/guide/install)。安装结束时打印的地址带有首次安装随机生成的 `web_path` 前缀（直接访问根路径会返回 404）；忘记时可用 `3m-ui status` 查看。
 
-安装完成后：
+安装完成后主要输出：
 
 ```text
-面板地址   http://SERVER_IP:8080/<web_path>/
-默认账号   admin
-初始密码   安装时随机生成并显示一次，首次登录必须修改
-管理命令   3m-ui
+Panel URL: http://SERVER_IP:8080/<web_path>/
+Initial administrator: admin
+Initial password: <随机生成，仅显示一次；首次登录必须修改>
 ```
 
-更新：
+### 管理命令
+
+`3m-ui` 是统一的管理入口。不带参数时进入交互式 SSH 菜单，带参数时执行对应子命令：
+
+| 命令 | 说明 |
+|------|------|
+| `3m-ui` | 进入交互式 SSH 管理菜单（服务、更新、备份、SSL/ACME、BBR、Geo、防火墙、语言等） |
+| `3m-ui status` | 查看服务状态、版本与面板访问地址 |
+| `3m-ui start` / `restart` / `stop` | 启动、重启、停止面板服务 |
+| `3m-ui enable` / `disable` | 开启或关闭服务开机自启 |
+| `3m-ui logs [-f]` | 查看最近日志，`-f` 持续跟随 |
+| `3m-ui version` | 显示版本、构建信息、更新通道与内置 Mihomo 版本 |
+| `3m-ui update [版本\|pre]` | 更新到最新稳定版、指定版本或预发布 |
+| `3m-ui channel [stable\|pre] [--update]` | 查看或切换更新通道，可同时立即更新 |
+| `3m-ui backup` | 停止服务后生成完整快照（配置、数据、证书、程序与服务定义），随后恢复服务 |
+| `3m-ui restore <snapshot.tar.gz>` | 用快照恢复安装与数据 |
+| `3m-ui reset-admin` | 生成新的随机管理员密码，旧会话随即失效 |
+| `3m-ui reset-config [--panel\|--access\|--public\|--all] [--yes]` | 面板无法访问时的 SSH 救援，重置监听/SSL 等配置 |
+| `3m-ui healthcheck` | 探测当前配置的 HTTP/HTTPS 面板 |
+| `3m-ui config show` | 显示当前 `config.yaml` |
+| `3m-ui config port <端口>` | 修改面板端口并重启（启用面板 SSL 后实际监听由 SSL 设置控制） |
+| `3m-ui lang [zh\|en\|auto]` | 设置 SSH 菜单语言 |
+| `3m-ui uninstall [--purge]` | 卸载；`--purge` 同时删除配置与数据 |
+| `3m-ui help` | 显示命令帮助 |
+
+更新与卸载：
 
 ```bash
 # 推荐（已安装后）
 sudo 3m-ui update
-# 指定版本: sudo 3m-ui update v1.0.6
+# 指定版本：sudo 3m-ui update v1.0.6
+# 预发布：sudo 3m-ui update pre
 # 从旧安装脚本迁移时，先重新执行上面的最新安装命令，配置和账号会保留。
-```
 
-卸载：
-
-```bash
 sudo 3m-ui uninstall
 ```
 
@@ -99,7 +118,7 @@ curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/docs/ai-insta
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-测试 / 预发布通道（可选，非默认）见 [安装文档](../installation.md#ai-提示词安装)。
+测试 / 预发布通道（可选，非默认）见 [AI 提示词安装文档](../ai-install-prompt.md)。
 
 ---
 
@@ -112,11 +131,13 @@ docker compose up -d
 docker compose logs 3m-ui
 ```
 
-镜像为 `ghcr.io/kazeyukiro/3m-ui:latest`，包含面板及固定版本的 Mihomo；`latest` 只跟随稳定版。配置、随机密钥和管理员会自动初始化，首次密码只在首次启动输出一次。默认 host 网络，新增节点后放行实际使用的 TCP/UDP 端口。另提供 `docker-compose.bridge.yml`，以及版本固定、证书配置和持久化恢复说明，见 [安装文档](https://3m-ui.top/guide/install)。
+镜像为 `ghcr.io/kazeyukiro/3m-ui:latest`，包含面板及固定版本的 Mihomo；`latest` 只跟随稳定版。配置、随机密钥和管理员会自动初始化，首次密码只在首次启动输出一次。默认 host 网络，新增节点后放行实际使用的 TCP/UDP 端口。另提供 `docker-compose.bridge.yml`（仅映射 `127.0.0.1:8080`，需自备 TLS 反代与节点端口映射），以及版本固定、证书配置和持久化恢复说明，见 [安装文档](https://3m-ui.top/guide/install)。
 
 ---
 
 ## 从源码构建
+
+需要 Node.js ≥ 22.23.4、Go 1.26。手动构建：
 
 ```bash
 # 前端
@@ -129,7 +150,9 @@ cd backend
 CGO_ENABLED=0 go build -tags sqlite_modernc -trimpath -ldflags='-s -w' -o ../3m-ui ./cmd/server
 ```
 
-需要本机已安装兼容的 **Mihomo** 二进制，并在配置中指向其路径。
+也可以使用 `Makefile`：`make build`（先生成前端资源，再按宿主机构建）、`make build-linux`（纯静态编译全部官方 Linux 架构）、`make release`（附带安装与更新脚本）。
+
+运行时需要本机已安装兼容的 **Mihomo** 二进制，并在配置中指向其路径。
 
 ---
 
@@ -143,11 +166,25 @@ CGO_ENABLED=0 go build -tags sqlite_modernc -trimpath -ldflags='-s -w' -o ../3m-
 | `/var/lib/3m-ui/3m-ui.db` | SQLite |
 | `/var/lib/3m-ui/listener-certs/` | 节点自签证书（**请与数据库一并备份**） |
 | `/var/lib/3m-ui/mihomo/` | Mihomo 工作目录与 `config.yaml` |
+| `/var/lib/3m-ui/backups/` | `3m-ui backup` 与更新前生成的快照 |
 
-JWT / 凭据密钥请使用独立随机值（≥ 32 字节），不要使用文档示例。
+常用环境变量：
 
-自定义面板端口：`3m-ui config port <port>` 或编辑配置后重启服务。
-新建节点默认随机填写 10000～60000 的监听端口（轻量抽样并避开已加载节点端口；支持倒序范围），可手动修改或点击「随机端口」。
+| 变量 | 说明 |
+|------|------|
+| `THREE_M_UI_CONFIG` | 配置文件路径，默认 `/etc/3m-ui/config.yaml` |
+| `THREE_M_UI_DATA_DIR` | 数据目录，默认 `/var/lib/3m-ui` |
+| `THREE_M_UI_WEB_PATH` | 面板路径前缀，覆盖 `server.web_path` |
+| `PANEL_PORT` / `THREE_M_UI_PORT` | 覆盖面板端口（安装时作为初始端口） |
+| `THREE_M_UI_CHANNEL` | 安装/更新通道：`stable`（默认）或 `pre` |
+| `THREE_M_UI_REPO` | 发布源 `owner/repo` |
+| `THREE_M_UI_VERIFY_COSIGN` | 设为 `1` 时要求校验发布来源 |
+| `THREE_M_UI_MIHOMO_BINARY` | 指定外部 Mihomo 内核路径 |
+| `THREE_M_UI_GOMEMLIMIT` / `THREE_M_UI_GOGC` | 面板内存上限与 GC 比例（低内存机器自动收紧） |
+
+JWT / 凭据密钥由首次初始化随机生成（各 32 字节十六进制）；如自行填写，请使用独立随机值（≥ 32 字节），不要使用文档示例。更换凭据密钥后，已加密保存的远端集群 Token 需要重新登录。
+
+首次初始化会生成 32 位十六进制的 `server.web_path`，省略前缀访问根路径返回 404；可在配置中修改或设为空字符串以恢复根路径。面板端口可用 `3m-ui config port <端口>` 修改；启用面板 HTTPS 后，实际监听端口由面板 SSL 设置控制，应在面板「系统设置 → SSL」中调整。新建节点默认随机填写 10000～60000 的监听端口（轻量抽样并避开已加载节点端口；支持倒序范围），可手动修改或点击「随机端口」。
 
 ---
 
@@ -155,11 +192,11 @@ JWT / 凭据密钥请使用独立随机值（≥ 32 字节），不要使用文�
 
 ```text
   Browser (Ant Design + Lucide)
-        │  REST + JWT
+        │  REST + HttpOnly Cookie / Bearer JWT
         ▼
   Gin API  ── Telegram Bot
         │
-   Service layer (users / listeners / sub / cluster / …)
+   Service layer (users / listeners / sub / cluster / traffic / …)
         │
    SQLite · certstore · visual config
         │
@@ -171,7 +208,7 @@ JWT / 凭据密钥请使用独立随机值（≥ 32 字节），不要使用文�
 
 ## 备份建议
 
-至少备份：
+`3m-ui backup`（以及每次更新前）会生成 `3m-ui-snapshot-v1` 格式的快照，覆盖配置、加密密钥、SQLite/WAL、证书、应用数据、程序文件与服务定义，保存在数据目录的 `backups/` 下。也可手动至少备份：
 
 1. `3m-ui.db`
 2. `listener-certs/`
@@ -210,7 +247,7 @@ JWT / 凭据密钥请使用独立随机值（≥ 32 字节），不要使用文�
 <a href="https://www.star-history.com/?repos=kazeyukiro%2F3m-ui&type=date&legend=top-left">
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&theme=dark&legend=top-left" />
    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&legend=top-left" />
  </picture>
 </a>
@@ -224,8 +261,6 @@ JWT / 凭据密钥请使用独立随机值（≥ 32 字节），不要使用文�
 [GNU General Public License v3.0](../../LICENSE)
 
 第三方组件见 [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)。
-
----
 
 ---
 

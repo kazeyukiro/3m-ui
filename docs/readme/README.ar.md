@@ -6,46 +6,44 @@
 
 > Languages / 语言: [README](../../README.md) · [English](./README.en.md) · [简体中文](./README.zh-CN.md) · [繁體中文](./README.zh-TW.md) · [日本語](./README.ja.md) · [한국어](./README.ko.md) · [Español](./README.es.md) · [Français](./README.fr.md) · [Deutsch](./README.de.md) · [Русский](./README.ru.md) · [Português (Brasil)](./README.pt-BR.md) · [Tiếng Việt](./README.vi.md) · [Bahasa Indonesia](./README.id.md) · [ไทย](./README.th.md) · [Türkçe](./README.tr.md) · **العربية** · [हिन्दी](./README.hi.md) · [Polski](./README.pl.md) · [Українська](./README.uk.md)
 
-**لوحة تحكم ويب لإدارة خادم Mihomo**
+**لوحة تحكم ويب لخادم Mihomo**
 
-> **الأولوية للإصدار المستقر:** يعتمد التثبيت والتحديث افتراضيًا على الإصدارات الرسمية فقط. يتطلب استخدام الإصدارات التجريبية (pre-release) اختيارًا صريحًا. تحتوي حزم التثبيت الكاملة وصور Docker على إصدار مثبّت من Mihomo؛ راجع [التثبيت والترقية والاستعادة](https://3m-ui.top/guide/install).
+> **النسخة المستقرة أولاً:** تستخدم عملية التثبيت والتحديث افتراضيًا إصدارات Release الرسمية فقط. تتطلب الإصدارات الأولية اختيارًا صريحًا. تتضمن حزم التثبيت الكاملة وصور Docker إصدارًا مثبّتًا من Mihomo؛ راجع [التثبيت والترقية والاستعادة](https://3m-ui.top/en/guide/install).
 
-خفيفة الوزن ومستضافة ذاتيًا، لإدارة Listener والمستخدمين والاشتراكات وحالة تشغيل [Mihomo](https://github.com/MetaCubeX/mihomo) على Linux.
+‏3m-ui لوحة ويب تُستضاف ذاتيًا لإدارة Listener والمستخدمين والاشتراكات وحالة التشغيل لـ [Mihomo](https://github.com/MetaCubeX/mihomo) على Linux. تُجمَّع اللوحة وموارد الواجهة الأمامية ومشغّل SQLite في ملف Go ثنائي واحد، دون الحاجة إلى خدمة قاعدة بيانات خارجية.
 
 [![Go](https://img.shields.io/github/go-mod/go-version/kazeyukiro/3m-ui?filename=backend%2Fgo.mod)](../../backend/go.mod)
-> الوثائق: [https://3m-ui.top/docs/](https://3m-ui.top/docs/) · الموقع الرسمي: [https://3m-ui.top/](https://3m-ui.top/)
+> التوثيق: [https://3m-ui.top/en/docs/](https://3m-ui.top/en/docs/) · الموقع: [https://3m-ui.top/](https://3m-ui.top/)
 
 ---
 
-## المميزات
+## المزايا
 
-| الفئة | القدرات |
-|------|------|
-| **العقد** | Listener مدفوعة بسجل البروتوكولات: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Snell / ShadowQUIC وغيرها؛ Reality، TLS موقّع ذاتيًا، إصدار شهادات دفعية بنقرة واحدة، **مضاعف الترافيك**، التحقق من تنافر حقول طبقة النقل |
-| **المستخدمون** | **إنشاء بنقرة واحدة** (اسم مستخدم / كلمة مرور / UUID عشوائية، مع خيار الربط بكل العقد)، ربط العقد، حدود الترافيك، **القياس لكل عقدة** (الاحتساب = الفعلي × مضاعف العقدة)، تاريخ الانتهاء، قيود IP / سحب الاشتراك، الاحتساب من أول استخدام، التجديد / إعادة التعيين الدوري، تسميات المجموعات، دمج الاشتراكات الخارجية، عمليات دفعية، رمز الاشتراك Token |
-| **الاشتراكات** | تمييز تلقائي عبر UA لـ Clash/Mihomo YAML و v2ray Base64 (`?target=v2ray` دائمًا Base64) و sing-box JSON؛ `?target=` اختياري؛ صفحة اشتراك HTML؛ روابط مشاركة TUIC/HY2 تتضمن SNI و`allow_insecure` وغيرها من معاملات العميل |
-| **التكوين** | فصل التوليد → التحقق → التطبيق؛ التراجع إلى `config.yaml` السابق عند الفشل |
-| **Telegram** | تنبيهات وأوامر إدارة (تتطلب Token + Chat ID) |
-| **تعدد الأجهزة** | تسجيل اللوحات البعيدة، فحوصات الصحة، مزامنة صور العقد، دمج الاشتراكات؛ **دفع عقد الجهاز المحلي بالاسم** إلى الجهاز البعيد (مُنشأة معطلة افتراضيًا، ويمكن تغيير الاسم / المنفذ) |
-| **الأمان** | JWT، تغيير كلمة المرور عند أول تسجيل دخول، تحقق بخطوتين TOTP، **GitHub OAuth** اختياري، بادئة مسار web_path، تشفير بيانات الاعتماد، CORS |
-| **العمليات** | إيقاف / تشغيل / تحديث النواة، Geo، SSL/ACME للوحة (بما في ذلك DNS-01 لأحرف البدل)، النسخ الاحتياطي، التسجيل بنقرة واحدة في **Cloudflare WARP** (WireGuard/MASQUE YAML) |
+| المجال | الإمكانات |
+|--------|-----------|
+| **العقد** | مستمعات (Listener) مبنية على سجل البروتوكولات: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC (v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS وغيرها؛ Reality (مع فحص الهدف)، TLS ذاتي التوقيع، شهادات عميل mTLS، شهادات جماعية بنقرة واحدة، **مضاعف حركة المرور**، التحقق من تعارض حقول طبقة النقل |
+| **المستخدمون وحركة المرور** | **إنشاء بنقرة واحدة** (اسم مستخدم/كلمة مرور/UUID عشوائية، مع خيار ربط جميع العقد)، ربط العقد، حصة حركة المرور، **الاحتساب لكل عقدة** (الفاتورة = الفعلي × مضاعف العقدة)، تاريخ الانتهاء، حدود IP/طلبات الاشتراك، بدء العد من أول استخدام، التجديد/إعادة التعيين الدورية، وسوم المجموعات، دمج الاشتراكات الخارجية، عمليات جماعية، رمز الاشتراك؛ **مخططات سجل حركة المرور**، سرعات الرفع/التنزيل اللحظية، مسح السجل لكل مستخدم أو للجميع، أيام الاحتفاظ القابلة للتكوين |
+| **الاشتراكات** | اكتشاف تلقائي حسب UA لصيغ Clash/Mihomo YAML وv2ray Base64 (`?target=v2ray` دائمًا Base64) وsing-box JSON؛ `?target=` اختياري؛ صفحة HTML للاشتراك (مع بطاقة اتجاه حركة المرور)؛ روابط مشاركة TUIC/HY2 تتضمن SNI/`allow_insecure` ومعلمات عميل أخرى |
+| **التكوين** | إنشاء → تحقق → تطبيق بشكل منفصل؛ عند الفشل يتم الرجوع إلى `config.yaml` السابق |
+| **Telegram** | التنبيهات وأوامر الإدارة (تتطلب Token + Chat ID) |
+| **العنقود** | تسجيل لوحات بعيدة، فحص الصحة، مزامنة نسخ العقد، دمج الاشتراكات؛ **اختيار العقد المحلية بالاسم ودفعها** إلى البعيد (معطّلة افتراضيًا، يمكن تعديل الاسم/المنفذ)؛ تُخزَّن رموز API البعيدة مشفّرة بمفتاح الاعتماد |
+| **الأمان** | جلسات الويب تستخدم كوكيز `HttpOnly` و`SameSite=Lax` (مع `Secure` عبر HTTPS)، وتتحقق طلبات الكتابة من ترويسة مخصصة لمنع CSRF؛ يمكن لعملاء API استخدام Bearer JWT؛ إلزام تغيير كلمة المرور عند أول دخول، تحقق ثنائي TOTP (يدوّر الجلسة عند التفعيل/التعطيل)، **GitHub OAuth** اختياري، بادئة `web_path` عشوائية، تشفير الاعتمادات، CORS |
+| **التشغيل** | بدء/إيقاف/تحديث النواة، Geo، SSL/ACME للوحة (بما في ذلك wildcard عبر DNS-01)، النسخ الاحتياطي والاستعادة بلقطات، قائمة SSH، BBR، فتح جدار الحماية، تسجيل **Cloudflare WARP** بنقرة واحدة (WireGuard/MASQUE YAML) |
 
-### ملاحظات إضافية (قيود المستخدمين / الشهادات / الاشتراكات)
+### التوثيق
 
-- [قيود المستخدمين: IP · سحب الاشتراك](https://3m-ui.top/guide/users-limits)
-- [الترافيك لكل عقدة والمضاعف](https://3m-ui.top/guide/node-traffic)
-- [SSL/ACME للوحة (HTTP-01، أحرف البدل عبر DNS-01)](https://3m-ui.top/guide/ssl-cert)
-- [تطبيق شهادات العقد بشكل دفعي](https://3m-ui.top/guide/batch-certificate)
-- [صيغ الاشتراك و target](https://3m-ui.top/guide/subscription-formats)
-- [العقد متعددة الأجهزة / الدفع](https://3m-ui.top/guide/cluster)
-- [التوجيه (اشتراك العميل + الخروج من الخادم)](https://3m-ui.top/guide/routing)
-- [Cloudflare WARP](https://3m-ui.top/guide/warp)
+- [التثبيت والترقية والاستعادة](https://3m-ui.top/en/guide/install)
+- [سجل حركة المرور والسرعات اللحظية](https://3m-ui.top/en/guide/traffic-history)
+- [المستخدمون وحركة المرور](https://3m-ui.top/en/guide/users-traffic) · [حدود المستخدم](https://3m-ui.top/en/guide/users-limits) · [حركة المرور لكل عقدة والمضاعف](https://3m-ui.top/en/guide/node-traffic)
+- [SSL / ACME للوحة](https://3m-ui.top/en/guide/ssl-cert) · [شهادات العقد الجماعية](https://3m-ui.top/en/guide/batch-certificate)
+- [صيغ الاشتراك و target](https://3m-ui.top/en/guide/subscription-formats) · [العنقود / الدفع](https://3m-ui.top/en/guide/cluster) · [التوجيه](https://3m-ui.top/en/guide/routing)
+- [Cloudflare WARP](https://3m-ui.top/en/guide/warp) · [قائمة SSH](https://3m-ui.top/en/guide/ssh-menu) · [النسخ الاحتياطي والاستعادة](https://3m-ui.top/en/guide/backup-restore) · [الأمان](https://3m-ui.top/en/guide/security)
 
-الواجهة الأمامية: **React + Ant Design + Lucide Icons** (`frontend/`)، ويتم تضمينها بعد البناء في ملف تنفيذي Go واحد.
+الواجهة الأمامية: **React + Ant Design + Lucide Icons** (`frontend/`)، تُدمج في ملف Go ثنائي واحد بعد البناء.
 
-مخرجات الإصدار: **ربط ثابت بالكامل** (`CGO_ENABLED=0` + modernc SQLite)، دون الحاجة إلى `libsqlite3` في النظام، ومتوافقة مع glibc / musl.
+مخرجات الإصدار: **ربط ثابت بالكامل** (`CGO_ENABLED=0` + modernc SQLite)، دون الحاجة إلى `libsqlite3` في النظام، متوافقة مع glibc / musl.
 
-حزم التثبيت الكاملة / Docker: `linux/amd64` · `arm64`. يدعم الملف التنفيذي المستقل للوحة المتقدمة أيضًا `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`، ويلزم تجهيز نواة متوافقة بنفسك.
+الحزم الكاملة / Docker: `linux/amd64` · `arm64`. يدعم الملف الثنائي المستقل المتقدم أيضًا `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`، ويتطلب تجهيز نواة متوافقة بنفسك.
 
 ---
 
@@ -55,37 +53,58 @@
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-يدعم التثبيت الكامل نظام Linux بمعماريتَي amd64 / arm64، ويقوم تلقائيًا بتثبيت اللوحة و Mihomo المصاحب وخدمات النظام. يتم توليد التكوين الأولي وكلمة مرور المدير بواسطة البرنامج؛ وعند وجود التكوين مسبقًا تُحفظ القيم الأصلية. للمعماريات الأخرى يمكن استخدام الملف التنفيذي المستقل مع نواة متوافقة تجهزها بنفسك، راجع [تعليمات التثبيت المفصلة](https://3m-ui.top/guide/install).
+يدعم التثبيت الكامل Linux amd64 / arm64، ويثبّت اللوحة وإصدار Mihomo المثبّت وخدمة النظام تلقائيًا. يُنشئ البرنامج التكوين الأولي وكلمة مرور المدير؛ وتُحفَظ القيم الحالية إن وُجدت. يمكن للبنى الأخرى استخدام `--no-mihomo` مع نواة تجهّزها بنفسك — راجع [ملاحظات التثبيت](https://3m-ui.top/en/guide/install). يتضمن العنوان المطبوع في النهاية بادئة `web_path` عشوائية أُنشئت عند أول تثبيت (الوصول إلى الجذر مباشرة يعيد 404)؛ استخدم `3m-ui status` لمعرفته مجددًا.
 
-بعد اكتمال التثبيت:
+المخرجات الرئيسية بعد التثبيت:
 
 ```text
-面板地址   http://SERVER_IP:8080/<web_path>/
-默认账号   admin
-初始密码   安装时随机生成并显示一次，首次登录必须修改
-管理命令   3m-ui
+Panel URL: http://SERVER_IP:8080/<web_path>/
+Initial administrator: admin
+Initial password: <عشوائية، تُعرض مرة واحدة فقط؛ يجب تغييرها عند أول تسجيل دخول>
 ```
 
-التحديث:
+### أوامر الإدارة
+
+‏`3m-ui` هو نقطة الإدارة الموحدة. بدون معاملات يفتح قائمة SSH التفاعلية، ومع المعاملات ينفّذ الأمر الفرعي المطابق:
+
+| الأمر | الوصف |
+|-------|-------|
+| `3m-ui` | فتح قائمة SSH التفاعلية (الخدمات، التحديث، النسخ الاحتياطي، SSL/ACME، BBR، Geo، جدار الحماية، اللغة، …) |
+| `3m-ui status` | عرض حالة الخدمة والإصدار وعنوان اللوحة |
+| `3m-ui start` / `restart` / `stop` | بدء الخدمة أو إعادة تشغيلها أو إيقافها |
+| `3m-ui enable` / `disable` | تفعيل أو تعطيل بدء الخدمة مع الإقلاع |
+| `3m-ui logs [-f]` | عرض السجلات الأخيرة؛ `-f` يتابعها مباشرة |
+| `3m-ui version` | عرض الإصدار ومعلومات البناء وقناة التحديث وإصدار Mihomo المضمّن |
+| `3m-ui update [إصدار\|pre]` | التحديث إلى أحدث مستقر أو إصدار محدد أو إصدار أولي |
+| `3m-ui channel [stable\|pre] [--update]` | عرض أو تبديل قناة التحديث، مع إمكانية التحديث الفوري |
+| `3m-ui backup` | إيقاف الخدمة وإنشاء لقطة كاملة (التكوين، البيانات، الشهادات، البرنامج، تعريف الخدمة) ثم إعادة تشغيلها |
+| `3m-ui restore <snapshot.tar.gz>` | استعادة التثبيت والبيانات من لقطة |
+| `3m-ui reset-admin` | إنشاء كلمة مرور مدير عشوائية جديدة؛ تُبطَل الجلسات القديمة فورًا |
+| `3m-ui reset-config [--panel\|--access\|--public\|--all] [--yes]` | إنقاذ عبر SSH عند تعذّر الوصول إلى اللوحة؛ يعيد تعيين listen/SSL وما يتصل بهما |
+| `3m-ui healthcheck` | فحص لوحة HTTP/HTTPS المكوّنة |
+| `3m-ui config show` | عرض `config.yaml` الحالي |
+| `3m-ui config port <منفذ>` | تغيير منفذ اللوحة وإعادة التشغيل (عند تفعيل SSL للوحة تتحكم إعدادات SSL بمنافذ الاستماع الفعلية) |
+| `3m-ui lang [zh\|en\|auto]` | تعيين لغة قائمة SSH |
+| `3m-ui uninstall [--purge]` | إلغاء التثبيت (`--purge` يحذف التكوين والبيانات أيضًا) |
+| `3m-ui help` | عرض مساعدة الأوامر |
+
+التحديث وإلغاء التثبيت:
 
 ```bash
-# 推荐（已安装后）
+# موصى به (بعد التثبيت)
 sudo 3m-ui update
-# 指定版本: sudo 3m-ui update v1.0.6
-# 从旧安装脚本迁移时，先重新执行上面的最新安装命令，配置和账号会保留。
-```
+# تثبيت إصدار: sudo 3m-ui update v1.0.6
+# إصدار أولي: sudo 3m-ui update pre
+# عند الانتقال من سكربت تثبيت قديم، أعد تنفيذ أحدث أمر تثبيت أعلاه أولًا — يُحفَظ التكوين والحسابات.
 
-الإزالة:
-
-```bash
 sudo 3m-ui uninstall
 ```
 
-### التثبيت باستخدام مطالبة الذكاء الاصطناعي
+### التثبيت عبر موجه الذكاء الاصطناعي
 
-انسخ المطالبة إلى ChatGPT / Claude / Cursor أو ما شابهها، واذكر نظامك (مثل Ubuntu 22.04) وما إذا كان لديك وصول SSH بصلاحيات root. يجب أن يقتصر دور المساعد على تنفيذ السكربت الرسمي فقط، دون إعادة صياغته إلى أوامر من مصادر غير معروفة. المطالبة الكاملة وتعليمات استخدامها في [وثيقة مطالبة التثبيت بالذكاء الاصطناعي](../ai-install-prompt.md).
+انسخ الموجه إلى ChatGPT / Claude / Cursor أو مساعد مشابه، واذكر نظامك (مثل Ubuntu 22.04) وهل لديك SSH بصلاحيات root. يجب أن يساعد المساعد فقط في تنفيذ السكربت الرسمي، دون إعادة كتابته إلى أوامر من مصادر مجهولة. الموجه الكامل وإرشادات الاستخدام في [مستند موجه التثبيت](../ai-install-prompt.md).
 
-بدون الحاجة إلى نسخ مقاطع نصية طويلة يدويًا، استخدم `curl` لتحميل المطالبة النصية مباشرة إلى الحافظة ثم الصقها:
+يمكنك أيضًا تحميل الموجه النصي مباشرة إلى الحافظة عبر `curl` ثم لصقه:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/docs/ai-install-prompt.en.txt | pbcopy        # macOS
@@ -93,114 +112,131 @@ curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/docs/ai-insta
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/docs/ai-install-prompt.en.txt | wl-copy       # Linux Wayland
 ```
 
-توجّه المطالبة فقط إلى استخدام سكربت التثبيت الرسمي أدناه، وتتحقق جميع التنزيلات من `SHA256SUMS`:
+يوجّه الموجه فقط إلى الأمر الرسمي ذي السطر الواحد أدناه، وتتحقق جميع التنزيلات من `SHA256SUMS`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-قناة الاختبار / الإصدارات التجريبية (اختيارية وليست الافتراضية) في [وثيقة التثبيت](../installation.md#ai-提示词安装).
+لقناة الاختبار / الإصدارات الأولية الاختيارية (غير الافتراضية)، راجع [مستند موجه التثبيت](../ai-install-prompt.md).
 
 ---
 
-## تثبيت Docker
+## التثبيت عبر Docker
 
-على خادم Linux VPS، نزّل ملف `docker-compose.yml` من الإصدار المنشور، ثم نفّذ في نفس المجلد:
+على VPS يعمل بـ Linux، نزّل `docker-compose.yml` من الإصدار وشغّله في المجلد نفسه:
 
 ```bash
 docker compose up -d
 docker compose logs 3m-ui
 ```
 
-الصورة هي `ghcr.io/kazeyukiro/3m-ui:latest`، وتحتوي على اللوحة وإصدار مثبّت من Mihomo؛ و`latest` يتبع الإصدار المستقر فقط. تتم تهيئة التكوين والمفاتيح العشوائية ومدير النظام تلقائيًا، وتظهر كلمة المرور الأولى مرة واحدة فقط عند أول تشغيل. شبكة host هي الافتراضية؛ بعد إضافة العقد اسمح بمنافذ TCP/UDP المستخدمة فعليًا. يتوفر أيضًا `docker-compose.bridge.yml`، إلى جانب تثبيت الإصدار وتهيئة الشهادات وتعليمات الاستعادة الدائمة، راجع [وثيقة التثبيت](https://3m-ui.top/guide/install).
+الصورة هي `ghcr.io/kazeyukiro/3m-ui:latest` وتتضمن اللوحة وإصدار Mihomo المثبّت؛ تتبع `latest` الإصدارات المستقرة فقط. تُهيَّأ الإعدادات والمفاتيح العشوائية والمدير تلقائيًا، وتُطبع كلمة المرور الأولى مرة واحدة عند أول تشغيل. يُستخدم وضع host للشبكة افتراضيًا — افتح منافذ TCP/UDP المستخدمة فعليًا بعد إضافة العقد. تتوفر أيضًا `docker-compose.bridge.yml` (تعيّن `127.0.0.1:8080` فقط؛ وفّر وكيل عكسي TLS وتعيينات منافذ العقد بنفسك)، إلى جانب ملاحظات تثبيت الإصدار والشهادات والاستعادة — راجع [مستندات التثبيت](https://3m-ui.top/en/guide/install).
 
 ---
 
 ## البناء من المصدر
 
+يتطلب Node.js ≥ 22.23.4 وGo 1.26. البناء اليدوي:
+
 ```bash
-# 前端
+# الواجهة الأمامية
 cd frontend && npm install && npm run build
 
-# 嵌入并编译后端（示例 amd64）
+# دمج الخلفية وتجميعها (مثال amd64)
 rm -rf backend/cmd/server/web/dist
 cp -r frontend/dist backend/cmd/server/web/dist
 cd backend
 CGO_ENABLED=0 go build -tags sqlite_modernc -trimpath -ldflags='-s -w' -o ../3m-ui ./cmd/server
 ```
 
-يلزم وجود ملف تنفيذي **Mihomo** متوافق مثبّت على الجهاز، مع تحديد مساره في التكوين.
+تتوفر أيضًا أهداف `Makefile`: `make build` (ينشئ موارد الواجهة ثم يبني للمضيف)، `make build-linux` (بناء ثابت لجميع بنى Linux الرسمية)، و`make release` (يضيف سكربتات التثبيت والتحديث).
+
+يتطلب التشغيل وجود ملف **Mihomo** ثنائي متوافق مثبّت على الجهاز ومحدد في التكوين.
 
 ---
 
 ## ملاحظات التكوين
 
-تقع بيانات وتكوينات النظام الافتراضية تقريبًا في:
+المسارات الافتراضية للبيانات والتكوين:
 
-| المسار | الاستخدام |
-|------|------|
+| المسار | الغرض |
+|--------|-------|
 | `/etc/3m-ui/config.yaml` | تكوين اللوحة |
-| `/var/lib/3m-ui/3m-ui.db` | SQLite |
-| `/var/lib/3m-ui/listener-certs/` | الشهادات الموقّعة ذاتيًا للعقد (**يرجى نسخها احتياطيًا مع قاعدة البيانات**) |
+| `/var/lib/3m-ui/3m-ui.db` | قاعدة بيانات SQLite |
+| `/var/lib/3m-ui/listener-certs/` | شهادات العقد ذاتية التوقيع (**انسخها احتياطيًا مع قاعدة البيانات**) |
 | `/var/lib/3m-ui/mihomo/` | مجلد عمل Mihomo وملف `config.yaml` |
+| `/var/lib/3m-ui/backups/` | اللقطات من `3m-ui backup` وقبل التحديثات |
 
-استخدم لمفاتيح JWT وبيانات الاعتماد قيمًا عشوائية مستقلة (≥ 32 بايت)، ولا تستخدم أمثلة الوثائق.
+متغيرات البيئة الشائعة:
 
-منفذ اللوحة المخصص: `3m-ui config port <port>` أو عدّل التكوين ثم أعد تشغيل الخدمة.
+| المتغير | الوصف |
+|---------|-------|
+| `THREE_M_UI_CONFIG` | مسار ملف التكوين، الافتراضي `/etc/3m-ui/config.yaml` |
+| `THREE_M_UI_DATA_DIR` | مجلد البيانات، الافتراضي `/var/lib/3m-ui` |
+| `THREE_M_UI_WEB_PATH` | بادئة مسار اللوحة، تتجاوز `server.web_path` |
+| `PANEL_PORT` / `THREE_M_UI_PORT` | تجاوز منفذ اللوحة (منفذ ابتدائي عند التثبيت) |
+| `THREE_M_UI_CHANNEL` | قناة التثبيت/التحديث: `stable` (الافتراضي) أو `pre` |
+| `THREE_M_UI_REPO` | مصدر الإصدار `owner/repo` |
+| `THREE_M_UI_VERIFY_COSIGN` | القيمة `1` تفرض التحقق من مصدر الإصدار |
+| `THREE_M_UI_MIHOMO_BINARY` | مسار صريح لنواة Mihomo خارجية |
+| `THREE_M_UI_GOMEMLIMIT` / `THREE_M_UI_GOGC` | حد ذاكرة اللوحة ونسبة GC (ضبط تلقائي على الأجهزة ذات الذاكرة المنخفضة) |
 
-تملأ العقد الجديدة افتراضيًا منفذ استماع عشوائيًا بين 10000 و60000 (مع أخذ عينات خفيفة وتجنب منافذ العقد المحمّلة؛ ويدعم النطاق بترتيب عكسي)، ويمكن تعديله يدويًا أو بالنقر على «منفذ عشوائي».
+تُنشأ مفاتيح JWT والاعتمادات عشوائيًا عند التهيئة الأولى (32 بايت hex لكل مفتاح)؛ عند التحديد اليدوي استخدم قيمًا عشوائية مستقلة (≥ 32 بايت) وليس أمثلة التوثيق. بعد تغيير مفتاح الاعتماد تحتاج رموز العنقود البعيدة المشفّرة إلى تسجيل دخول جديد.
+
+تُنشئ التهيئة الأولى قيمة `server.web_path` من 32 حرفًا hex؛ الوصول إلى الجذر دون البادئة يعيد 404. عدّلها في التكوين أو اتركها فارغة لاستعادة الجذر. يُغيَّر منفذ اللوحة عبر `3m-ui config port <منفذ>`؛ بعد تفعيل HTTPS للوحة تتحكم إعدادات SSL بمنافذ الاستماع الفعلية وتُعدَّل من الإعدادات → SSL. تحصل العقد الجديدة افتراضيًا على منفذ عشوائي بين 10000 و60000 (مع تجنّب منافذ العقد المحمّلة)؛ يمكن تعديله يدويًا أو بزر «منفذ عشوائي».
 
 ---
 
-## مخطط المعمارية
+## البنية
 
 ```text
   Browser (Ant Design + Lucide)
-        │  REST + JWT
+        │  REST + HttpOnly Cookie / Bearer JWT
         ▼
   Gin API  ── Telegram Bot
         │
-   Service layer (users / listeners / sub / cluster / …)
+   Service layer (users / listeners / sub / cluster / traffic / …)
         │
    SQLite · certstore · visual config
         │
         ▼
-     Mihomo (-t 校验 → 应用 / 回滚)
+     Mihomo (-t تحقق → تطبيق / تراجع)
 ```
 
 ---
 
 ## توصيات النسخ الاحتياطي
 
-قم بعمل نسخ احتياطي على الأقل من:
+ينشئ `3m-ui backup` (وكل تحديث) لقطة بصيغة `3m-ui-snapshot-v1` تشمل التكوين ومفاتيح التشفير وSQLite/WAL والشهادات وبيانات التطبيق وملفات البرنامج وتعريف الخدمة، وتُحفظ في `backups/` داخل مجلد البيانات. يجب أن يتضمن النسخ اليدوي على الأقل:
 
 1. `3m-ui.db`
 2. `listener-certs/`
 3. ملف `config.yaml` للوحة ومجلد تكوين Mihomo
 
-عند تحديث الملف التنفيذي فقط، تُستعاد الشهادات من القرص قدر الإمكان (hydrate)؛ وإذا فُقد المجلد تُوقّع الشهادات ذاتيًا من جديد، وسيحتاج العملاء إلى إعادة سحب الاشتراك.
+عند تحديث الملف الثنائي فقط تُستعاد الشهادات من القرص قدر الإمكان؛ وإذا فُقد المجلد تُعاد التوقيع الذاتي وتحتاج العملاء إلى إعادة جلب الاشتراك.
 
 ---
 
-## شكر وتقدير
+## الشكر
 
-شكر خاص للمشاريع مفتوحة المصدر والمجتمعات التالية:
+شكر خاص لمشاريع ومجتمعات المصادر المفتوحة التالية:
 
-- [Mihomo](https://github.com/MetaCubeX/mihomo) — محرك البروكسي الأساسي ونموذج تكوين Listener
-- [acme.sh](https://github.com/acmesh-official/acme.sh) — إصدار / نشر / تجديد الشهادات في قائمة SSH
+- [Mihomo](https://github.com/MetaCubeX/mihomo) — محرك الوكيل الأساسي ونموذج تكوين Listener
+- [acme.sh](https://github.com/acmesh-official/acme.sh) — إصدار/نشر/تجديد الشهادات في قائمة SSH
 - [clashmeta-inbound](https://github.com/Tychristine/clashmeta-inbound/) — أمثلة تكوين Listener ومرجع البروتوكولات
-- [3x-ui](https://github.com/MHSanaei/3x-ui) / [s-ui](https://github.com/alireza0/s-ui) — مرجع لتفاعلات اللوحة وأفكار العمليات
-- [Gin](https://github.com/gin-gonic/gin) — إطار HTTP للواجهة الخلفية
+- [3x-ui](https://github.com/MHSanaei/3x-ui) / [s-ui](https://github.com/alireza0/s-ui) — مرجع لتفاعل اللوحة وأفكار التشغيل
+- [Gin](https://github.com/gin-gonic/gin) — إطار HTTP للخلفية
 - [GORM](https://github.com/go-gorm/gorm) — ORM لقاعدة البيانات
 - [React](https://github.com/facebook/react) — أساس الواجهة الأمامية
 - [Ant Design](https://github.com/ant-design/ant-design) — مكونات الواجهة
-- [Lucide](https://github.com/lucide-icons/lucide) — الأيقونات (`lucide-react`، عبر `frontend/src/icons.tsx`)
-- [AIsouler/MyClash](https://github.com/AIsouler/MyClash) — مرجع لتكوين توجيه Mihomo وأفكار القواعد المبسطة
-- [echs-top/proxy](https://github.com/echs-top/proxy) — مرجع لقواعد Mihomo ومخططات مجموعات البروكسي
-- [YiXuanZX/rules](https://github.com/YiXuanZX/rules) — مرجع لمجموعات القواعد وقوالب توجيه mihomo
+- [Lucide](https://github.com/lucide-icons/lucide) — الأيقونات (`lucide-react`، مُكيَّفة عبر `frontend/src/icons.tsx`)
+- [AIsouler/MyClash](https://github.com/AIsouler/MyClash) — مرجع تكوين توجيه Mihomo والقواعد المبسطة
+- [echs-top/proxy](https://github.com/echs-top/proxy) — مرجع قواعد ومجموعات الوكلاء في Mihomo
+- [YiXuanZX/rules](https://github.com/YiXuanZX/rules) — مرجع مجموعات القواعد وقوالب توجيه mihomo
 - [Zustand](https://github.com/pmndrs/zustand) — إدارة حالة الواجهة الأمامية
 - [golang-jwt/jwt](https://github.com/golang-jwt/jwt) — JWT
-- Go و Node.js ومجتمع المصادر المفتوحة بأكمله
+- Go وNode.js ومجتمع المصادر المفتوحة بأكمله
 
 المساهمون: [Contributors](https://github.com/kazeyukiro/3m-ui/graphs/contributors)
 
@@ -211,7 +247,7 @@ CGO_ENABLED=0 go build -tags sqlite_modernc -trimpath -ldflags='-s -w' -o ../3m-
 <a href="https://www.star-history.com/?repos=kazeyukiro%2F3m-ui&type=date&legend=top-left">
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&theme=dark&legend=top-left" />
    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&legend=top-left" />
  </picture>
 </a>
@@ -220,16 +256,14 @@ CGO_ENABLED=0 go build -tags sqlite_modernc -trimpath -ldflags='-s -w' -o ../3m-
 
 [![License: GPL v3](https://www.gnu.org/graphics/gplv3-rounded-red-180x60.jpg)](../../LICENSE)
 
-يعتمد هذا المشروع منذ commit `226c460` ترخيص **GNU General Public License v3.0**. أما الالتزامات السابقة والإصدارات التي نُشرت قبل ذلك فتظل خاضعة لـ **Eclipse Public License 2.0（EPL-2.0）**، وهذا الترخيص غير قابل للإلغاء.
+بدءًا من الالتزام `226c460`، يُرخَّص هذا المشروع تحت **GNU General Public License v3.0**. تبقى الالتزامات السابقة والإصدارات المنشورة تحت **Eclipse Public License 2.0 (EPL-2.0)** ولا يمكن سحبها.
 
 [GNU General Public License v3.0](../../LICENSE)
 
-المكونات الخارجية: [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
+مكونات الطرف الثالث: [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 
 ---
 
----
+## اللغات
 
-## الإنجليزية واللغات الأخرى
-
-الترجمات الكاملة (18 لغة): راجع روابط اللغات في الأعلى، أو افتح [README.en.md](./README.en.md).
+الترجمات الكاملة (18 لغة): راجع روابط اللغات أعلى الصفحة أو افتح [README](../../README.md) الرئيسي.

@@ -6,86 +6,105 @@
 
 > Languages / 语言: [README](../../README.md) · [English](./README.en.md) · [简体中文](./README.zh-CN.md) · [繁體中文](./README.zh-TW.md) · [日本語](./README.ja.md) · [한국어](./README.ko.md) · [Español](./README.es.md) · [Français](./README.fr.md) · [Deutsch](./README.de.md) · [Русский](./README.ru.md) · [Português (Brasil)](./README.pt-BR.md) · [Tiếng Việt](./README.vi.md) · [Bahasa Indonesia](./README.id.md) · **ไทย** · [Türkçe](./README.tr.md) · [العربية](./README.ar.md) · [हिन्दी](./README.hi.md) · [Polski](./README.pl.md) · [Українська](./README.uk.md)
 
-**แผงควบคุมเว็บสำหรับจัดการเซิร์ฟเวอร์ Mihomo**
+**แผงควบคุมเว็บสำหรับเซิร์ฟเวอร์ Mihomo**
 
-> **ให้ความสำคัญกับรุ่นเสถียร:** การติดตั้งและอัปเดตตามค่าเริ่มต้นใช้เฉพาะ Release ทางการ ต้องเลือกใช้รุ่นก่อนปล่อย (pre-release) ด้วยตนเอง แพ็กเกจติดตั้งแบบสมบูรณ์และอิมเมจ Docker จะรวม Mihomo เวอร์ชันที่ตรึงไว้ ดูรายละเอียดได้ที่ [การติดตั้ง การอัปเกรด และการกู้คืน](https://3m-ui.top/guide/install)
+> **ให้ความสำคัญกับเวอร์ชันเสถียร:** การติดตั้งและอัปเดตใช้เฉพาะ Release ทางการเป็นค่าเริ่มต้น เวอร์ชันก่อนเผยแพร่ต้องเลือกเองอย่างชัดเจน แพ็กเกจติดตั้งแบบเต็มและอิมเมจ Docker มาพร้อม Mihomo เวอร์ชันที่ตรึงไว้ ดู [การติดตั้ง การอัปเกรด และการกู้คืน](https://3m-ui.top/en/guide/install)
 
-น้ำหนักเบา แบบ self-hosted ใช้จัดการ Listener ผู้ใช้ การสมัครสมาชิก และสถานะการทำงานของ [Mihomo](https://github.com/MetaCubeX/mihomo) บน Linux
+3m-ui เป็นแผงควบคุมเว็บที่โฮสต์เองสำหรับจัดการ Listener ผู้ใช้ การสมัครสมาชิก และสถานะการทำงานของ [Mihomo](https://github.com/MetaCubeX/mihomo) บน Linux แผงควบคุม ทรัพยากรฟรอนต์เอนด์ และไดรเวอร์ SQLite ถูกคอมไพล์เป็นไบนารี Go เดียว จึงไม่ต้องใช้บริการฐานข้อมูลภายนอก
 
 [![Go](https://img.shields.io/github/go-mod/go-version/kazeyukiro/3m-ui?filename=backend%2Fgo.mod)](../../backend/go.mod)
-> เอกสาร: [https://3m-ui.top/docs/](https://3m-ui.top/docs/) · เว็บไซต์: [https://3m-ui.top/](https://3m-ui.top/)
+> เอกสาร: [https://3m-ui.top/en/docs/](https://3m-ui.top/en/docs/) · เว็บไซต์: [https://3m-ui.top/](https://3m-ui.top/)
 
 ---
 
 ## คุณสมบัติ
 
 | หมวด | ความสามารถ |
-|------|------|
-| **โหนด** | Listener ที่ขับเคลื่อนด้วยรีจิสทรีโปรโตคอล: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / Snell / ShadowQUIC ฯลฯ; Reality, ใบรับรองแบบ self-signed TLS, ออกใบรับรองเป็นชุดด้วยคลิกเดียว, **ตัวคูณทราฟฟิก**, ตรวจสอบความขัดแย้งของฟิลด์ชั้นการขนส่ง |
-| **ผู้ใช้** | **สร้างด้วยคลิกเดียว**(ชื่อผู้ใช้/รหัสผ่าน/UUID แบบสุ่ม เลือกผูกกับทุกโหนดได้), ผูกโหนด, โควตาทราฟฟิก, **วัดแยกตามโหนด**(คิดเงิน = ปริมาณจริง × ตัวคูณโหนด), วันหมดอายุ, จำกัด IP/การดึง subscription, นับจากการใช้งานครั้งแรก, ต่ออายุ/รีเซ็ตตามรอบ, แท็กกลุ่ม, รวม subscription ภายนอก, การทำงานเป็นชุด, Token subscription |
-| **การสมัครสมาชิก** | ระบุชนิดอัตโนมัติจาก UA: Clash/Mihomo YAML, v2ray Base64(`?target=v2ray` เป็น Base64 เสมอ), sing-box JSON; `?target=` ที่เลือกได้; หน้า subscription แบบ HTML; ลิงก์แชร์ TUIC/HY2 ที่มีพารามิเตอร์ฝั่งไคลเอนต์ เช่น SNI/`allow_insecure` |
-| **การกำหนดค่า** | แยกขั้นตอน สร้าง → ตรวจสอบ → นำไปใช้; เมื่อล้มเหลวจะย้อนกลับไปใช้ `config.yaml` ก่อนหน้า |
-| **Telegram** | การแจ้งเตือนและคำสั่งจัดการ (ต้องใช้ Token + Chat ID) |
-| **หลายเครื่อง** | ลงทะเบียนแผงระยะไกล, ตรวจสอบสุขภาพ, ซิงก์มิเรอร์โหนด, รวม subscription; **เลือกโหนดในเครื่องตามชื่อเพื่อพุชไปยังระยะไกล**(ปิดใช้งานตามค่าเริ่มต้น เปลี่ยนชื่อ/พอร์ตได้) |
-| **ความปลอดภัย** | JWT, เปลี่ยนรหัสผ่านเมื่อเข้าสู่ระบบครั้งแรก, การยืนยันสองขั้นตอน TOTP, **GitHub OAuth** ที่เลือกได้, คำนำหน้าเส้นทาง web_path, เข้ารหัสข้อมูลรับรอง, CORS |
-| **การดูแลระบบ** | เริ่ม/หยุด/อัปเดตคอร์, Geo, SSL/ACME ของแผง (รวม wildcard แบบ DNS-01), สำรองข้อมูล, ลงทะเบียน **Cloudflare WARP** ด้วยคลิกเดียว (WireGuard/MASQUE YAML) |
+|------|-------------|
+| **โหนด** | Listener ขับเคลื่อนด้วยทะเบียนโปรโตคอล: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC (v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS ฯลฯ; Reality (พร้อมสแกนเป้าหมาย), TLS เซ็นเอง, ใบรับรองไคลเอนต์ mTLS, ใบรับรองแบบกลุ่มในคลิกเดียว, **ตัวคูณทราฟฟิก**, ตรวจสอบความขัดแย้งของฟิลด์ชั้นขนส่ง |
+| **ผู้ใช้และทราฟฟิก** | **สร้างในคลิกเดียว** (ชื่อผู้ใช้/รหัสผ่าน/UUID แบบสุ่ม เลือกผูกทุกโหนดได้), ผูกโหนด, โควตาทราฟฟิก, **คิดแยกตามโหนด** (คิดเงิน = จริง × ตัวคูณโหนด), วันหมดอายุ, จำกัด IP/การดึงการสมัครสมาชิก, เริ่มนับจากการใช้งานครั้งแรก, ต่ออายุ/รีเซ็ตเป็นรอบ, แท็กกลุ่ม, รวมการสมัครสมาชิกภายนอก, ดำเนินการหลายรายการ, Token การสมัครสมาชิก; **กราฟประวัติทราฟฟิก**, ความเร็วอัปโหลด/ดาวน์โหลดแบบเรียลไทม์, ล้างประวัติรายผู้ใช้หรือทั้งหมด, ตั้งจำนวนวันเก็บข้อมูลได้ |
+| **การสมัครสมาชิก** | ตรวจ UA อัตโนมัติสำหรับ Clash/Mihomo YAML, v2ray Base64 (`?target=v2ray` เป็น Base64 เสมอ), sing-box JSON; เลือก `?target=` ได้; หน้า HTML การสมัครสมาชิก (การ์ดแนวโน้มทราฟฟิก); ลิงก์แชร์ TUIC/HY2 มี SNI/`allow_insecure` และพารามิเตอร์ไคลเอนต์อื่น |
+| **การกำหนดค่า** | สร้าง → ตรวจสอบ → นำไปใช้ แยกกัน; ล้มเหลวจะย้อนกลับ `config.yaml` ก่อนหน้า |
+| **Telegram** | การแจ้งเตือนและคำสั่งจัดการ (ต้องมี Token + Chat ID) |
+| **คลัสเตอร์** | ลงทะเบียนแผงระยะไกล ตรวจสุขภาพ ซิงก์สำเนาโหนด รวมการสมัครสมาชิก; **เลือกโหนดท้องถิ่นตามชื่อและผลักไปยังระยะไกล** (ปิดเป็นค่าเริ่มต้น แก้ชื่อ/พอร์ตได้); Token API ระยะไกลถูกเข้ารหัสเก็บด้วยคีย์ข้อมูลรับรอง |
+| **ความปลอดภัย** | เซสชันเว็บใช้คุกกี้ `HttpOnly`, `SameSite=Lax` (`Secure` เมื่อ HTTPS) คำขอ escrita ตรวจเฮดเดอร์กำหนดเองเพื่อกัน CSRF; ไคลเอนต์ API ใช้ Bearer JWT ได้; บังคับเปลี่ยนรหัสผ่านเมื่อเข้าสู่ระบบครั้งแรก, ยืนยันตัวตนสองขั้น TOTP (หมุนเวียนเซสชันเมื่อเปิด/ปิด), **GitHub OAuth** แบบเลือกได้, คำนำหน้า `web_path` สุ่ม, เข้ารหัสข้อมูลรับรอง, CORS |
+| **ปฏิบัติการ** | เริ่ม/หยุด/อัปเดตแกนกลาง, Geo, SSL/ACME ของแผง (รวม DNS-01 wildcard), สำรองและกู้คืนด้วยสแนปช็อต, เมนู SSH, BBR, เปิดพอร์ตไฟร์วอลล์, ลงทะเบียน **Cloudflare WARP** ในคลิกเดียว (YAML WireGuard/MASQUE) |
 
-### หมายเหตุเพิ่มเติม (ข้อจำกัดผู้ใช้ / ใบรับรอง / การสมัครสมาชิก)
+### เอกสาร
 
-- [ข้อจำกัดผู้ใช้: IP · การดึง subscription](https://3m-ui.top/guide/users-limits)
-- [ทราฟฟิกตามโหนดและตัวคูณ](https://3m-ui.top/guide/node-traffic)
-- [SSL / ACME ของแผง (HTTP-01, wildcard แบบ DNS-01)](https://3m-ui.top/guide/ssl-cert)
-- [ใช้ใบรับรองโหนดเป็นชุด](https://3m-ui.top/guide/batch-certificate)
-- [รูปแบบ subscription และ target](https://3m-ui.top/guide/subscription-formats)
-- [โหนดหลายเครื่อง / การพุช](https://3m-ui.top/guide/cluster)
-- [การจัดเส้นทาง (subscription ฝั่งไคลเอนต์ + ขาออกฝั่งเซิร์ฟเวอร์)](https://3m-ui.top/guide/routing)
-- [Cloudflare WARP](https://3m-ui.top/guide/warp)
+- [การติดตั้ง การอัปเกรด และการกู้คืน](https://3m-ui.top/en/guide/install)
+- [ประวัติทราฟฟิกและความเร็วเรียลไทม์](https://3m-ui.top/en/guide/traffic-history)
+- [ผู้ใช้และทราฟฟิก](https://3m-ui.top/en/guide/users-traffic) · [ขีดจำกัดผู้ใช้](https://3m-ui.top/en/guide/users-limits) · [ทราฟฟิกตามโหนดและตัวคูณ](https://3m-ui.top/en/guide/node-traffic)
+- [SSL / ACME ของแผง](https://3m-ui.top/en/guide/ssl-cert) · [ใบรับรองโหนดแบบกลุ่ม](https://3m-ui.top/en/guide/batch-certificate)
+- [รูปแบบการสมัครสมาชิกและ target](https://3m-ui.top/en/guide/subscription-formats) · [คลัสเตอร์ / การผลัก](https://3m-ui.top/en/guide/cluster) · [การกำหนดเส้นทาง](https://3m-ui.top/en/guide/routing)
+- [Cloudflare WARP](https://3m-ui.top/en/guide/warp) · [เมนู SSH](https://3m-ui.top/en/guide/ssh-menu) · [สำรองและกู้คืน](https://3m-ui.top/en/guide/backup-restore) · [ความปลอดภัย](https://3m-ui.top/en/guide/security)
 
-ส่วนหน้า: **React + Ant Design + Lucide Icons**(`frontend/`) หลังจาก build จะถูกฝังไว้ในไฟล์ไบนารี Go เดียว
+ฟรอนต์เอนด์: **React + Ant Design + Lucide Icons** (`frontend/`) หลัง-build จะถูกฝังในไบนารี Go เดียว
 
-ผลงานที่ปล่อยออกมา: **การลิงก์แบบสถิตสมบูรณ์**(`CGO_ENABLED=0` + modernc SQLite) ไม่ต้องพึ่ง `libsqlite3` ของระบบ และเข้ากันได้ทั้ง glibc / musl
+อาร์ติแฟกต์รีลีส: **ลิงก์แบบสแตติกทั้งหมด** (`CGO_ENABLED=0` + modernc SQLite) ไม่ต้องใช้ `libsqlite3` ของระบบ รองรับ glibc / musl
 
-แพ็กเกจติดตั้งแบบสมบูรณ์ / Docker: `linux/amd64` · `arm64` ไบนารีแผงแบบสแตนด์อโลนขั้นสูงยังรองรับเพิ่มเติมคือ `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x` โดยต้องเตรียมเคอร์เนลที่เข้ากันได้เอง
+แพ็กเกจเต็ม / Docker: `linux/amd64` · `arm64` ไบนารีแผงแบบอิสระขั้นสูงรองรับเพิ่ม `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x` ซึ่งต้องเตรียมเคอร์เนลที่เข้ากันได้เอง
 
 ---
 
-## ติดตั้งอย่างรวดเร็ว
+## ติดตั้งด่วน
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-การติดตั้งแบบสมบูรณ์รองรับ Linux amd64 / arm64 ติดตั้งแผง Mihomo ที่มาด้วยกัน และบริการของระบบโดยอัตโนมัติ การกำหนดค่าครั้งแรกและรหัสผ่านผู้ดูแลระบบถูกสร้างโดยโปรแกรมอย่างเป็นหนึ่งเดียว หากมีการกำหนดค่าอยู่แล้ว ค่าเดิมจะถูกเก็บไว้ สถาปัตยกรรมอื่นสามารถใช้ไบนารีแบบสแตนด์อโลนและเคอร์เนลที่เตรียมเองได้ ดู [คำแนะนำการติดตั้งโดยละเอียด](https://3m-ui.top/guide/install)
+การติดตั้งแบบเต็มรองรับ Linux amd64 / arm64 และติดตั้งแผงควบคุม, Mihomo เวอร์ชันที่ตรึงไว้ และบริการระบบโดยอัตโนมัติ การกำหนดค่าเริ่มต้นและรหัสผ่านผู้ดูแลสร้างโดยโปรแกรม ค่าที่มีอยู่เดิมจะถูกเก็บไว้ สถาปัตยกรรมอื่นใช้ `--no-mihomo` พร้อมเคอร์เนลที่เตรียมเองได้ — ดู[เอกสารการติดตั้ง](https://3m-ui.top/en/guide/install) URL ที่พิมพ์ตอนท้ายมีคำนำหน้า `web_path` แบบสุ่มที่สร้างตอนติดตั้งครั้งแรก (เข้าถึงรากโดยตรงจะได้ 404) ใช้ `3m-ui status` เพื่อดูอีกครั้ง
 
-หลังจากติดตั้งเสร็จ:
+ผลลัพธ์หลักหลังติดตั้ง:
 
 ```text
-面板地址   http://SERVER_IP:8080/<web_path>/
-默认账号   admin
-初始密码   安装时随机生成并显示一次，首次登录必须修改
-管理命令   3m-ui
+Panel URL: http://SERVER_IP:8080/<web_path>/
+Initial administrator: admin
+Initial password: <สุ่ม แสดงครั้งเดียว ต้องเปลี่ยนเมื่อเข้าสู่ระบบครั้งแรก>
 ```
 
-อัปเดต:
+### คำสั่งจัดการ
+
+`3m-ui` เป็นทางเข้าจัดการแบบรวม หากไม่ใส่พารามิเตอร์จะเปิดเมนู SSH แบบโต้ตอบ หากใส่พารามิเตอร์จะรันคำสั่งย่อยที่ตรงกัน:
+
+| คำสั่ง | คำอธิบาย |
+|--------|----------|
+| `3m-ui` | เปิดเมนู SSH แบบโต้ตอบ (บริการ, อัปเดต, สำรอง, SSL/ACME, BBR, Geo, ไฟร์วอลล์, ภาษา ฯลฯ) |
+| `3m-ui status` | แสดงสถานะบริการ เวอร์ชัน และ URL แผงควบคุม |
+| `3m-ui start` / `restart` / `stop` | เริ่ม รีสตาร์ท หรือหยุดบริการ |
+| `3m-ui enable` / `disable` | เปิดหรือปิดการเริ่มทำงานอัตโนมัติเมื่อบูต |
+| `3m-ui logs [-f]` | ดูบันทึกล่าสุด; `-f` ติดตามต่อเนื่อง |
+| `3m-ui version` | แสดงเวอร์ชัน ข้อมูลบิลด์ ช่องทางอัปเดต และ Mihomo ที่มาพร้อม |
+| `3m-ui update [เวอร์ชัน\|pre]` | อัปเดตเป็นเสถียรล่าสุด เวอร์ชันที่ระบุ หรือรุ่นก่อนเผยแพร่ |
+| `3m-ui channel [stable\|pre] [--update]` | ดูหรือสลับช่องทางอัปเดต และอัปเดตทันทีได้ |
+| `3m-ui backup` | หยุดบริการ สร้างสแนปช็อตเต็ม (การกำหนดค่า ข้อมูล ใบรับรอง โปรแกรม และนิยามบริการ) แล้วเริ่มบริการใหม่ |
+| `3m-ui restore <snapshot.tar.gz>` | กู้คืนการติดตั้งและข้อมูลจากสแนปช็อต |
+| `3m-ui reset-admin` | สร้างรหัสผ่านผู้ดูแลแบบสุ่มใหม่ เซสชันเดิมเป็นโมฆะทันที |
+| `3m-ui reset-config [--panel\|--access\|--public\|--all] [--yes]` | กู้ภัยผ่าน SSH เมื่อเข้าถึงแผงไม่ได้ รีเซ็ต listen/SSL และค่าที่เกี่ยวข้อง |
+| `3m-ui healthcheck` | ตรวจสอบแผง HTTP/HTTPS ที่กำหนดค่าไว้ |
+| `3m-ui config show` | แสดง `config.yaml` ปัจจุบัน |
+| `3m-ui config port <พอร์ต>` | เปลี่ยนพอร์ตแผงและรีสตาร์ท (เมื่อเปิด SSL ของแผง พอร์ตที่ฟังจริงควบคุมโดยการตั้งค่า SSL) |
+| `3m-ui lang [zh\|en\|auto]` | ตั้งภาษาของเมนู SSH |
+| `3m-ui uninstall [--purge]` | ถอนการติดตั้ง (`--purge` ลบการกำหนดค่าและข้อมูลด้วย) |
+| `3m-ui help` | แสดงความช่วยเหลือคำสั่ง |
+
+อัปเดตและถอนการติดตั้ง:
 
 ```bash
-# 推荐（已安装后）
+# แนะนำ (หลังติดตั้งแล้ว)
 sudo 3m-ui update
-# 指定版本: sudo 3m-ui update v1.0.6
-# 从旧安装脚本迁移时，先重新执行上面的最新安装命令，配置和账号会保留。
-```
+# ระบุเวอร์ชัน: sudo 3m-ui update v1.0.6
+# รุ่นก่อนเผยแพร่: sudo 3m-ui update pre
+# เมื่อย้ายจากสคริปต์ติดตั้งรุ่นเก่า ให้รันคำสั่งติดตั้งล่าสุดด้านบนอีกครั้งก่อน — การกำหนดค่าและบัญชีจะถูกเก็บไว้
 
-ถอนการติดตั้ง:
-
-```bash
 sudo 3m-ui uninstall
 ```
 
 ### ติดตั้งด้วยพรอมต์ AI
 
-คัดลอกพรอมต์ไปยังผู้ช่วยอย่าง ChatGPT / Claude / Cursor และระบุระบบของคุณ (เช่น Ubuntu 22.04) รวมถึงว่ามี SSH แบบ root อยู่แล้วหรือไม่ ผู้ช่วยควรช่วยรันสคริปต์ทางการเท่านั้น และต้องไม่เขียนใหม่เป็นคำสั่งจากแหล่งที่ไม่ทราบที่มา พรอมต์ฉบับเต็มและคำแนะนำการใช้งานอยู่ที่ [เอกสารการติดตั้งด้วยพรอมต์ AI](../ai-install-prompt.md)
+คัดลอกพรอมต์ไปยัง ChatGPT / Claude / Cursor หรือผู้ช่วยอื่น พร้อมระบุระบบของคุณ (เช่น Ubuntu 22.04) และมี SSH root หรือไม่ ผู้ช่วยควรช่วยเพียงรันสคริปต์ทางการ ไม่เขียนใหม่เป็นคำสั่งจากแหล่งที่ไม่รู้จัก ดูพรอมต์เต็มและวิธีใช้ได้ที่[เอกสารพรอมต์ติดตั้ง AI](../ai-install-prompt.md)
 
-ไม่ต้องคัดลอกข้อความยาว ๆ ด้วยตนเอง ใช้ `curl` โหลดพรอมต์แบบข้อความธรรมดาไปยังคลิปบอร์ดโดยตรงแล้ววางได้เลย:
+หรือโหลดพรอมต์ข้อความล้วนเข้าคลิปบอร์ดด้วย `curl` แล้ววางได้เลย:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/docs/ai-install-prompt.en.txt | pbcopy        # macOS
@@ -93,111 +112,129 @@ curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/docs/ai-insta
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/docs/ai-install-prompt.en.txt | wl-copy       # Linux Wayland
 ```
 
-พรอมต์จะนำทางให้ใช้สคริปต์ทางการแบบบรรทัดเดียวด้านล่างเท่านั้น และการดาวน์โหลดทั้งหมดจะตรวจสอบ `SHA256SUMS`:
+พรอมต์จะแนะนำให้ใช้เพียงคำสั่งทางการบรรทัดเดียวด้านล่าง และทุกการดาวน์โหลดตรวจสอบ `SHA256SUMS`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-ช่องทดสอบ / ก่อนปล่อย (เลือกได้ ไม่ใช่ค่าเริ่มต้น) ดู [เอกสารการติดตั้ง](../installation.md#ai-提示词安装)
+สำหรับช่องทางทดสอบ / ก่อนเผยแพร่ (ไม่บังคับ ไม่ใช่ค่าเริ่มต้น) ดู[เอกสารพรอมต์ติดตั้ง AI](../ai-install-prompt.md)
 
 ---
 
 ## ติดตั้งด้วย Docker
 
-บน Linux VPS ให้ดาวน์โหลด `docker-compose.yml` จากรุ่นที่ปล่อย แล้วรันในไดเรกทอรีเดียวกัน:
+บน VPS Linux ดาวน์โหลด `docker-compose.yml` จากรีลีสแล้วรันในไดเรกทอรีเดียวกัน:
 
 ```bash
 docker compose up -d
 docker compose logs 3m-ui
 ```
 
-อิมเมจคือ `ghcr.io/kazeyukiro/3m-ui:latest` ซึ่งประกอบด้วยแผงและ Mihomo เวอร์ชันที่ตรึงไว้ โดย `latest` จะตามเฉพาะรุ่นเสถียร การกำหนดค่า คีย์ลับแบบสุ่ม และผู้ดูแลระบบจะถูกเตรียมโดยอัตโนมัติ รหัสผ่านเริ่มต้นจะแสดงเพียงครั้งเดียวในตอนเริ่มต้นครั้งแรก ค่าเริ่มต้นใช้เครือข่ายแบบ host หลังจากเพิ่มโหนดแล้วให้เปิดพอร์ต TCP/UDP ที่ใช้งานจริง `docker-compose.bridge.yml` การตรึงเวอร์ชัน การกำหนดค่าใบรับรอง และคำแนะนำการกู้คืนข้อมูลแบบถาวร ดูได้ที่ [เอกสารการติดตั้ง](https://3m-ui.top/guide/install)
+อิมเมจคือ `ghcr.io/kazeyukiro/3m-ui:latest` ประกอบด้วยแผงควบคุมและ Mihomo เวอร์ชันที่ตรึงไว้; `latest` ติดตามเฉพาะรุ่นเสถียร การกำหนดค่า คีย์ลับสุ่ม และผู้ดูแลจะเริ่มต้นอัตโนมัติ รหัสผ่านแรกพิมพ์เพียงครั้งเดียวเมื่อเริ่มครั้งแรก ใช้เน็ตเวิร์กโฮสต์เป็นค่าเริ่มต้น — หลังจากเพิ่มโหนดให้เปิดพอร์ต TCP/UDP ที่ใช้งานจริง มี `docker-compose.bridge.yml` ด้วย (แมปเพียง `127.0.0.1:8080`; ต้องเตรียม reverse proxy TLS และการแมปพอร์ตโหนดเอง) พร้อมคำแนะนำการตรึงเวอร์ชัน ใบรับรอง และการกู้คืน — ดู[เอกสารการติดตั้ง](https://3m-ui.top/en/guide/install)
 
 ---
 
-## Build จากซอร์ส
+## สร้างจากซอร์สโค้ด
+
+ต้องใช้ Node.js ≥ 22.23.4 และ Go 1.26 สร้างด้วยตนเอง:
 
 ```bash
-# 前端
+# ฟรอนต์เอนด์
 cd frontend && npm install && npm run build
 
-# 嵌入并编译后端（示例 amd64）
+# ฝังและคอมไพล์แบ็กเอนด์ (ตัวอย่าง amd64)
 rm -rf backend/cmd/server/web/dist
 cp -r frontend/dist backend/cmd/server/web/dist
 cd backend
 CGO_ENABLED=0 go build -tags sqlite_modernc -trimpath -ldflags='-s -w' -o ../3m-ui ./cmd/server
 ```
 
-ต้องมีไบนารี **Mihomo** ที่เข้ากันได้ติดตั้งอยู่ในเครื่อง และระบุเส้นทางของมันในการกำหนดค่า
+มีเป้าหมายใน `Makefile` ด้วย: `make build` (สร้างทรัพยากรฟรอนต์เอนด์แล้วบิลด์สำหรับโฮสต์), `make build-linux` (บิลด์สแตติกสำหรับสถาปัตยกรรม Linux ทางการทั้งหมด), `make release` (รวมสคริปต์ติดตั้งและอัปเดต)
+
+ขณะรันต้องมีไบนารี **Mihomo** ที่เข้ากันได้ติดตั้งอยู่ในเครื่องและชี้พาธในคอนฟิก
 
 ---
 
-## จุดสำคัญของการกำหนดค่า
+## หมายเหตุการกำหนดค่า
 
-ข้อมูลและการกำหนดค่าเริ่มต้นอยู่โดยประมาณที่:
+ตำแหน่งข้อมูลและการกำหนดค่าเริ่มต้น:
 
-| เส้นทาง | การใช้งาน |
-|------|------|
-| `/etc/3m-ui/config.yaml` | การกำหนดค่าของแผง |
-| `/var/lib/3m-ui/3m-ui.db` | SQLite |
-| `/var/lib/3m-ui/listener-certs/` | ใบรับรองแบบ self-signed ของโหนด (**โปรดสำรองข้อมูลร่วมกับฐานข้อมูล**) |
+| พาธ | การใช้งาน |
+|-----|-----------|
+| `/etc/3m-ui/config.yaml` | การกำหนดค่าแผงควบคุม |
+| `/var/lib/3m-ui/3m-ui.db` | ฐานข้อมูล SQLite |
+| `/var/lib/3m-ui/listener-certs/` | ใบรับรองเซ็นเองของโหนด (**สำรองพร้อมฐานข้อมูล**) |
 | `/var/lib/3m-ui/mihomo/` | ไดเรกทอรีทำงานของ Mihomo และ `config.yaml` |
+| `/var/lib/3m-ui/backups/` | สแนปช็อตจาก `3m-ui backup` และก่อนอัปเดต |
 
-คีย์ลับของ JWT / ข้อมูลรับรอง โปรดใช้ค่าสุ่มที่แยกต่างหาก (≥ 32 ไบต์) และอย่าใช้ค่าตัวอย่างในเอกสาร
+ตัวแปรสภาพแวดล้อมที่ใช้บ่อย:
 
-ปรับแต่งพอร์ตของแผง: `3m-ui config port <port>` หรือแก้ไขการกำหนดค่าแล้วรีสตาร์ทบริการ
-โหนดที่สร้างใหม่จะถูกเติมพอร์ตรับฟังแบบสุ่มระหว่าง 10000～60000 (สุ่มตัวอย่างแบบเบาและหลีกเลี่ยงพอร์ตของโหนดที่โหลดแล้ว รองรับช่วงแบบย้อนกลับ) สามารถแก้ไขด้วยตนเองหรือคลิก «พอร์ตแบบสุ่ม»
+| ตัวแปร | คำอธิบาย |
+|--------|----------|
+| `THREE_M_UI_CONFIG` | พาธไฟล์คอนฟิก ค่าเริ่มต้น `/etc/3m-ui/config.yaml` |
+| `THREE_M_UI_DATA_DIR` | ไดเรกทอรีข้อมูล ค่าเริ่มต้น `/var/lib/3m-ui` |
+| `THREE_M_UI_WEB_PATH` | คำนำหน้าพาธแผง ทับ `server.web_path` |
+| `PANEL_PORT` / `THREE_M_UI_PORT` | ทับพอร์ตแผง (พอร์ตเริ่มต้นตอนติดตั้ง) |
+| `THREE_M_UI_CHANNEL` | ช่องทางติดตั้ง/อัปเดต: `stable` (ค่าเริ่มต้น) หรือ `pre` |
+| `THREE_M_UI_REPO` | แหล่งรีลีส `owner/repo` |
+| `THREE_M_UI_VERIFY_COSIGN` | ตั้ง `1` เพื่อบังคับตรวจสอบที่มาของรีลีส |
+| `THREE_M_UI_MIHOMO_BINARY` | ระบุพาธแกนกลาง Mihomo ภายนอก |
+| `THREE_M_UI_GOMEMLIMIT` / `THREE_M_UI_GOGC` | ขีดจำกัดหน่วยความจำและอัตรา GC ของแผง (ปรับอัตโนมัติบนเครื่อง RAM น้อย) |
+
+คีย์ JWT / ข้อมูลรับรองถูกสร้างสุ่มเมื่อเริ่มต้นครั้งแรก (แต่ละคีย์ 32 ไบต์ hex); หากกำหนดเองให้ใช้ค่าสุ่มอิสระ (≥ 32 ไบต์) อย่าใช้ตัวอย่างในเอกสาร หลังเปลี่ยนคีย์ข้อมูลรับรอง Token คลัสเตอร์ระยะไกลที่เข้ารหัสไว้ต้องเข้าสู่ระบบใหม่
+
+การเริ่มต้นครั้งแรกสร้าง `server.web_path` เป็น hex 32 ตัวอักษร; เข้าถึงรากโดยไม่มีคำนำหน้าจะได้ 404 แก้ในคอนฟิกหรือตั้งเป็นสตริงว่างเพื่อกลับไปใช้รากได้ เปลี่ยนพอร์ตแผงด้วย `3m-ui config port <พอร์ต>`; เมื่อเปิด HTTPS ของแผงแล้ว พอร์ตฟังจริงควบคุมโดยการตั้งค่า SSL ของแผง ปรับได้ที่ การตั้งค่า → SSL โหนดใหม่ได้พอร์ตสุ่ม 10000–60000 เป็นค่าเริ่มต้น (เลี่ยงพอร์ตโหนดที่โหลดไว้แล้ว) แก้มือหรือกดปุ่ม «พอร์ตสุ่ม» ได้
 
 ---
 
-## แผนภาพสถาปัตยกรรม
+## สถาปัตยกรรม
 
 ```text
   Browser (Ant Design + Lucide)
-        │  REST + JWT
+        │  REST + HttpOnly Cookie / Bearer JWT
         ▼
   Gin API  ── Telegram Bot
         │
-   Service layer (users / listeners / sub / cluster / …)
+   Service layer (users / listeners / sub / cluster / traffic / …)
         │
    SQLite · certstore · visual config
         │
         ▼
-     Mihomo (-t 校验 → 应用 / 回滚)
+     Mihomo (-t ตรวจสอบ → นำไปใช้ / ย้อนกลับ)
 ```
 
 ---
 
 ## คำแนะนำการสำรองข้อมูล
 
-อย่างน้อยต้องสำรองข้อมูล:
+`3m-ui backup` (และการอัปเดตทุกครั้ง) จะสร้างสแนปช็อตรูปแบบ `3m-ui-snapshot-v1` ครอบคลุมการกำหนดค่า คีย์เข้ารหัส SQLite/WAL ใบรับรอง ข้อมูลแอป ไฟล์โปรแกรม และนิยามบริการ เก็บไว้ที่ `backups/` ในไดเรกทอรีข้อมูล การสำรองด้วยมืออย่างน้อยควรมี:
 
 1. `3m-ui.db`
 2. `listener-certs/`
-3. `config.yaml` ของแผงและไดเรกทอรีการกำหนดค่าของ Mihomo
+3. `config.yaml` ของแผงและไดเรกทอรีคอนฟิก Mihomo
 
-เมื่ออัปเดตเฉพาะไบนารี ใบรับรองจะถูก hydrate จากดิสก์ให้มากที่สุด หากไดเรกทอรีสูญหาย จะมีการออกใบรับรองแบบ self-signed ใหม่ และไคลเอนต์ต้องดึง subscription ใหม่
+เมื่ออัปเดตเฉพาะไบนารี ใบรับรองจะถูก hydrate จากดิสก์เท่าที่ทำได้; หากไดเรกทอรีหายจะเซ็นเองใหม่และไคลเอนต์ต้องดึงการสมัครสมาชิกใหม่
 
 ---
 
-## กิตติกรรมประกาศ
+## ขอบคุณ
 
-ขอขอบคุณเป็นพิเศษต่อโปรเจกต์โอเพนซอร์สและชุมชนต่อไปนี้:
+ขอขอบคุณโครงการและชุมชนโอเพนซอร์สต่อไปนี้เป็นพิเศษ:
 
-- [Mihomo](https://github.com/MetaCubeX/mihomo) — เอนจินพร็อกซีหลักและโมเดลการกำหนดค่า Listener
-- [acme.sh](https://github.com/acmesh-official/acme.sh) — การขอ การติดตั้ง และการต่ออายุใบรับรองในเมนู SSH
-- [clashmeta-inbound](https://github.com/Tychristine/clashmeta-inbound/) — ตัวอย่างการกำหนดค่า Listener และข้อมูลอ้างอิงโปรโตคอล
-- [3x-ui](https://github.com/MHSanaei/3x-ui) / [s-ui](https://github.com/alireza0/s-ui) — แนวทางอ้างอิงด้านการโต้ตอบและการดูแลระบบของแผง
+- [Mihomo](https://github.com/MetaCubeX/mihomo) — เอนจินพร็อกซีหลักและโมเดลคอนฟิก Listener
+- [acme.sh](https://github.com/acmesh-official/acme.sh) — ขอ/ติดตั้ง/ต่ออายุใบรับรองในเมนู SSH
+- [clashmeta-inbound](https://github.com/Tychristine/clashmeta-inbound/) — ตัวอย่างคอนฟิก Listener และอ้างอิงโปรโตคอล
+- [3x-ui](https://github.com/MHSanaei/3x-ui) / [s-ui](https://github.com/alireza0/s-ui) — อ้างอิงการโต้ตอบและแนวปฏิบัติของแผง
 - [Gin](https://github.com/gin-gonic/gin) — เฟรมเวิร์ก HTTP ฝั่งแบ็กเอนด์
-- [GORM](https://github.com/go-gorm/gorm) — ORM สำหรับฐานข้อมูล
-- [React](https://github.com/facebook/react) — พื้นฐานฝั่งฟรอนต์เอนด์
+- [GORM](https://github.com/go-gorm/gorm) — ORM ฐานข้อมูล
+- [React](https://github.com/facebook/react) — พื้นฐานฟรอนต์เอนด์
 - [Ant Design](https://github.com/ant-design/ant-design) — คอมโพเนนต์ UI
-- [Lucide](https://github.com/lucide-icons/lucide) — ไอคอน (`lucide-react` ปรับใช้ผ่าน `frontend/src/icons.tsx`)
-- [AIsouler/MyClash](https://github.com/AIsouler/MyClash) — แนวทางอ้างอิงการกำหนดค่าการจัดเส้นทาง Mihomo และแนวคิดกฎแบบย่อ
-- [echs-top/proxy](https://github.com/echs-top/proxy) — แนวทางอ้างอิงกฎของ Mihomo และรูปแบบกลุ่มนโยบาย
-- [YiXuanZX/rules](https://github.com/YiXuanZX/rules) — แนวทางอ้างอิงชุดกฎและเทมเพลตการจัดเส้นทาง mihomo
-- [Zustand](https://github.com/pmndrs/zustand) — การจัดการสถานะฝั่งฟรอนต์เอนด์
+- [Lucide](https://github.com/lucide-icons/lucide) — ไอคอน (`lucide-react` ปรับผ่าน `frontend/src/icons.tsx`)
+- [AIsouler/MyClash](https://github.com/AIsouler/MyClash) — อ้างอิงการกำหนดเส้นทางและกติกาแบบย่อของ Mihomo
+- [echs-top/proxy](https://github.com/echs-top/proxy) — อ้างอิงกติกาและกลุ่มพร็อกซีของ Mihomo
+- [YiXuanZX/rules](https://github.com/YiXuanZX/rules) — อ้างอิงชุดกติกาและเทมเพลตการกำหนดเส้นทาง mihomo
+- [Zustand](https://github.com/pmndrs/zustand) — จัดการสถานะฟรอนต์เอนด์
 - [golang-jwt/jwt](https://github.com/golang-jwt/jwt) — JWT
 - Go, Node.js และชุมชนโอเพนซอร์สทั้งหมด
 
@@ -210,25 +247,23 @@ CGO_ENABLED=0 go build -tags sqlite_modernc -trimpath -ldflags='-s -w' -o ../3m-
 <a href="https://www.star-history.com/?repos=kazeyukiro%2F3m-ui&type=date&legend=top-left">
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&theme=dark&legend=top-left" />
    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=kazeyukiro/3m-ui&type=date&legend=top-left" />
  </picture>
 </a>
 
-## ใบอนุญาต
+## สัญญาอนุญาต
 
 [![License: GPL v3](https://www.gnu.org/graphics/gplv3-rounded-red-180x60.jpg)](../../LICENSE)
 
-โปรเจกต์นี้ นับจาก commit `226c460` เป็นต้นไป ใช้สัญญาอนุญาต **GNU General Public License v3.0** คอมมิตก่อนหน้านี้และรุ่นที่ปล่อยออกไปแล้ว ยังคงอยู่ภายใต้ **Eclipse Public License 2.0 (EPL-2.0)** ซึ่งไม่สามารถเพิกถอนได้
+ตั้งแต่ commit `226c460` โครงการนี้ใช้ **GNU General Public License v3.0** ส่วน commit ก่อนหน้าและรีลีสที่เผยแพร่แล้วยังอยู่ภายใต้ **Eclipse Public License 2.0 (EPL-2.0)** ซึ่งเพิกถอนไม่ได้
 
 [GNU General Public License v3.0](../../LICENSE)
 
-ประกาศบุคคลที่สามดูได้ที่ [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)
+คอมโพเนนต์ของบุคคลที่สาม: [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)
 
 ---
 
----
+## ภาษา
 
-## ภาษาอื่น ๆ
-
-คำแปลฉบับสมบูรณ์ (18 ภาษา): ดูลิงก์ภาษาที่ด้านบน หรือเปิด [README.en.md](./README.en.md)
+คำแปลครบถ้วน (18 ภาษา): ดูลิงก์ภาษาที่ด้านบนของหน้า หรือเปิด [README](../../README.md) หลัก

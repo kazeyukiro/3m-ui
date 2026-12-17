@@ -1,32 +1,66 @@
-# React + TypeScript + Vite
+# 3m-ui 前端
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+3m-ui 管理面板的 Web 前端，使用 React、TypeScript 与 Vite 构建。构建产物（`dist/`）会复制到 `backend/cmd/server/web/dist`，随后由 Go 后端通过 `go:embed` 嵌入单一二进制。Vite 使用相对 `base`（`./`），因此无论部署在域名根路径还是 `server.web_path` 前缀下都能正常加载资源。
 
-Currently, two official plugins are available:
+## 技术栈
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- React 19 · TypeScript 6 · Vite 8
+- Ant Design 6（`antd`）
+- `lucide-react`（经 `src/icons.tsx` 统一适配）
+- Zustand（状态管理）、React Router 7、axios、dayjs、qrcode
 
-## React Compiler
+## 环境要求
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Node.js ≥ 22.23.4（见 `package.json` 的 `engines`）。
 
-## Expanding the Oxlint configuration
+## 常用命令
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+| 命令 | 说明 |
+|------|------|
+| `npm install` | 安装依赖 |
+| `npm run dev` | 启动 Vite 开发服务器；`/api` 请求代理到 `http://127.0.0.1:8080`（见 `vite.config.ts`） |
+| `npm run build` | 执行 `tsc -b` 类型检查并输出生产构建到 `dist/` |
+| `npm run lint` | 使用 oxlint 检查代码 |
+| `npm run test:unit` | 使用 Node 内置测试运行 `src/utils/*.test.mjs` |
+| `npm run preview` | 本地预览构建产物 |
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## 目录结构
+
+```text
+src/
+  api/        后端接口封装与 axios 客户端
+  components/ 通用组件（表单字段、图表、导航等）
+  hooks/      自定义 Hook
+  i18n/       多语言上下文与 18 种语言的词条（locales/*.ts，缺失键回退到英文）
+  layouts/    页面布局
+  pages/      页面组件（仪表盘、入站、出站、用户、分享/订阅、流量监控、多机、路由、核心、日志、配置、设置、登录、改密）
+  stores/     Zustand 状态（认证、主题等）
+  utils/      工具函数及对应的 *.test.mjs 单元测试
+  App.tsx     路由定义与启动时的会话恢复
+  icons.tsx   Lucide 图标映射
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## 认证与请求
+
+- Web 会话由后端通过 `HttpOnly` Cookie 维护；前端不保存 JWT，也不在请求头中附带 `Authorization`。
+- axios 客户端默认发送 `X-3m-UI-Client: web`。后端对 Cookie 鉴权的写请求校验该请求头，用于防御 CSRF。
+- 应用启动时调用 `/auth/me` 恢复会话（`src/api/auth.ts` 的 `restoreSession`）；登出调用 `/auth/logout` 清除服务端 Cookie。
+- 只有非浏览器 API 客户端（脚本、集群）仍通过 `Authorization: Bearer <jwt>` 鉴权。
+
+## 构建与嵌入
+
+在仓库根目录执行：
+
+```bash
+make build          # 构建前端并按宿主机构建后端二进制
+make build-linux    # 构建前端并纯静态编译全部官方 Linux 架构
+```
+
+也可以手动执行：
+
+```bash
+cd frontend && npm install && npm run build
+rm -rf ../backend/cmd/server/web/dist
+cp -r dist ../backend/cmd/server/web/dist
+cd ../backend && CGO_ENABLED=0 go build -tags sqlite_modernc -trimpath -ldflags='-s -w' -o ../3m-ui ./cmd/server
+```
