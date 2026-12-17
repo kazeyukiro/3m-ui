@@ -56,10 +56,56 @@
 第一次使用只需五步，完整说明见 [快速开始文档](https://3m-ui.top/guide/quick-start)。
 
 1. **安装**：SSH 登录 Linux 服务器（amd64 / arm64，root 权限），执行下文的[一键安装命令](#快速安装)。
-2. **打开面板**：安装结束会打印 `Panel URL`、`Initial administrator` 和 `Initial password`。复制 `Panel URL` 到浏览器打开；地址带随机路径前缀，直接访问根路径返回 404 属正常现象，忘记时用 `sudo 3m-ui status` 查看。
+2. **打开面板**：安装结束会打印 `Panel URL`、`Initial administrator` 和 `Initial password`。复制 `Panel URL` 到浏览器打开；地址带随机路径前缀，直接访问根路径返回 404 属正常现象，忘记时运行 `sudo 3m-ui` 打开菜单，选择「访问信息」查看。
 3. **登录并改密**：使用用户名 `admin` 和初始密码登录，按提示设置新密码。
 4. **一键创建节点**：仪表盘顶部的「一键创建节点」卡片中，选择节点类型（默认推荐 VLESS + REALITY，无需域名和证书），名称可以留空，点击「创建并获取链接」。面板会自动创建入站、专属用户与订阅链接。
 5. **导入客户端**：在结果弹窗选择正在使用的客户端（Mihomo / Clash、sing-box、v2rayN / v2rayNG 等），复制订阅链接或扫描二维码，导入后选中节点并测试连接。
+
+### 使用 AI 助手安装（可选）
+
+如果你有 ChatGPT、Claude、Cursor 等 AI 助手，可以把下面整段内容直接粘贴给 AI：它会先做只读检查，等你确认后再运行官方脚本，并带你完成创建节点和导入客户端。完整说明见 [AI 提示词安装文档](https://3m-ui.top/guide/ai-install-prompt)。
+
+<details>
+<summary>AI 提示词（点击展开复制）</summary>
+
+```text
+请帮我在这台 Linux 服务器上安装 3m-ui（Mihomo 服务端 Web 管理面板）。我是新手，请用简单直白的中文说明，少用术语；需要我操作时一次只给一步。
+
+如果你不能直接在这台服务器上执行命令，请把要执行的命令逐条发给我，说明在哪里粘贴，并等我贴回输出后再继续，不要一次给出全部命令。
+
+一、只读检查（先不要改动系统；唯一例外是缺少 curl 时可以先安装 curl）
+逐条执行并给出实际输出，最后用一两句话告诉我：是否适合安装、有哪些注意事项。
+1. 权限：确认当前用户是 root 或可以使用 sudo；不满足就停下说明。
+2. 架构：uname -m。x86_64 对应 amd64，aarch64 对应 arm64，可使用完整包（面板 + Mihomo 内核）；其他架构需要 --no-mihomo 并自备内核，先停下告诉我。
+3. init 系统：/run/systemd/system 存在且 systemctl 可用为 systemd；否则 rc-service 可用为 openrc；两者都没有就停下。
+4. 是否已安装：command -v 3m-ui，以及 /etc/3m-ui、/var/lib/3m-ui 是否存在。如果已安装，只允许 sudo 3m-ui update，不要重装覆盖。
+5. 端口：用 ss -ltn 检查 8080 是否被占用。被占用时不要结束占用进程，告诉我占用者，并选一个空闲端口作为替代，安装命令改为 curl ... | sudo env PANEL_PORT=<空闲端口> sh（该变量只对新安装生效）。
+6. 网络：curl -fsSI --max-time 8 https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh 是否成功，以及 github.com 是否可访问。任一失败就停下，不要切换镜像源或改用第三方脚本。
+7. 缺少 curl 时先说明再安装；不要顺便升级其他软件。
+
+二、等我确认后再安装
+把检查结果用大白话总结，并列出需要放行的端口（面板端口，以及之后创建节点所需的节点端口），然后暂停，等我回复「安装」。
+只运行下面这一条，保持原样，不要拆开或改写：
+curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
+禁止：改写或代理下载地址、追加未说明的参数、替换第三方镜像、先执行 sudo su、关闭防火墙或 SELinux、修改 SSH 配置、删除 /etc/3m-ui 或数据库。
+
+三、安装后验证（把关键输出告诉我）
+1. 从安装输出中记下 Panel URL、Initial administrator（admin）和 Initial password。初始密码只在这里告诉我一次，并提醒不要发到公开渠道；如果遗失，可用 sudo 3m-ui reset-admin 重置。
+2. 执行 sudo 3m-ui status，确认服务状态为运行中（Status: running / 状态: 运行中）；执行 sudo 3m-ui healthcheck（无输出且退出码为 0 表示面板正常）；执行 sudo 3m-ui version。
+3. 明确告诉我：浏览器要打开 Panel URL（形如 http://服务器IP:8080/随机串/）。随机路径必须保留，直接访问 http://服务器IP:8080/ 返回 404 属正常现象，不要因此修改配置或重装。如果地址丢了，运行 sudo 3m-ui 打开菜单，选择「访问信息」查看。
+4. 用大白话告诉我下一步怎么做：
+   - 在浏览器打开 Panel URL，用 admin 和初始密码登录，按提示修改密码；
+   - 登录后点击仪表盘顶部的「一键创建节点」卡片，选择 VLESS + REALITY（推荐，无需域名和证书），名称可留空，点击「创建并获取链接」；
+   - 在结果弹窗里选择客户端（Mihomo / Clash、sing-box、v2rayN / v2rayNG 等），复制订阅链接或扫描二维码导入，选中节点并测试连接；
+   - 如果页面打不开或客户端连不上，先确认云安全组 / 本机防火墙已放行面板端口和节点实际端口（节点端口在 10000–60000 中分配，按协议需要放行 TCP/UDP），并检查面板「设置 → 网络」里的公网地址。你只告诉我需要放行哪些端口，不要自行修改防火墙或安全组。
+
+四、失败时
+先执行 sudo 3m-ui logs 查看报错，再给出简单的排查步骤；不要臆造命令、不要用重装掩盖问题、不要切换到非官方来源。已安装后要修改面板端口，使用 sudo 3m-ui config port <端口>。只有面板完全无法访问且原因不明时，才考虑 sudo 3m-ui reset-config --panel --yes，执行前先说明它会停止服务并清空监听与 SSL 设置。
+
+参考文档：https://3m-ui.top/guide/quick-start · https://3m-ui.top/guide/ai-install-prompt · https://github.com/kazeyukiro/3m-ui
+```
+
+</details>
 
 > 如果页面打不开或客户端连不上，请先检查云厂商安全组和系统防火墙是否放行面板端口（默认 TCP `8080`）以及节点实际端口（一键创建会在 `10000–60000` 中分配空闲端口，按协议需要放行 TCP/UDP）。登录后建议在「系统设置」中为面板配置 HTTPS。
 
@@ -71,7 +117,7 @@
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-完整安装支持 Linux amd64 / arm64，自动安装面板、固定版本的 Mihomo 和系统服务。首次配置与管理员密码由程序统一生成；配置已存在时保持原值。其他架构可使用 `--no-mihomo` 配合自行准备的内核，见 [详细安装说明](https://3m-ui.top/guide/install)。安装结束时打印的地址带有首次安装随机生成的 `web_path` 前缀（直接访问根路径会返回 404）；忘记时可用 `3m-ui status` 查看。
+完整安装支持 Linux amd64 / arm64，自动安装面板、固定版本的 Mihomo 和系统服务。首次配置与管理员密码由程序统一生成；配置已存在时保持原值。其他架构可使用 `--no-mihomo` 配合自行准备的内核，见 [详细安装说明](https://3m-ui.top/guide/install)。安装结束时打印的地址带有首次安装随机生成的 `web_path` 前缀（直接访问根路径会返回 404）；忘记时可在 `3m-ui` 菜单的「访问信息」中查看。
 
 安装完成后主要输出：
 
@@ -88,7 +134,7 @@ Initial password: <随机生成，仅显示一次；首次登录必须修改>
 | 命令 | 说明 |
 |------|------|
 | `3m-ui` | 进入交互式 SSH 管理菜单（服务、更新、备份、SSL/ACME、BBR、Geo、防火墙、语言等） |
-| `3m-ui status` | 查看服务状态、版本与面板访问地址 |
+| `3m-ui status` | 查看服务状态、开机自启与版本 |
 | `3m-ui start` / `restart` / `stop` | 启动、重启、停止面板服务 |
 | `3m-ui enable` / `disable` | 开启或关闭服务开机自启 |
 | `3m-ui logs [-f]` | 查看最近日志，`-f` 持续跟随 |

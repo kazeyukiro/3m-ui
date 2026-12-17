@@ -51,10 +51,14 @@ Tam paketler / Docker: `linux/amd64` · `arm64`. Gelişmiş bağımsız panel ik
 İlk kullanım için beş adım yeterlidir; ayrıntılı anlatım [Hızlı başlangıç kılavuzunda](https://3m-ui.top/en/guide/quick-start) yer alır.
 
 1. **Kurulum**: Linux sunucuya (amd64 / arm64, root) SSH ile bağlanın ve aşağıdaki tek adımlı kurulum komutunu çalıştırın.
-2. **Paneli açın**: kurulum sonunda `Panel URL`, `Initial administrator` ve `Initial password` yazdırılır. `Panel URL` adresini tarayıcıda açın; adres rastgele bir yol öneki içerir ve kök yol 404 döndürür, bu normaldir. Unutursanız `sudo 3m-ui status` çalıştırın.
+2. **Paneli açın**: kurulum sonunda `Panel URL`, `Initial administrator` ve `Initial password` yazdırılır. `Panel URL` adresini tarayıcıda açın; adres rastgele bir yol öneki içerir ve kök yol 404 döndürür, bu normaldir. Unutursanız `sudo 3m-ui` çalıştırıp menüden **Access info** seçin.
 3. **Oturum açın ve parolayı değiştirin**: `admin` kullanıcısı ve ilk parolayla oturum açın, istendiğinde yeni bir parola belirleyin.
 4. **Tek tıkla düğüm oluşturun**: panelin üstündeki tek tıkla düğüm oluşturma kartında tür seçin (VLESS + REALITY önerilir, alan adı ve sertifika gerekmez), adı boş bırakabilirsiniz ve **Create and get link** düğmesine basın. Panel girişi, özel kullanıcıyı ve abonelik bağlantılarını otomatik oluşturur.
 5. **İstemciye aktarın**: sonuç penceresinde istemcinizi seçin (Mihomo / Clash, sing-box, v2rayN / v2rayNG vb.), abonelik bağlantısını kopyalayın veya QR kodunu tarayın, ardından düğümü seçip bağlantıyı test edin.
+
+### Bir yapay zeka asistanı kullanın (isteğe bağlı)
+
+ChatGPT, Claude veya Cursor gibi bir yapay zeka asistanınız varsa [yapay zeka kurulum istemini](https://3m-ui.top/en/guide/ai-install-prompt) olduğu gibi yapıştırın: önce salt okunur kontrolleri yapar, resmi betiği çalıştırmadan önce onayınızı bekler, ardından düğüm oluşturma ve istemciye aktarma konusunda size yol gösterir.
 
 > Sayfa açılmıyorsa veya istemci bağlanamıyorsa bulut güvenlik grubunun ve sistem güvenlik duvarının panel portuna (varsayılan TCP `8080`) ve düğümün gerçek portuna izin verdiğinden emin olun (tek tıkla oluşturma `10000–60000` aralığında boş bir port atar; protokole göre TCP/UDP izni verin). Oturum açtıktan sonra sistem ayarlarında panel için HTTPS yapılandırmanız önerilir.
 
@@ -66,7 +70,7 @@ Tam paketler / Docker: `linux/amd64` · `arm64`. Gelişmiş bağımsız panel ik
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-Tam kurulum Linux amd64 / arm64 destekler; paneli, sabitlenmiş Mihomo sürümünü ve sistem hizmetini otomatik kurar. İlk yapılandırma ve yönetici parolası program tarafından oluşturulur; mevcut yapılandırma değerleri korunur. Diğer mimariler kendi çekirdekleriyle `--no-mihomo` kullanabilir — bkz. [kurulum notları](https://3m-ui.top/en/guide/install). Sonunda yazdırılan URL, ilk kurulumda rastgele oluşturulan `web_path` önekini içerir (kök yol doğrudan 404 döner); tekrar görmek için `3m-ui status` çalıştırın.
+Tam kurulum Linux amd64 / arm64 destekler; paneli, sabitlenmiş Mihomo sürümünü ve sistem hizmetini otomatik kurar. İlk yapılandırma ve yönetici parolası program tarafından oluşturulur; mevcut yapılandırma değerleri korunur. Diğer mimariler kendi çekirdekleriyle `--no-mihomo` kullanabilir — bkz. [kurulum notları](https://3m-ui.top/en/guide/install). Sonunda yazdırılan URL, ilk kurulumda rastgele oluşturulan `web_path` önekini içerir (kök yol doğrudan 404 döner); tekrar görmek için `3m-ui` menüsünde **Access info** seçin.
 
 Kurulum sonrası ana çıktı:
 
@@ -83,7 +87,7 @@ Initial password: <rastgele, yalnızca bir kez gösterilir; ilk girişte değiş
 | Komut | Açıklama |
 |-------|----------|
 | `3m-ui` | Etkileşimli SSH menüsünü aç (hizmetler, güncellemeler, yedek, SSL/ACME, BBR, Geo, güvenlik duvarı, dil, …) |
-| `3m-ui status` | Hizmet durumunu, sürümü ve panel URL'sini göster |
+| `3m-ui status` | Hizmet durumunu, otomatik başlatmayı ve sürümü göster |
 | `3m-ui start` / `restart` / `stop` | Hizmeti başlat, yeniden başlat veya durdur |
 | `3m-ui enable` / `disable` | Açılışta otomatik başlatmayı aç/kapat |
 | `3m-ui logs [-f]` | Son günlükleri göster; `-f` canlı takip eder |

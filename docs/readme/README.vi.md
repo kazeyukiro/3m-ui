@@ -51,10 +51,14 @@ Gói đầy đủ / Docker: `linux/amd64` · `arm64`. Tệp nhị phân bảng �
 Chỉ cần năm bước để bắt đầu; hướng dẫn đầy đủ nằm trong [Hướng dẫn bắt đầu nhanh](https://3m-ui.top/en/guide/quick-start).
 
 1. **Cài đặt**: đăng nhập SSH vào máy chủ Linux (amd64 / arm64, quyền root) và chạy lệnh cài đặt một bước bên dưới.
-2. **Mở bảng điều khiển**: khi cài xong sẽ in ra `Panel URL`, `Initial administrator` và `Initial password`. Mở `Panel URL` trong trình duyệt; địa chỉ có tiền tố đường dẫn ngẫu nhiên và truy cập gốc sẽ trả về 404, đây là điều bình thường. Nếu quên, chạy `sudo 3m-ui status`.
+2. **Mở bảng điều khiển**: khi cài xong sẽ in ra `Panel URL`, `Initial administrator` và `Initial password`. Mở `Panel URL` trong trình duyệt; địa chỉ có tiền tố đường dẫn ngẫu nhiên và truy cập gốc sẽ trả về 404, đây là điều bình thường. Nếu quên, chạy `sudo 3m-ui` và chọn **Access info** trong menu.
 3. **Đăng nhập và đổi mật khẩu**: đăng nhập bằng `admin` và mật khẩu ban đầu, sau đó đặt mật khẩu mới theo hướng dẫn.
 4. **Tạo nút bằng một cú nhấp**: trong thẻ tạo nút một cú nhấp ở đầu bảng điều khiển, chọn loại nút (khuyến nghị VLESS + REALITY, không cần tên miền hay chứng chỉ), có thể để trống tên rồi bấm **Create and get link**. Bảng điều khiển sẽ tự động tạo inbound, người dùng riêng và liên kết đăng ký.
 5. **Nhập vào ứng dụng khách**: trong hộp thoại kết quả chọn ứng dụng khách (Mihomo / Clash, sing-box, v2rayN / v2rayNG, …), sao chép liên kết đăng ký hoặc quét mã QR, sau đó chọn nút và kiểm tra kết nối.
+
+### Dùng trợ lý AI (tùy chọn)
+
+Nếu bạn có trợ lý AI như ChatGPT, Claude hoặc Cursor, hãy dán toàn bộ [lời nhắc cài đặt AI](https://3m-ui.top/en/guide/ai-install-prompt) vào: trợ lý sẽ kiểm tra chỉ đọc trước, chờ bạn xác nhận rồi mới chạy script chính thức, và hướng dẫn bạn tạo nút cùng nhập vào ứng dụng khách.
 
 > Nếu trang không mở được hoặc ứng dụng khách không kết nối, hãy kiểm tra nhóm bảo mật của nhà cung cấp đám mây và tường lửa hệ thống đã mở cổng bảng điều khiển (mặc định TCP `8080`) và cổng thực tế của nút (tạo một cú nhấp cấp cổng trống trong khoảng `10000–60000`; mở TCP/UDP tùy theo giao thức). Sau khi đăng nhập, nên cấu hình HTTPS cho bảng điều khiển trong cài đặt hệ thống.
 
@@ -66,7 +70,7 @@ Chỉ cần năm bước để bắt đầu; hướng dẫn đầy đủ nằm t
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-Cài đặt đầy đủ hỗ trợ Linux amd64 / arm64, tự động cài bảng điều khiển, Mihomo phiên bản cố định và dịch vụ hệ thống. Cấu hình ban đầu và mật khẩu quản trị do chương trình tạo; giá trị cấu hình hiện có được giữ nguyên. Kiến trúc khác có thể dùng `--no-mihomo` với nhân tự chuẩn bị — xem [hướng dẫn cài đặt](https://3m-ui.top/en/guide/install). Địa chỉ in ra cuối có tiền tố `web_path` ngẫu nhiên tạo ở lần cài đầu (truy cập gốc trả về 404); dùng `3m-ui status` để xem lại.
+Cài đặt đầy đủ hỗ trợ Linux amd64 / arm64, tự động cài bảng điều khiển, Mihomo phiên bản cố định và dịch vụ hệ thống. Cấu hình ban đầu và mật khẩu quản trị do chương trình tạo; giá trị cấu hình hiện có được giữ nguyên. Kiến trúc khác có thể dùng `--no-mihomo` với nhân tự chuẩn bị — xem [hướng dẫn cài đặt](https://3m-ui.top/en/guide/install). Địa chỉ in ra cuối có tiền tố `web_path` ngẫu nhiên tạo ở lần cài đầu (truy cập gốc trả về 404); dùng **Access info** trong menu `3m-ui` để xem lại.
 
 Kết quả chính sau khi cài:
 
@@ -83,7 +87,7 @@ Initial password: <ngẫu nhiên, chỉ hiển thị một lần; bắt buộc �
 | Lệnh | Mô tả |
 |------|-------|
 | `3m-ui` | Mở menu SSH tương tác (dịch vụ, cập nhật, sao lưu, SSL/ACME, BBR, Geo, tường lửa, ngôn ngữ, …) |
-| `3m-ui status` | Xem trạng thái dịch vụ, phiên bản và địa chỉ bảng điều khiển |
+| `3m-ui status` | Xem trạng thái dịch vụ, tự khởi động và phiên bản |
 | `3m-ui start` / `restart` / `stop` | Khởi động, khởi động lại hoặc dừng dịch vụ |
 | `3m-ui enable` / `disable` | Bật hoặc tắt tự khởi động cùng hệ thống |
 | `3m-ui logs [-f]` | Xem nhật ký gần đây; `-f` theo dõi liên tục |

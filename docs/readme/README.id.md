@@ -51,10 +51,14 @@ Paket lengkap / Docker: `linux/amd64` · `arm64`. Biner panel mandiri lanjutan j
 Lima langkah sudah cukup untuk pertama kali; panduan lengkap ada di [Panduan mulai cepat](https://3m-ui.top/en/guide/quick-start).
 
 1. **Instal**: masuk SSH ke server Linux (amd64 / arm64, root) lalu jalankan perintah instalasi sekali jalan di bawah.
-2. **Buka panel**: setelah selesai, installer mencetak `Panel URL`, `Initial administrator`, dan `Initial password`. Buka `Panel URL` di browser; alamatnya memiliki awalan jalur acak dan akar langsung mengembalikan 404, itu normal. Jika lupa, jalankan `sudo 3m-ui status`.
+2. **Buka panel**: setelah selesai, installer mencetak `Panel URL`, `Initial administrator`, dan `Initial password`. Buka `Panel URL` di browser; alamatnya memiliki awalan jalur acak dan akar langsung mengembalikan 404, itu normal. Jika lupa, jalankan `sudo 3m-ui` dan pilih **Access info** di menu.
 3. **Masuk dan ganti kata sandi**: masuk sebagai `admin` dengan kata sandi awal, lalu atur kata sandi baru saat diminta.
 4. **Buat node sekali klik**: pada kartu buat node sekali klik di bagian atas dasbor, pilih jenis (VLESS + REALITY direkomendasikan, tanpa domain dan sertifikat), nama boleh dikosongkan, lalu klik **Create and get link**. Panel otomatis membuat inbound, pengguna khusus, dan tautan langganan.
 5. **Impor ke klien**: di dialog hasil pilih klien Anda (Mihomo / Clash, sing-box, v2rayN / v2rayNG, …), salin tautan langganan atau pindai kode QR, lalu pilih node dan uji koneksi.
+
+### Gunakan asisten AI (opsional)
+
+Jika Anda memiliki asisten AI seperti ChatGPT, Claude, atau Cursor, tempelkan seluruh [prompt instalasi AI](https://3m-ui.top/en/guide/ai-install-prompt) ke dalamnya: asisten akan menjalankan pemeriksaan hanya-baca terlebih dahulu, menunggu konfirmasi Anda sebelum menjalankan skrip resmi, lalu memandu Anda membuat node dan mengimpornya ke klien.
 
 > Jika halaman tidak terbuka atau klien tidak bisa terhubung, periksa apakah security group cloud dan firewall sistem mengizinkan port panel (default TCP `8080`) serta port node yang sebenarnya (pembuatan sekali klik memilih port kosong di `10000–60000`; izinkan TCP/UDP sesuai protokol). Setelah masuk, disarankan mengatur HTTPS untuk panel di pengaturan sistem.
 
@@ -66,7 +70,7 @@ Lima langkah sudah cukup untuk pertama kali; panduan lengkap ada di [Panduan mul
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-Instalasi lengkap mendukung Linux amd64 / arm64, memasang panel, Mihomo versi terpaku, dan layanan sistem secara otomatis. Konfigurasi awal dan kata sandi admin dibuat oleh program; nilai konfigurasi yang sudah ada dipertahankan. Arsitektur lain dapat memakai `--no-mihomo` dengan inti sendiri — lihat [catatan instalasi](https://3m-ui.top/en/guide/install). URL yang dicetak di akhir menyertakan prefiks `web_path` acak yang dibuat saat instalasi pertama (mengakses akar akan mengembalikan 404); jalankan `3m-ui status` untuk melihatnya lagi.
+Instalasi lengkap mendukung Linux amd64 / arm64, memasang panel, Mihomo versi terpaku, dan layanan sistem secara otomatis. Konfigurasi awal dan kata sandi admin dibuat oleh program; nilai konfigurasi yang sudah ada dipertahankan. Arsitektur lain dapat memakai `--no-mihomo` dengan inti sendiri — lihat [catatan instalasi](https://3m-ui.top/en/guide/install). URL yang dicetak di akhir menyertakan prefiks `web_path` acak yang dibuat saat instalasi pertama (mengakses akar akan mengembalikan 404); pilih **Access info** di menu `3m-ui` untuk melihatnya lagi.
 
 Keluaran utama setelah instalasi:
 
@@ -83,7 +87,7 @@ Initial password: <acak, ditampilkan sekali; wajib diganti saat login pertama>
 | Perintah | Deskripsi |
 |----------|-----------|
 | `3m-ui` | Buka menu SSH interaktif (layanan, pembaruan, cadangan, SSL/ACME, BBR, Geo, firewall, bahasa, …) |
-| `3m-ui status` | Tampilkan status layanan, versi, dan URL panel |
+| `3m-ui status` | Tampilkan status layanan, mulai otomatis saat boot, dan versi |
 | `3m-ui start` / `restart` / `stop` | Mulai, mulai ulang, atau hentikan layanan |
 | `3m-ui enable` / `disable` | Aktifkan atau nonaktifkan layanan saat boot |
 | `3m-ui logs [-f]` | Tampilkan log terbaru; `-f` mengikuti log secara langsung |

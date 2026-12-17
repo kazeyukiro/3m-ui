@@ -51,10 +51,14 @@ Paquetes completos / Docker: `linux/amd64` · `arm64`. El binario independiente 
 Para empezar bastan cinco pasos; la guía completa está en [Guía de inicio rápido](https://3m-ui.top/en/guide/quick-start).
 
 1. **Instalar**: conéctese por SSH al servidor Linux (amd64 / arm64, root) y ejecute el comando de instalación en un solo paso que aparece abajo.
-2. **Abrir el panel**: al terminar se imprimen `Panel URL`, `Initial administrator` y `Initial password`. Abra `Panel URL` en el navegador; la dirección incluye un prefijo de ruta aleatorio y la raíz devuelve 404, lo que es normal. Si la pierde, ejecute `sudo 3m-ui status`.
+2. **Abrir el panel**: al terminar se imprimen `Panel URL`, `Initial administrator` y `Initial password`. Abra `Panel URL` en el navegador; la dirección incluye un prefijo de ruta aleatorio y la raíz devuelve 404, lo que es normal. Si la pierde, ejecute `sudo 3m-ui` y elija **Access info** en el menú.
 3. **Iniciar sesión y cambiar la contraseña**: inicie sesión con `admin` y la contraseña inicial, y establezca una nueva cuando se le solicite.
 4. **Crear un nodo con un clic**: en la tarjeta de creación con un clic situada en la parte superior del panel, elija un tipo (se recomienda VLESS + REALITY, sin dominio ni certificado), deje el nombre vacío si lo desea y haga clic en **Create and get link**. El panel crea automáticamente la entrada, un usuario dedicado y los enlaces de suscripción.
 5. **Importar en el cliente**: en el diálogo de resultado elija su cliente (Mihomo / Clash, sing-box, v2rayN / v2rayNG, etc.), copie el enlace de suscripción o escanee el código QR, seleccione el nodo y pruebe la conexión.
+
+### Usar un asistente de IA (opcional)
+
+Si tiene un asistente de IA como ChatGPT, Claude o Cursor, pegue en él el [prompt de instalación con IA](https://3m-ui.top/en/guide/ai-install-prompt) completo: primero hará las comprobaciones de solo lectura, esperará su confirmación antes de ejecutar el script oficial y le guiará para crear un nodo e importarlo en el cliente.
 
 > Si la página no abre o el cliente no conecta, compruebe que el grupo de seguridad del proveedor y el cortafuegos del sistema permitan el puerto del panel (TCP `8080` por defecto) y el puerto real del nodo (la creación con un clic asigna un puerto libre entre `10000` y `60000`; permita TCP/UDP según el protocolo). Tras iniciar sesión, configure HTTPS para el panel en los ajustes del sistema.
 
@@ -66,7 +70,7 @@ Para empezar bastan cinco pasos; la guía completa está en [Guía de inicio rá
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-La instalación completa admite Linux amd64 / arm64 e instala el panel, Mihomo en versión fijada y el servicio del sistema. La configuración inicial y la contraseña de administrador se generan automáticamente; si la configuración ya existe se conserva. Otras arquitecturas pueden usar `--no-mihomo` con un núcleo propio; consulta las [notas de instalación](https://3m-ui.top/en/guide/install). La URL impresa al final incluye un prefijo `web_path` aleatorio creado en la primera instalación (acceder a la raíz devuelve 404); usa `3m-ui status` para volver a verla.
+La instalación completa admite Linux amd64 / arm64 e instala el panel, Mihomo en versión fijada y el servicio del sistema. La configuración inicial y la contraseña de administrador se generan automáticamente; si la configuración ya existe se conserva. Otras arquitecturas pueden usar `--no-mihomo` con un núcleo propio; consulta las [notas de instalación](https://3m-ui.top/en/guide/install). La URL impresa al final incluye un prefijo `web_path` aleatorio creado en la primera instalación (acceder a la raíz devuelve 404); usa **Access info** en el menú de `3m-ui` para volver a verla.
 
 Salida principal tras la instalación:
 
@@ -83,7 +87,7 @@ Initial password: <aleatoria, mostrada una sola vez; debe cambiarse al iniciar s
 | Comando | Descripción |
 |---------|-------------|
 | `3m-ui` | Abrir el menú SSH interactivo (servicios, actualizaciones, copias, SSL/ACME, BBR, Geo, firewall, idioma, …) |
-| `3m-ui status` | Ver estado del servicio, versión y URL del panel |
+| `3m-ui status` | Ver estado del servicio, inicio automático y versión |
 | `3m-ui start` / `restart` / `stop` | Iniciar, reiniciar o detener el servicio |
 | `3m-ui enable` / `disable` | Activar o desactivar el inicio automático |
 | `3m-ui logs [-f]` | Ver registros recientes; `-f` los sigue en tiempo real |

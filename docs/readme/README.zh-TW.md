@@ -51,10 +51,14 @@
 第一次使用只需五步，完整說明見 [快速開始文件](https://3m-ui.top/guide/quick-start)。
 
 1. **安裝**：SSH 登入 Linux 伺服器（amd64 / arm64，root 權限），執行下文的一鍵安裝指令。
-2. **開啟面板**：安裝結束會印出 `Panel URL`、`Initial administrator` 和 `Initial password`。複製 `Panel URL` 到瀏覽器開啟；位址帶隨機路徑前綴，直接存取根路徑回傳 404 屬正常現象，忘記時用 `sudo 3m-ui status` 查看。
+2. **開啟面板**：安裝結束會印出 `Panel URL`、`Initial administrator` 和 `Initial password`。複製 `Panel URL` 到瀏覽器開啟；位址帶隨機路徑前綴，直接存取根路徑回傳 404 屬正常現象，忘記時執行 `sudo 3m-ui` 開啟選單，選擇「访问信息」查看。
 3. **登入並改密**：使用使用者名稱 `admin` 與初始密碼登入，依提示設定新密碼。
 4. **一鍵建立節點**：儀表板頂部的「一鍵建立節點」卡片中，選擇節點類型（預設推薦 VLESS + REALITY，無需網域與憑證），名稱可以留空，點擊「建立並取得連結」。面板會自動建立入站、專屬使用者與訂閱連結。
 5. **匯入用戶端**：在結果視窗選擇正在使用的用戶端（Mihomo / Clash、sing-box、v2rayN / v2rayNG 等），複製訂閱連結或掃描 QR Code，匯入後選取節點並測試連線。
+
+### 使用 AI 助手（選填）
+
+如果你有 ChatGPT、Claude、Cursor 等 AI 助手，可以把[這份 AI 提示詞](https://3m-ui.top/guide/ai-install-prompt)整段貼給 AI：它會先做唯讀檢查，等你確認後再執行官方指令碼，並帶你完成建立節點和匯入用戶端。
 
 > 如果頁面打不開或用戶端連不上，請先檢查雲端服務商安全群組與系統防火牆是否放行面板連接埠（預設 TCP `8080`）以及節點實際連接埠（一鍵建立會在 `10000–60000` 中分配空閒連接埠，依協定需要放行 TCP/UDP）。登入後建議在「系統設定」中為面板設定 HTTPS。
 
@@ -66,7 +70,7 @@
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-完整安裝支援 Linux amd64 / arm64，自動安裝面板、固定版本的 Mihomo 與系統服務。首次設定與管理員密碼由程式統一產生；設定已存在時保持原值。其他架構可使用 `--no-mihomo` 搭配自行準備的核心，見 [詳細安裝說明](https://3m-ui.top/guide/install)。安裝結束時列印的位址帶有首次安裝隨機產生的 `web_path` 前綴（直接存取根路徑會回傳 404）；忘記時可用 `3m-ui status` 查看。
+完整安裝支援 Linux amd64 / arm64，自動安裝面板、固定版本的 Mihomo 與系統服務。首次設定與管理員密碼由程式統一產生；設定已存在時保持原值。其他架構可使用 `--no-mihomo` 搭配自行準備的核心，見 [詳細安裝說明](https://3m-ui.top/guide/install)。安裝結束時列印的位址帶有首次安裝隨機產生的 `web_path` 前綴（直接存取根路徑會回傳 404）；忘記時可在 `3m-ui` 選單的「访问信息」中查看。
 
 安裝完成後主要輸出：
 
@@ -83,7 +87,7 @@ Initial password: <隨機產生，僅顯示一次；首次登入必須修改>
 | 命令 | 說明 |
 |------|------|
 | `3m-ui` | 進入互動式 SSH 管理選單（服務、更新、備份、SSL/ACME、BBR、Geo、防火牆、語言等） |
-| `3m-ui status` | 查看服務狀態、版本與面板存取位址 |
+| `3m-ui status` | 查看服務狀態、開機自啟與版本 |
 | `3m-ui start` / `restart` / `stop` | 啟動、重啟、停止面板服務 |
 | `3m-ui enable` / `disable` | 開啟或關閉服務開機自啟 |
 | `3m-ui logs [-f]` | 查看最近日誌，`-f` 持續跟隨 |

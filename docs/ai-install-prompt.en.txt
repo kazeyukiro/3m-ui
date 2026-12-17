@@ -1,34 +1,34 @@
-Install 3m-ui (a Mihomo server web panel) on this Linux VPS.
+Please install 3m-ui (a Mihomo server web management panel) on this Linux server. I am a beginner: explain in plain English, keep jargon to a minimum, and give me only one step at a time when I need to act.
 
-Start with read-only checks and report back. Do not make changes until I confirm. The only exception is installing curl if it is missing.
+If you cannot run commands on this server directly, send me the commands one at a time, say where to paste them, and wait for my output before continuing; do not dump all commands at once.
 
-1. Checks (show the actual output for each)
-- Architecture: uname -m. x86_64 maps to amd64 and aarch64 maps to arm64; both can use the full bundle (panel + Mihomo core). Any other architecture needs --no-mihomo and a core you supply — tell me before continuing.
-- Init: systemd if /run/systemd/system exists and systemctl is available; otherwise openrc if rc-service is available; if neither, stop and do not install.
-- Existing install: command -v 3m-ui, plus whether /etc/3m-ui and /var/lib/3m-ui exist. If installed, only sudo 3m-ui update — never reinstall over it.
-- Port: is 8080 already listening (ss -ltn)? Do not kill the process holding it. Report the owner and suggest inserting env PANEL_PORT=<port> between sudo and sh (curl ... | sudo env PANEL_PORT=<port> sh) for a fresh install; that variable only affects a new install.
-- Network: curl -fsSI --max-time 8 https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh, and whether github.com is reachable. If either fails, stop and report; do not switch mirrors or use a third-party script.
+1. Read-only checks (do not change the system yet; the only exception is installing curl if missing)
+Run each check and show the actual output, then tell me in one or two plain sentences whether the server is ready and what to watch out for.
+- Permissions: confirm the current user is root or can use sudo; if not, stop and explain.
+- Architecture: uname -m. x86_64 maps to amd64 and aarch64 maps to arm64, which can use the full bundle (panel + Mihomo core); other architectures need --no-mihomo and a core you supply — stop and tell me first.
+- Init system: systemd if /run/systemd/system exists and systemctl works; otherwise openrc if rc-service is available; if neither, stop.
+- Existing install: command -v 3m-ui, and whether /etc/3m-ui and /var/lib/3m-ui exist. If already installed, only sudo 3m-ui update is allowed; never reinstall over it.
+- Port: use ss -ltn to check whether 8080 is in use. If it is, do not kill the process; tell me who owns it, pick a free port, and use curl ... | sudo env PANEL_PORT=<free port> sh for the install command (that variable only affects a new install).
+- Network: curl -fsSI --max-time 8 https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh and whether github.com is reachable. If either fails, stop and report; do not switch mirrors or use a third-party script.
 - If curl is missing, say so before installing it; do not upgrade unrelated packages.
 
-2. Install (after I confirm)
-Run exactly this, unchanged, without splitting or rewriting it:
+2. Wait for my confirmation, then install
+Summarise the checks in plain language and list the ports to open (the panel port, plus node ports needed for nodes created later), then pause until I reply "install".
+Run exactly this line, unchanged and without splitting it:
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
+Forbidden: rewriting or proxying the URL, adding undocumented flags, switching to a third-party mirror, running sudo su first, disabling the firewall or SELinux, editing SSH config, deleting /etc/3m-ui or the database.
 
-Do not rewrite or proxy the URL, add undocumented flags, switch to a third-party mirror, run sudo su first, disable the firewall or SELinux, edit SSH config, or delete /etc/3m-ui or the database.
+3. Verify after installation (tell me the key output)
+- From the install output, note the Panel URL, Initial administrator (admin) and Initial password. Tell me the initial password only here, and remind me not to post it publicly; if it is lost, run sudo 3m-ui reset-admin.
+- Run sudo 3m-ui status and confirm the service is running (Status: running); run sudo 3m-ui healthcheck (no output and exit code 0 means healthy) and sudo 3m-ui version.
+- Tell me clearly: open Panel URL in a browser (http://SERVER_IP:8080/RANDOM/). The random path must be kept; opening http://SERVER_IP:8080/ returns 404, which is normal — do not change the config or reinstall because of it. If the address is lost, run sudo 3m-ui and choose "Access info" from the menu.
+- Explain the next steps in plain language:
+  - Open Panel URL in a browser, sign in with admin and the initial password, and change the password when prompted.
+  - Click the "One-click node" card at the top of the dashboard, choose VLESS + REALITY (recommended, no domain or certificate needed), leave the name empty or fill it in, then click "Create and get link".
+  - In the result dialog choose a client (Mihomo / Clash, sing-box, v2rayN / v2rayNG, etc.), copy the subscription link or scan the QR code, import it, select the node and test the connection.
+  - If the page will not open or the client cannot connect, first check that the cloud security group / host firewall allows the panel port and the node's actual port (allocated in 10000–60000; allow TCP/UDP as the protocol requires), and check the public address under Settings → Network. Only tell me which ports to open; do not change firewall or security-group rules yourself.
 
-3. Verify and paste the output
-- sudo 3m-ui status: confirm the service is running and record the Panel URL.
-- sudo 3m-ui healthcheck: no output and exit code 0 means the panel is healthy.
-- sudo 3m-ui version.
-- If a port is closed, only list what must be opened in the cloud security group or host firewall (panel port and later node ports). Do not change the rules yourself.
+4. On failure
+Run sudo 3m-ui logs first and work from the error, then give simple troubleshooting steps. Do not invent commands, reinstall over the problem, or switch to an unofficial source. To change the panel port after installation, use sudo 3m-ui config port <PORT>. Only if the panel is unreachable and the cause is unclear, consider sudo 3m-ui reset-config --panel --yes — explain beforehand that it stops the service and clears the listen and SSL settings.
 
-4. Tell me explicitly
-- The admin password is printed once and never shown in full again; sudo 3m-ui reset-admin issues a new one. Never write it to a file, shell history or any public channel.
-- A new install uses a random panel path. Use the Panel URL (http://SERVER_IP:8080/RANDOM/); http://SERVER_IP:8080/ returns 404. Do not change the config or reinstall because of that 404.
-- Change the password on first login.
-
-5. On failure
-Read sudo 3m-ui logs first and work from the error. Do not invent commands, reinstall over the problem, or switch to an unofficial source. Change the panel port with sudo 3m-ui config port <port>. Only if the panel is unreachable and the cause is unclear, consider sudo 3m-ui reset-config --panel --yes — and explain beforehand that it stops the service and clears the listen and SSL settings.
-
-6. Docs
-https://3m-ui.top/en/guide/ai-install-prompt and https://github.com/kazeyukiro/3m-ui
+Docs: https://3m-ui.top/en/guide/quick-start · https://3m-ui.top/en/guide/ai-install-prompt · https://github.com/kazeyukiro/3m-ui

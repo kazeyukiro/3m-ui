@@ -51,10 +51,14 @@ Vollpakete / Docker: `linux/amd64` · `arm64`. Das erweiterte eigenständige Pan
 Für den ersten Einstieg genügen fünf Schritte; die ausführliche Anleitung steht im [Schnellstart-Leitfaden](https://3m-ui.top/en/guide/quick-start).
 
 1. **Installieren**: per SSH auf dem Linux-Server anmelden (amd64 / arm64, root) und den Ein-Befehl-Installationsbefehl unten ausführen.
-2. **Panel öffnen**: nach der Installation werden `Panel URL`, `Initial administrator` und `Initial password` ausgegeben. `Panel URL` im Browser öffnen; die Adresse enthält ein zufälliges Pfadpräfix und der Wurzelpfad liefert 404, was normal ist. Bei Verlust `sudo 3m-ui status` ausführen.
+2. **Panel öffnen**: nach der Installation werden `Panel URL`, `Initial administrator` und `Initial password` ausgegeben. `Panel URL` im Browser öffnen; die Adresse enthält ein zufälliges Pfadpräfix und der Wurzelpfad liefert 404, was normal ist. Bei Verlust `sudo 3m-ui` ausführen und im Menü **Access info** wählen.
 3. **Anmelden und Passwort ändern**: mit `admin` und dem Anfangspasswort anmelden und bei Aufforderung ein neues Passwort festlegen.
 4. **Knoten per Klick erstellen**: in der Karte zur Ein-Klick-Erstellung oben im Dashboard einen Typ wählen (VLESS + REALITY wird empfohlen, ohne Domain und Zertifikat), den Namen optional leer lassen und auf **Create and get link** klicken. Das Panel erstellt automatisch den Inbound, einen dedizierten Benutzer und Abo-Links.
 5. **In den Client importieren**: im Ergebnisfenster den Client auswählen (Mihomo / Clash, sing-box, v2rayN / v2rayNG usw.), den Abo-Link kopieren oder den QR-Code scannen, dann den Knoten auswählen und die Verbindung testen.
+
+### KI-Assistent verwenden (optional)
+
+Wenn Sie einen KI-Assistenten wie ChatGPT, Claude oder Cursor nutzen, fügen Sie ihm den [KI-Installationsprompt](https://3m-ui.top/en/guide/ai-install-prompt) vollständig ein: Er führt zuerst die schreibgeschützten Prüfungen aus, wartet auf Ihre Bestätigung vor dem offiziellen Skript und begleitet Sie beim Erstellen eines Knotens und dem Import in einen Client.
 
 > Falls die Seite nicht öffnet oder der Client sich nicht verbinden kann, prüfen Sie, ob die Cloud-Sicherheitsgruppe und die System-Firewall den Panel-Port (standardmäßig TCP `8080`) und den tatsächlichen Knoten-Port zulassen (die Ein-Klick-Erstellung vergibt einen freien Port zwischen `10000` und `60000`; je nach Protokoll TCP/UDP zulassen). Nach der Anmeldung empfiehlt sich HTTPS für das Panel in den Systemeinstellungen.
 
@@ -66,7 +70,7 @@ Für den ersten Einstieg genügen fünf Schritte; die ausführliche Anleitung st
 curl -fsSL https://raw.githubusercontent.com/kazeyukiro/3m-ui/main/scripts/install.sh | sudo sh
 ```
 
-Die vollständige Installation unterstützt Linux amd64 / arm64 und installiert Panel, gepinnte Mihomo-Version und Systemdienst automatisch. Erstkonfiguration und Admin-Passwort werden vom Programm erzeugt; vorhandene Konfigurationswerte bleiben erhalten. Andere Architekturen können `--no-mihomo` mit eigenem Kernel nutzen; siehe [Installationshinweise](https://3m-ui.top/en/guide/install). Die am Ende ausgegebene URL enthält ein bei der Erstinstallation zufällig erzeugtes `web_path`-Präfix (direkter Zugriff auf die Wurzel liefert 404); `3m-ui status` zeigt sie erneut an.
+Die vollständige Installation unterstützt Linux amd64 / arm64 und installiert Panel, gepinnte Mihomo-Version und Systemdienst automatisch. Erstkonfiguration und Admin-Passwort werden vom Programm erzeugt; vorhandene Konfigurationswerte bleiben erhalten. Andere Architekturen können `--no-mihomo` mit eigenem Kernel nutzen; siehe [Installationshinweise](https://3m-ui.top/en/guide/install). Die am Ende ausgegebene URL enthält ein bei der Erstinstallation zufällig erzeugtes `web_path`-Präfix (direkter Zugriff auf die Wurzel liefert 404); **Access info** im `3m-ui`-Menü zeigt sie erneut an.
 
 Wesentliche Ausgabe nach der Installation:
 
@@ -83,7 +87,7 @@ Initial password: <zufällig, nur einmal angezeigt; muss beim ersten Login geän
 | Befehl | Beschreibung |
 |--------|--------------|
 | `3m-ui` | Interaktives SSH-Menü öffnen (Dienste, Updates, Backup, SSL/ACME, BBR, Geo, Firewall, Sprache, …) |
-| `3m-ui status` | Dienststatus, Version und Panel-URL anzeigen |
+| `3m-ui status` | Dienststatus, Autostart und Version anzeigen |
 | `3m-ui start` / `restart` / `stop` | Dienst starten, neu starten oder stoppen |
 | `3m-ui enable` / `disable` | Autostart aktivieren oder deaktivieren |
 | `3m-ui logs [-f]` | Letzte Logs anzeigen; `-f` folgt live |
