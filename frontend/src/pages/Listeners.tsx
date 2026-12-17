@@ -389,18 +389,16 @@ const columns = [
       </Button>
       {isMobile ? (
         <>
-          <Button icon={<IconRocket />} onClick={() => setOneClickOpen(true)}>{t('listeners.oneClick')}</Button>
           <Button icon={<IconQuickCreate />} onClick={openQuick}>{t('listeners.quickCreate', 'Quick create')}</Button>
           <Button icon={<IconAddNode />} onClick={openCreate}>{t('listeners.create')}</Button>
         </>
       ) : (
-        // Three overlapping create paths wrap the toolbar on 1080p and in
-        // long locales; one menu keeps search + refresh reachable.
+        // Quick and advanced creation stay in one menu so search + refresh
+        // keep their space; the one-click flow is promoted to the page header.
         <Dropdown
           trigger={['click']}
           menu={{
             items: [
-              { key: 'oneclick', icon: <IconRocket />, label: t('listeners.oneClick'), onClick: () => setOneClickOpen(true) },
               { key: 'quick', icon: <IconQuickCreate />, label: t('listeners.quickCreate', 'Quick create'), onClick: openQuick },
               { key: 'create', icon: <IconAddNode />, label: t('listeners.create'), onClick: openCreate },
             ],
@@ -412,7 +410,15 @@ const columns = [
     </div>
   );
   return <div>
-    <PageHeader title={t('listeners.title')} subtitle={t('listeners.subtitle')} />
+    <PageHeader
+      title={t('listeners.title')}
+      subtitle={t('listeners.subtitle')}
+      extra={(
+        <Button type="primary" icon={<IconRocket />} onClick={() => setOneClickOpen(true)}>
+          {t('listeners.oneClick')}
+        </Button>
+      )}
+    />
     <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('listeners.formHelpBanner')} />
     {data.some(l => l.enabled && listenerAvailability(statuses[l.id], true) === 'unavailable') && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={runtimeText.anomalies}
       description={<Space className="page-toolbar" wrap>{data.filter(l => l.enabled && listenerAvailability(statuses[l.id], true) === 'unavailable').map(l => <Button type="link" key={l.id} onClick={() => showRuntime(l)}>{l.name}</Button>)}</Space>} />}
