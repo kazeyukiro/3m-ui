@@ -1,36 +1,30 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+
+export type AuthStatus = 'unknown' | 'authenticated' | 'unauthenticated';
 
 interface AuthState {
-  token: string | null;
+  /** Session presence is established by the httpOnly cookie via /auth/me. */
+  status: AuthStatus;
   username: string | null;
   mustChangePassword: boolean;
   isAuthenticated: () => boolean;
-  login: (token: string, username: string, mustChange: boolean) => void;
+  login: (username: string, mustChange: boolean) => void;
   logout: () => void;
   setMustChangePassword: (v: boolean) => void;
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set, get) => ({
-      token: null,
-      username: null,
-      mustChangePassword: false,
+export const useAuthStore = create<AuthState>()((set, get) => ({
+  status: 'unknown',
+  username: null,
+  mustChangePassword: false,
 
-      isAuthenticated: () => !!get().token,
+  isAuthenticated: () => get().status === 'authenticated',
 
-      login: (token, username, mustChange) =>
-        set({ token, username, mustChangePassword: mustChange }),
+  login: (username, mustChange) =>
+    set({ status: 'authenticated', username, mustChangePassword: mustChange }),
 
-      logout: () =>
-        set({ token: null, username: null, mustChangePassword: false }),
+  logout: () =>
+    set({ status: 'unauthenticated', username: null, mustChangePassword: false }),
 
-      setMustChangePassword: (v) => set({ mustChangePassword: v }),
-    }),
-    {
-      name: '3m-ui-auth',
-      storage: createJSONStorage(() => sessionStorage),
-    }
-  )
-);
+  setMustChangePassword: (v) => set({ mustChangePassword: v }),
+}));

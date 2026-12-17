@@ -54,7 +54,6 @@ const Login: React.FC = () => {
     exchangeOAuthCode(code)
       .then((res) => {
         if (cancelled) return;
-        useAuthStore.getState().login(res.token, res.username || 'admin', !!res.must_change_password);
         message.success(t('login.welcomeBack'));
         if (res.must_change_password) navigate('/change-password', { replace: true });
         else navigate(from === '/login' || from === '/change-password' ? '/' : from, { replace: true });
@@ -105,7 +104,7 @@ const Login: React.FC = () => {
               totp_code: values.totp_code ? values.totp_code.trim() : undefined,
             };
       const result = await login(payload);
-      if (result.totp_required && !result.token) {
+      if (result.totp_required) {
         setPendingCreds({ username: payload.username, password: payload.password });
         setTotpNeeded(true);
         form.setFieldsValue({ totp_code: undefined });

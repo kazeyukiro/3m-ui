@@ -11,14 +11,14 @@ const ChangePassword: React.FC = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const { t } = useI18n();
-  const token = useAuthStore((s) => s.token);
+  const authenticated = useAuthStore((s) => s.status === 'authenticated');
   const mustChange = useAuthStore((s) => s.mustChangePassword);
 
   useEffect(() => {
-    if (!token) {
+    if (!authenticated) {
       navigate('/login', { replace: true });
     }
-  }, [token, navigate]);
+  }, [authenticated, navigate]);
 
   const onFinish = async (values: { current_password: string; new_password: string; confirm: string }) => {
     if (values.new_password !== values.confirm) {
@@ -41,7 +41,7 @@ const ChangePassword: React.FC = () => {
     }
   };
 
-  if (!token) return null;
+  if (!authenticated) return null;
 
   return (
     <div style={{ maxWidth: 480, margin: '48px auto', padding: '0 16px' }}>

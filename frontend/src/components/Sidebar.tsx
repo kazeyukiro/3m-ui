@@ -16,7 +16,7 @@ import {
   IconNavLogout,
 } from '../icons';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useAuthStore } from '../stores/authStore';
+import { logoutRequest } from '../api/auth';
 import { useI18n } from '../i18n';
 import { useThemeStore } from '../stores/themeStore';
 import { webPath } from '../utils/webPath';
@@ -27,7 +27,6 @@ const { Sider } = Layout;
 export function useSidebarMenuItems(onNavigate?: () => void) {
   const navigate = useNavigate();
   const location = useLocation();
-  const logout = useAuthStore((s) => s.logout);
   const { t } = useI18n();
 
   const items = [
@@ -51,9 +50,10 @@ export function useSidebarMenuItems(onNavigate?: () => void) {
   };
 
   const onLogout = () => {
-    logout();
-    navigate('/login');
-    onNavigate?.();
+    void logoutRequest().finally(() => {
+      navigate('/login');
+      onNavigate?.();
+    });
   };
 
   return { items, selectedKeys: [location.pathname], onMenuClick, onLogout, t };

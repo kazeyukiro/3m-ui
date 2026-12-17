@@ -18,7 +18,7 @@ import {
 } from '../icons';;
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useI18n } from '../i18n';
-import { useAuthStore } from '../stores/authStore';
+import { logoutRequest } from '../api/auth';
 
 type NavItem = {
   key: string;
@@ -35,7 +35,6 @@ const MobileBottomNav: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useI18n();
-  const logout = useAuthStore((s) => s.logout);
   const [moreOpen, setMoreOpen] = useState(false);
   const screens = Grid.useBreakpoint();
 
@@ -71,9 +70,8 @@ const MobileBottomNav: React.FC = () => {
   };
 
   const onLogout = () => {
-    logout();
     setMoreOpen(false);
-    navigate('/login');
+    void logoutRequest().finally(() => navigate('/login'));
   };
 
   // Hide if somehow rendered on desktop

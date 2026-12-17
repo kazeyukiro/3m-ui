@@ -14,6 +14,7 @@ import (
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"github.com/kazeyukiro/3m-ui/backend/internal/netutil"
+	"github.com/kazeyukiro/3m-ui/backend/internal/security"
 	"gorm.io/gorm"
 )
 
@@ -74,10 +75,14 @@ func (s *Service) Create(in CreateInput) (*models.RemoteServer, error) {
 	if err := validateAPIToken(in.APIToken); err != nil {
 		return nil, err
 	}
+	encryptedToken, err := encryptAPIToken(in.APIToken)
+	if err != nil {
+		return nil, err
+	}
 	row := &models.RemoteServer{
 		Name:     name,
 		BaseURL:  base,
-		APIToken: strings.TrimSpace(in.APIToken),
+		APIToken: encryptedToken,
 		Enabled:  enabled,
 		Remark:   strings.TrimSpace(in.Remark),
 	}
@@ -127,7 +132,11 @@ func (s *Service) Update(id uint, in UpdateInput) (*models.RemoteServer, error) 
 		if err := validateAPIToken(in.APIToken); err != nil {
 			return nil, err
 		}
-		row.APIToken = strings.TrimSpace(in.APIToken)
+		encryptedToken, err := encryptAPIToken(in.APIToken)
+		if err != nil {
+			return nil, err
+		}
+		row.APIToken = encryptedToken
 	}
 	if in.Enabled != nil {
 		row.Enabled = *in.Enabled
@@ -217,9 +226,18 @@ func (s *Service) runHealth(row *models.RemoteServer) (*models.RemoteServer, err
 		return nil, err
 	}
 	if row.APIToken != "" {
+		apiToken, err := decryptAPIToken(row.APIToken)
+		if err != nil {
+			row.LastStatus = "error"
+			row.LastError = "stored API token could not be decrypted"
+			now := time.Now().UTC()
+			row.LastCheckAt = &now
+			_ = s.db.Save(row).Error
+			return sanitize(row), nil
+		}
 		// The api_token must be a valid JWT obtained from POST /api/v1/auth/login
 		// on the remote panel. Opaque access tokens are NOT accepted by RequireAuth.
-		req.Header.Set("Authorization", "Bearer "+row.APIToken)
+		req.Header.Set("Authorization", "Bearer "+apiToken)
 	}
 	now := time.Now().UTC()
 	row.LastCheckAt = &now
@@ -347,9 +365,13 @@ func (s *Service) ProxyRemote(id uint, method, path string, body []byte) (int, [
 		return 0, nil, err
 	}
 	if row.APIToken != "" {
+		apiToken, err := decryptAPIToken(row.APIToken)
+		if err != nil {
+			return 0, nil, fmt.Errorf("stored API token could not be decrypted")
+		}
 		// The api_token must be a valid JWT obtained from POST /api/v1/auth/login
 		// on the remote panel. Opaque access tokens are NOT accepted by RequireAuth.
-		req.Header.Set("Authorization", "Bearer "+row.APIToken)
+		req.Header.Set("Authorization", "Bearer "+apiToken)
 	}
 	if len(body) > 0 {
 		req.Header.Set("Content-Type", "application/json")
@@ -430,12 +452,74 @@ func (s *Service) LoginRemote(id uint, username, password string) (*models.Remot
 	if err := validateAPIToken(out.Token); err != nil {
 		return nil, err
 	}
-	row.APIToken = strings.TrimSpace(out.Token)
+	encryptedToken, err := encryptAPIToken(out.Token)
+	if err != nil {
+		return nil, err
+	}
+	row.APIToken = encryptedToken
 	row.LastError = ""
 	if err := s.db.Save(&row).Error; err != nil {
 		return nil, err
 	}
 	return sanitize(&row), nil
+}
+
+const encryptedAPITokenPrefix = "enc:v1:"
+
+// encryptAPIToken seals the remote panel JWT with the panel's credential key so
+// a leaked database file does not directly expose usable remote sessions.
+func encryptAPIToken(token string) (string, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return "", nil
+	}
+	encrypted, err := security.Encrypt(token)
+	if err != nil {
+		return "", fmt.Errorf("encrypt api_token: %w", err)
+	}
+	return encryptedAPITokenPrefix + encrypted, nil
+}
+
+// decryptAPIToken accepts both the encrypted format and legacy plaintext rows
+// written before encryption was introduced.
+func decryptAPIToken(stored string) (string, error) {
+	stored = strings.TrimSpace(stored)
+	if stored == "" {
+		return "", nil
+	}
+	if !strings.HasPrefix(stored, encryptedAPITokenPrefix) {
+		return stored, nil
+	}
+	plain, err := security.Decrypt(strings.TrimPrefix(stored, encryptedAPITokenPrefix))
+	if err != nil {
+		return "", fmt.Errorf("decrypt api_token: %w", err)
+	}
+	return plain, nil
+}
+
+// MigrateAPITokens encrypts legacy plaintext api_token rows in place. It is
+// safe to call on every startup and is a no-op once all rows are encrypted.
+func MigrateAPITokens(db *gorm.DB) error {
+	if db == nil {
+		return nil
+	}
+	var rows []models.RemoteServer
+	if err := db.Where("api_token <> ''").Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		if strings.HasPrefix(rows[i].APIToken, encryptedAPITokenPrefix) {
+			continue
+		}
+		encrypted, err := encryptAPIToken(rows[i].APIToken)
+		if err != nil {
+			return err
+		}
+		if err := db.Model(&rows[i]).Update("api_token", encrypted).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func sanitize(row *models.RemoteServer) *models.RemoteServer {

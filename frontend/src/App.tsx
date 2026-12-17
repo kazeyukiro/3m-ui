@@ -21,6 +21,8 @@ import plPL from 'antd/locale/pl_PL';
 import ukUA from 'antd/locale/uk_UA';
 import { I18nProvider, useI18n } from './i18n';
 import { useThemeStore } from './stores/themeStore';
+import { useAuthStore } from './stores/authStore';
+import { restoreSession } from './api/auth';
 import { webPath } from './utils/webPath';
 import AppLayout from './components/AppLayout';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -42,6 +44,13 @@ import SharePage from './pages/Share';
 const ThemedApp: React.FC = () => {
   const isDark = useThemeStore((s) => s.isDark);
   const { locale } = useI18n();
+  const authStatus = useAuthStore((s) => s.status);
+
+  // Session JWT lives in an httpOnly cookie, so on boot ask /auth/me whether
+  // it is still valid before rendering protected routes.
+  useEffect(() => {
+    void restoreSession();
+  }, []);
 
   // Propagate isDark to <html data-theme="…"> so plain CSS rules
   // (e.g. `[data-theme='dark'] …` in responsive.css) and any other
@@ -51,6 +60,10 @@ const ThemedApp: React.FC = () => {
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     document.documentElement.classList.toggle('dark', isDark);
   }, [isDark]);
+
+  if (authStatus === 'unknown') {
+    return null;
+  }
 
   return (
     <ConfigProvider

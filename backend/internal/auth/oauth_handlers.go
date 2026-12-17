@@ -195,9 +195,15 @@ func (h *Handler) GithubOAuthExchange(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired code"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"token":                entry.Token,
+	SetSessionCookie(c, entry.Token, time.Now().Add(DefaultTokenTTL))
+	resp := gin.H{
 		"username":             entry.Username,
 		"must_change_password": entry.MustChangePassword,
-	})
+	}
+	// Browser clients use the httpOnly cookie; API clients still receive the
+	// JWT in the response body.
+	if !isWebRequest(c) {
+		resp["token"] = entry.Token
+	}
+	c.JSON(http.StatusOK, resp)
 }

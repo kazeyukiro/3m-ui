@@ -9,14 +9,18 @@ const client = axios.create({
   // Resolve the default after Axios merges request options. A null sentinel
   // preserves explicit timeouts, including 0 (no timeout).
   timeout: null,
-  headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+  // X-3m-UI-Client marks SPA traffic: the backend omits the JWT from login
+  // responses and requires this header for cookie-authenticated writes (CSRF).
+  headers: {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    'X-3m-UI-Client': 'web',
+  },
 });
 
 client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  const token = useAuthStore.getState().token;
-  if (token && config.headers) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+  // The session JWT lives in an httpOnly cookie; the browser attaches it
+  // automatically on same-origin requests, so no Authorization header is set.
   const method = (config.method || 'get').toLowerCase();
   if (config.timeout == null) {
     config.timeout = method === 'get' || method === 'head' ? 45000 : 120000;
@@ -95,7 +99,12 @@ client.interceptors.response.use(
       // that some proxies surface as 401 when the panel is briefly busy.
       const target = webPath() + '/login';
       const path = window.location.pathname;
-      if (path !== target && /session|expired|invalid|authentication required|log in again|user not found/i.test(msg)) {
+      const skipRedirect = (err.config as (typeof err.config & { skipAuthRedirect?: boolean }))?.skipAuthRedirect;
+      if (
+        !skipRedirect &&
+        path !== target &&
+        /session|expired|invalid|authentication required|log in again|user not found/i.test(msg)
+      ) {
         useAuthStore.getState().logout();
         window.location.href = target;
       }

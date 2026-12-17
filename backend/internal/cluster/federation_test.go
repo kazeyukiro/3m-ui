@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
+	"github.com/kazeyukiro/3m-ui/backend/internal/security"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -134,5 +136,59 @@ func TestSyncRemoteNodesKeepsCachedExportOnFetchFailure(t *testing.T) {
 	}
 	if got.LastError == "" {
 		t.Fatal("expected the failed export to still be recorded in last_error")
+	}
+}
+
+func TestRemoteAPITokensAreEncryptedAndMigrated(t *testing.T) {
+	security.InitCredentialKey("cluster-test-credential-key-32bytes!!")
+	db := setupFederationDB(t)
+	svc := NewService(db)
+	fakeJWT := "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyX2lkIjoxfQ.c2lnbmF0dXJl"
+
+	legacy := models.RemoteServer{Name: "legacy", BaseURL: "https://legacy.example.com", Enabled: true, APIToken: fakeJWT}
+	if err := db.Create(&legacy).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateAPITokens(db); err != nil {
+		t.Fatalf("MigrateAPITokens: %v", err)
+	}
+	var stored models.RemoteServer
+	if err := db.First(&stored, legacy.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.APIToken == fakeJWT || !strings.HasPrefix(stored.APIToken, encryptedAPITokenPrefix) {
+		t.Fatalf("legacy token was not encrypted in place: %q", stored.APIToken)
+	}
+	plain, err := decryptAPIToken(stored.APIToken)
+	if err != nil || plain != fakeJWT {
+		t.Fatalf("decrypt after migration: %q err=%v", plain, err)
+	}
+
+	created, err := svc.Create(CreateInput{Name: "new", BaseURL: "https://new.example.com", APIToken: fakeJWT})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	var createdRow models.RemoteServer
+	if err := db.First(&createdRow, created.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if createdRow.APIToken == fakeJWT || !strings.HasPrefix(createdRow.APIToken, encryptedAPITokenPrefix) {
+		t.Fatalf("created token stored in plaintext: %q", createdRow.APIToken)
+	}
+	if got, err := decryptAPIToken(createdRow.APIToken); err != nil || got != fakeJWT {
+		t.Fatalf("decrypt created token: %q err=%v", got, err)
+	}
+
+	// Migration is idempotent and leaves encrypted rows untouched.
+	before := createdRow.APIToken
+	if err := MigrateAPITokens(db); err != nil {
+		t.Fatalf("second MigrateAPITokens: %v", err)
+	}
+	var again models.RemoteServer
+	if err := db.First(&again, created.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if again.APIToken != before {
+		t.Fatalf("migration rewrote encrypted token")
 	}
 }

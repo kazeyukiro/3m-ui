@@ -15,6 +15,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/acme"
 	"github.com/kazeyukiro/3m-ui/backend/internal/bootstrap"
 	"github.com/kazeyukiro/3m-ui/backend/internal/certstore"
+	"github.com/kazeyukiro/3m-ui/backend/internal/cluster"
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"github.com/kazeyukiro/3m-ui/backend/internal/mihomo"
@@ -34,6 +35,9 @@ func Run(frontendFS fs.FS) error {
 	cfg, db := initialized.Config, initialized.DB
 	initialized.PrintCredentials(os.Stdout)
 	security.InitCredentialKey(cfg.Security.CredentialKey)
+	if err := cluster.MigrateAPITokens(db); err != nil {
+		log.Printf("[WARNING] encrypt legacy cluster api tokens: %v", err)
+	}
 	container := NewContainer(db, cfg)
 
 	// The website-audit blocklist feature was removed (routing rules cover

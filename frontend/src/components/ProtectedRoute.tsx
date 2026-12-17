@@ -7,7 +7,11 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; allowUnchanged?: boo
   allowUnchanged = false,
 }) => {
   const location = useLocation();
-  const { isAuthenticated, mustChangePassword } = useAuthStore();
+  const { isAuthenticated, mustChangePassword, status } = useAuthStore();
+
+  if (status === 'unknown') {
+    return null;
+  }
 
   if (!isAuthenticated()) {
     return <Navigate to="/login" state={{ from: location }} replace />;

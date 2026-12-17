@@ -165,6 +165,7 @@ func NewHandler(db *gorm.DB, cfg *config.Config) *Handler {
 
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.POST("/login", h.Login)
+	rg.POST("/logout", h.Logout)
 	rg.POST("/password", RequireAuth(h.db, h.secret), h.ChangePassword)
 	rg.GET("/me", RequireAuth(h.db, h.secret), h.Me)
 	rg.POST("/totp/setup", RequireAuth(h.db, h.secret), h.TOTPSetup)
@@ -217,7 +218,47 @@ func (h *Handler) Login(c *gin.Context) {
 	}
 	resetLoginLimit(clientID)
 	go telegram.NotifyLogin(h.db, input.Username, clientID)
+	if result != nil && result.Token != "" {
+		SetSessionCookie(c, result.Token, result.ExpiresAt)
+		// Browser clients receive the session exclusively through the
+		// httpOnly cookie; API clients (cluster federation, scripts) still get
+		// the JWT in the JSON body.
+		if isWebRequest(c) {
+			result.Token = ""
+		}
+	}
 	c.JSON(http.StatusOK, result)
+}
+
+// Logout clears the browser session cookie. The stateless JWT is not
+// server-side revoked; changing the password or jwt.secret invalidates it.
+func (h *Handler) Logout(c *gin.Context) {
+	ClearSessionCookie(c)
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// issueSessionAfterChange bumps the user's session_version so every existing
+// token is invalidated, persists the accompanying updates, and writes a fresh
+// token bound to the new version into the httpOnly cookie.
+func (h *Handler) issueSessionAfterChange(c *gin.Context, user *models.User, updates map[string]any) (string, time.Time, error) {
+	next := user.SessionVersion + 1
+	if next == 0 {
+		next = 1
+	}
+	if updates == nil {
+		updates = map[string]any{}
+	}
+	updates["session_version"] = next
+	if err := h.db.Model(user).Updates(updates).Error; err != nil {
+		return "", time.Time{}, err
+	}
+	user.SessionVersion = next
+	token, exp, err := GenerateToken(h.secret, user.ID, user.Username, user.Role, next, DefaultTokenTTL)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	SetSessionCookie(c, token, exp)
+	return token, exp, nil
 }
 
 func (h *Handler) TOTPSetup(c *gin.Context) {
@@ -266,11 +307,16 @@ func (h *Handler) TOTPEnable(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid totp code"})
 		return
 	}
-	if err := h.db.Model(&user).Update("totp_enabled", true).Error; err != nil {
+	token, exp, err := h.issueSessionAfterChange(c, &user, map[string]any{"totp_enabled": true})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true, "totp_enabled": true})
+	resp := gin.H{"ok": true, "totp_enabled": true, "expires_at": exp}
+	if !isWebRequest(c) {
+		resp["token"] = token
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 func (h *Handler) TOTPDisable(c *gin.Context) {
@@ -300,11 +346,16 @@ func (h *Handler) TOTPDisable(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid totp code"})
 		return
 	}
-	if err := h.db.Model(&user).Updates(map[string]interface{}{"totp_enabled": false, "totp_secret": ""}).Error; err != nil {
+	token, exp, err := h.issueSessionAfterChange(c, &user, map[string]any{"totp_enabled": false, "totp_secret": ""})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true, "totp_enabled": false})
+	resp := gin.H{"ok": true, "totp_enabled": false, "expires_at": exp}
+	if !isWebRequest(c) {
+		resp["token"] = token
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 func (h *Handler) ChangePassword(c *gin.Context) {
@@ -351,40 +402,29 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to hash password"})
 		return
 	}
-	nextSessionVersion := user.SessionVersion + 1
-	if nextSessionVersion == 0 {
-		nextSessionVersion = 1
-	}
-	if err := h.db.Model(&user).Updates(map[string]any{
+	// Issue a fresh token bound to the new session_version. Without this, the
+	// browser keeps the pre-change JWT and every subsequent API call returns 401
+	// ("session has been invalidated"), which looks like "cannot enter the panel".
+	token, exp, err := h.issueSessionAfterChange(c, &user, map[string]any{
 		"password_hash":        hash,
 		"must_change_password": false,
-		"session_version":      nextSessionVersion,
-	}).Error; err != nil {
+	})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save password"})
 		return
 	}
 	resetPasswordChangeLimit(clientID)
-
-	// Issue a fresh token bound to the new session_version. Without this, the
-	// browser keeps the pre-change JWT and every subsequent API call returns 401
-	// ("session has been invalidated"), which looks like "cannot enter the panel".
-	token, exp, err := GenerateToken(h.secret, user.ID, user.Username, user.Role, nextSessionVersion, DefaultTokenTTL)
-	if err != nil {
-		c.JSON(http.StatusOK, gin.H{
-			"status":  "ok",
-			"message": "password changed successfully; please log in again",
-			"relogin": true,
-		})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
+	resp := gin.H{
 		"status":               "ok",
 		"message":              "password changed successfully",
-		"token":                token,
 		"expires_at":           exp,
 		"username":             user.Username,
 		"must_change_password": false,
-	})
+	}
+	if !isWebRequest(c) {
+		resp["token"] = token
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 func (h *Handler) Me(c *gin.Context) {
@@ -414,9 +454,16 @@ func (h *Handler) Me(c *gin.Context) {
 // the administrator from the provided database.
 func RequireAuth(db *gorm.DB, secret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		token := TokenFromRequest(c.GetHeader("Authorization"))
+		token, fromCookie := RequestToken(c)
 		if token == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+			return
+		}
+		// Cookie authentication is automatically attached by the browser, so
+		// state-changing requests must carry the SPA's custom header. Cross-site
+		// forms cannot set it, and a cross-origin fetch would fail CORS preflight.
+		if fromCookie && !isSafeMethod(c.Request.Method) && !isWebRequest(c) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "missing web client header"})
 			return
 		}
 		claims, err := ParseToken(secret, token)

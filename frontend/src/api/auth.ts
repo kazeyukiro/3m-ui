@@ -19,13 +19,11 @@ export interface LoginResult {
 
 export async function login(input: LoginInput): Promise<LoginResult> {
   const { data } = await client.post<LoginResult>('/auth/login', input);
-  if (data?.totp_required && !data?.token) {
+  if (data?.totp_required) {
     return data;
   }
-  if (!data?.token) {
-    throw new Error('Login response missing token');
-  }
-  useAuthStore.getState().login(data.token, data.username || input.username, !!data.must_change_password);
+  // The session JWT is delivered in an httpOnly cookie, not in the response.
+  useAuthStore.getState().login(data.username || input.username, !!data.must_change_password);
   return data;
 }
 
@@ -33,19 +31,44 @@ export async function login(input: LoginInput): Promise<LoginResult> {
 // The callback no longer puts the JWT in the URL, so this swap is required
 // before the session can be stored.
 export async function exchangeOAuthCode(code: string): Promise<{
-  token: string;
   username: string;
   must_change_password?: boolean;
 }> {
   const { data } = await client.post<{
-    token: string;
     username: string;
     must_change_password?: boolean;
   }>('/auth/oauth/github/exchange', { code });
-  if (!data?.token) {
-    throw new Error('OAuth exchange returned no token');
-  }
+  useAuthStore.getState().login(data.username || 'admin', !!data.must_change_password);
   return data;
+}
+
+/** Clears both the server-side httpOnly cookie and local auth state. */
+export async function logoutRequest() {
+  try {
+    await client.post('/auth/logout');
+  } catch {
+    /* clearing local state still logs the UI out */
+  } finally {
+    useAuthStore.getState().logout();
+  }
+}
+
+/** Restores the session from the httpOnly cookie on app boot. */
+export async function restoreSession(): Promise<void> {
+  const store = useAuthStore.getState();
+  if (store.status !== 'unknown') {
+    return;
+  }
+  try {
+    const { data } = await client.get<{
+      totp_enabled?: boolean;
+      username?: string;
+      must_change_password?: boolean;
+    }>('/auth/me', { skipAuthRedirect: true } as never);
+    store.login(data.username || 'admin', !!data.must_change_password);
+  } catch {
+    store.logout();
+  }
 }
 
 export async function setupTOTP() {
@@ -73,21 +96,14 @@ export async function changePassword(current: string, next: string) {
   const { data } = await client.post<{
     status?: string;
     message?: string;
-    token?: string;
     username?: string;
     must_change_password?: boolean;
-    relogin?: boolean;
   }>('/auth/password', {
     current_password: current,
     new_password: next,
   });
-  if (data?.token) {
-    useAuthStore.getState().login(data.token, data.username || useAuthStore.getState().username || '', false);
-  } else {
-    // Older backends invalidate the session without returning a token.
-    useAuthStore.getState().logout();
-    throw new Error(data?.message || 'Password changed; please log in again with the new password');
-  }
+  // The backend rotates session_version and sets a fresh httpOnly cookie.
+  useAuthStore.getState().login(data.username || useAuthStore.getState().username || 'admin', false);
   return data;
 }
 

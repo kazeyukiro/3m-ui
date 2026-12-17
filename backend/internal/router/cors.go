@@ -26,7 +26,7 @@ func CORSMiddleware(origins []string) gin.HandlerFunc {
 		allowed[o] = struct{}{}
 	}
 
-	const allowHeaders = "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With"
+	const allowHeaders = "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With, X-3m-UI-Client"
 	const allowMethods = "POST, OPTIONS, GET, PUT, DELETE"
 
 	return func(c *gin.Context) {
