@@ -32,6 +32,7 @@
 
 ### Dokumentasi
 
+- [Mulai cepat (pemula)](https://3m-ui.top/en/guide/quick-start)
 - [Instalasi, peningkatan, dan pemulihan](https://3m-ui.top/en/guide/install)
 - [Riwayat lalu lintas dan kecepatan waktu nyata](https://3m-ui.top/en/guide/traffic-history)
 - [Pengguna & lalu lintas](https://3m-ui.top/en/guide/users-traffic) · [Batas pengguna](https://3m-ui.top/en/guide/users-limits) · [Lalu lintas per node dan pengali](https://3m-ui.top/en/guide/node-traffic)
@@ -44,6 +45,18 @@ Frontend: **React + Ant Design + Lucide Icons** (`frontend/`), disematkan ke dal
 Artefak rilis: **tertaut statis penuh** (`CGO_ENABLED=0` + modernc SQLite), tanpa `libsqlite3` sistem, kompatibel dengan glibc / musl.
 
 Paket lengkap / Docker: `linux/amd64` · `arm64`. Biner panel mandiri lanjutan juga mendukung `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`, memerlukan inti yang kompatibel dan Anda siapkan sendiri.
+
+## Mulai cepat
+
+Lima langkah sudah cukup untuk pertama kali; panduan lengkap ada di [Panduan mulai cepat](https://3m-ui.top/en/guide/quick-start).
+
+1. **Instal**: masuk SSH ke server Linux (amd64 / arm64, root) lalu jalankan perintah instalasi sekali jalan di bawah.
+2. **Buka panel**: setelah selesai, installer mencetak `Panel URL`, `Initial administrator`, dan `Initial password`. Buka `Panel URL` di browser; alamatnya memiliki awalan jalur acak dan akar langsung mengembalikan 404, itu normal. Jika lupa, jalankan `sudo 3m-ui status`.
+3. **Masuk dan ganti kata sandi**: masuk sebagai `admin` dengan kata sandi awal, lalu atur kata sandi baru saat diminta.
+4. **Buat node sekali klik**: pada kartu buat node sekali klik di bagian atas dasbor, pilih jenis (VLESS + REALITY direkomendasikan, tanpa domain dan sertifikat), nama boleh dikosongkan, lalu klik **Create and get link**. Panel otomatis membuat inbound, pengguna khusus, dan tautan langganan.
+5. **Impor ke klien**: di dialog hasil pilih klien Anda (Mihomo / Clash, sing-box, v2rayN / v2rayNG, …), salin tautan langganan atau pindai kode QR, lalu pilih node dan uji koneksi.
+
+> Jika halaman tidak terbuka atau klien tidak bisa terhubung, periksa apakah security group cloud dan firewall sistem mengizinkan port panel (default TCP `8080`) serta port node yang sebenarnya (pembuatan sekali klik memilih port kosong di `10000–60000`; izinkan TCP/UDP sesuai protokol). Setelah masuk, disarankan mengatur HTTPS untuk panel di pengaturan sistem.
 
 ---
 

@@ -32,6 +32,7 @@
 
 ### Dokumentacja
 
+- [Szybki start (dla początkujących)](https://3m-ui.top/en/guide/quick-start)
 - [Instalacja, aktualizacja i odzyskiwanie](https://3m-ui.top/en/guide/install)
 - [Historia ruchu i bieżące prędkości](https://3m-ui.top/en/guide/traffic-history)
 - [Użytkownicy i ruch](https://3m-ui.top/en/guide/users-traffic) · [Limity użytkowników: IP · pobieranie subskrypcji](https://3m-ui.top/en/guide/users-limits) · [Ruch na węzeł i mnożnik](https://3m-ui.top/en/guide/node-traffic)
@@ -44,6 +45,18 @@ Frontend: **React + Ant Design + Lucide Icons** (`frontend/`), po zbudowaniu osa
 Artefakty wydań: **w pełni statycznie linkowane** (`CGO_ENABLED=0` + modernc SQLite), bez wymogu systemowego `libsqlite3`, zgodne z glibc / musl.
 
 Pełne pakiety instalacyjne / Docker: `linux/amd64` · `arm64`. Zaawansowany samodzielny plik binarny panelu obsługuje dodatkowo `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`, dla których należy przygotować zgodny rdzeń.
+
+## Szybki start
+
+Na pierwsze uruchomienie wystarczy pięć kroków; pełny przewodnik znajduje się w [Przewodniku szybkiego startu](https://3m-ui.top/en/guide/quick-start).
+
+1. **Instalacja**: połącz się przez SSH z serwerem Linux (amd64 / arm64, uprawnienia root) i wykonaj polecenie instalacji jednym krokiem poniżej.
+2. **Otwórz panel**: po zakończeniu instalator wypisuje `Panel URL`, `Initial administrator` i `Initial password`. Otwórz `Panel URL` w przeglądarce; adres zawiera losowy prefiks ścieżki, a ścieżka główna zwraca 404, co jest normalne. Jeśli go zgubisz, uruchom `sudo 3m-ui status`.
+3. **Zaloguj się i zmień hasło**: zaloguj się jako `admin` z hasłem początkowym i ustaw nowe hasło zgodnie z monitem.
+4. **Utwórz węzeł jednym kliknięciem**: w karcie tworzenia jednym kliknięciem na górze panelu wybierz typ (zalecany VLESS + REALITY, bez domeny i certyfikatu), nazwę możesz zostawić pustą, a następnie kliknij **Create and get link**. Panel automatycznie utworzy inbound, dedykowanego użytkownika i linki subskrypcji.
+5. **Zaimportuj do klienta**: w oknie wyniku wybierz swojego klienta (Mihomo / Clash, sing-box, v2rayN / v2rayNG itp.), skopiuj link subskrypcji lub zeskanuj kod QR, wybierz węzeł i przetestuj połączenie.
+
+> Jeśli strona się nie otwiera lub klient nie może się połączyć, sprawdź, czy grupa zabezpieczeń chmury i zapora systemowa zezwalają na port panelu (domyślnie TCP `8080`) oraz rzeczywisty port węzła (tworzenie jednym kliknięciem przydziela wolny port z zakresu `10000–60000`; zezwól na TCP/UDP zależnie od protokołu). Po zalogowaniu zaleca się skonfigurowanie HTTPS dla panelu w ustawieniach systemowych.
 
 ---
 

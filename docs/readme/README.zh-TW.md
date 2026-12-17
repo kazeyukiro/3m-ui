@@ -32,6 +32,7 @@
 
 ### 文件入口
 
+- [快速開始（新手）](https://3m-ui.top/guide/quick-start)
 - [安裝、升級與還原](https://3m-ui.top/guide/install)
 - [流量歷史與即時速率](https://3m-ui.top/guide/traffic-history)
 - [使用者與流量](https://3m-ui.top/guide/users-traffic) · [使用者限制：IP · 訂閱拉取](https://3m-ui.top/guide/users-limits) · [按節點流量與倍率](https://3m-ui.top/guide/node-traffic)
@@ -44,6 +45,18 @@
 發佈產物：**純靜態連結**（`CGO_ENABLED=0` + modernc SQLite），無需系統 `libsqlite3`，相容 glibc / musl。
 
 完整安裝包 / Docker：`linux/amd64` · `arm64`。進階獨立面板二進位另支援 `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`，需要自行準備相容核心。
+
+## 快速開始
+
+第一次使用只需五步，完整說明見 [快速開始文件](https://3m-ui.top/guide/quick-start)。
+
+1. **安裝**：SSH 登入 Linux 伺服器（amd64 / arm64，root 權限），執行下文的一鍵安裝指令。
+2. **開啟面板**：安裝結束會印出 `Panel URL`、`Initial administrator` 和 `Initial password`。複製 `Panel URL` 到瀏覽器開啟；位址帶隨機路徑前綴，直接存取根路徑回傳 404 屬正常現象，忘記時用 `sudo 3m-ui status` 查看。
+3. **登入並改密**：使用使用者名稱 `admin` 與初始密碼登入，依提示設定新密碼。
+4. **一鍵建立節點**：儀表板頂部的「一鍵建立節點」卡片中，選擇節點類型（預設推薦 VLESS + REALITY，無需網域與憑證），名稱可以留空，點擊「建立並取得連結」。面板會自動建立入站、專屬使用者與訂閱連結。
+5. **匯入用戶端**：在結果視窗選擇正在使用的用戶端（Mihomo / Clash、sing-box、v2rayN / v2rayNG 等），複製訂閱連結或掃描 QR Code，匯入後選取節點並測試連線。
+
+> 如果頁面打不開或用戶端連不上，請先檢查雲端服務商安全群組與系統防火牆是否放行面板連接埠（預設 TCP `8080`）以及節點實際連接埠（一鍵建立會在 `10000–60000` 中分配空閒連接埠，依協定需要放行 TCP/UDP）。登入後建議在「系統設定」中為面板設定 HTTPS。
 
 ---
 

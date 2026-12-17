@@ -32,6 +32,7 @@
 
 ### Documentation
 
+- [Quick start (beginners)](https://3m-ui.top/en/guide/quick-start)
 - [Installation, upgrade and recovery](https://3m-ui.top/en/guide/install)
 - [Traffic history and live rates](https://3m-ui.top/en/guide/traffic-history)
 - [Users & traffic](https://3m-ui.top/en/guide/users-traffic) · [User limits: IP · subscription pulls](https://3m-ui.top/en/guide/users-limits) · [Per-node traffic and multiplier](https://3m-ui.top/en/guide/node-traffic)
@@ -44,6 +45,18 @@ Frontend: **React + Ant Design + Lucide Icons** (`frontend/`), embedded into a s
 Release artifacts: **purely statically linked** (`CGO_ENABLED=0` + modernc SQLite), no system `libsqlite3` required, compatible with glibc / musl.
 
 Full install bundles / Docker: `linux/amd64` · `arm64`. The advanced standalone panel binary additionally supports `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`, which require you to prepare a compatible kernel yourself.
+
+## Quick start
+
+Five steps are enough for a first run; the full walkthrough is in the [Quick start guide](https://3m-ui.top/en/guide/quick-start).
+
+1. **Install**: SSH into the Linux server (amd64 / arm64, root) and run the one-click install command below.
+2. **Open the panel**: the installer prints `Panel URL`, `Initial administrator` and `Initial password`. Open `Panel URL` in a browser; the address carries a random path prefix and the bare root returns 404, which is expected. Run `sudo 3m-ui status` if you lose it.
+3. **Sign in and change the password**: sign in as `admin` with the initial password and set a new password when prompted.
+4. **Create a node in one click**: in the one-click node card at the top of the dashboard, choose a type (VLESS + REALITY is recommended and needs no domain or certificate), leave the name empty if you like, then click **Create and get link**. The panel creates the inbound, a dedicated user and subscription links automatically.
+5. **Import into a client**: in the result dialog pick your client (Mihomo / Clash, sing-box, v2rayN / v2rayNG, …), copy the subscription link or scan the QR code, then select the node and test the connection.
+
+> If the page will not open or the client cannot connect, make sure your cloud security group and system firewall allow the panel port (TCP `8080` by default) and the node's actual port (one-click creation allocates a free port in `10000–60000`; allow TCP/UDP as the protocol requires). Once signed in, configure HTTPS for the panel under system settings.
 
 ---
 

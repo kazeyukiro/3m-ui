@@ -32,6 +32,7 @@
 
 ### Belgeler
 
+- [Hızlı başlangıç (yeni başlayanlar)](https://3m-ui.top/en/guide/quick-start)
 - [Kurulum, yükseltme ve kurtarma](https://3m-ui.top/en/guide/install)
 - [Trafik geçmişi ve gerçek zamanlı hızlar](https://3m-ui.top/en/guide/traffic-history)
 - [Kullanıcılar ve trafik](https://3m-ui.top/en/guide/users-traffic) · [Kullanıcı sınırları](https://3m-ui.top/en/guide/users-limits) · [Düğüm başına trafik ve çarpan](https://3m-ui.top/en/guide/node-traffic)
@@ -44,6 +45,18 @@
 Sürüm çıktıları: **tamamen statik bağlantılı** (`CGO_ENABLED=0` + modernc SQLite), sistem `libsqlite3` gerekmez, glibc / musl uyumludur.
 
 Tam paketler / Docker: `linux/amd64` · `arm64`. Gelişmiş bağımsız panel ikilisi ayrıca `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x` destekler; uyumlu çekirdeği kendiniz hazırlamalısınız.
+
+## Hızlı başlangıç
+
+İlk kullanım için beş adım yeterlidir; ayrıntılı anlatım [Hızlı başlangıç kılavuzunda](https://3m-ui.top/en/guide/quick-start) yer alır.
+
+1. **Kurulum**: Linux sunucuya (amd64 / arm64, root) SSH ile bağlanın ve aşağıdaki tek adımlı kurulum komutunu çalıştırın.
+2. **Paneli açın**: kurulum sonunda `Panel URL`, `Initial administrator` ve `Initial password` yazdırılır. `Panel URL` adresini tarayıcıda açın; adres rastgele bir yol öneki içerir ve kök yol 404 döndürür, bu normaldir. Unutursanız `sudo 3m-ui status` çalıştırın.
+3. **Oturum açın ve parolayı değiştirin**: `admin` kullanıcısı ve ilk parolayla oturum açın, istendiğinde yeni bir parola belirleyin.
+4. **Tek tıkla düğüm oluşturun**: panelin üstündeki tek tıkla düğüm oluşturma kartında tür seçin (VLESS + REALITY önerilir, alan adı ve sertifika gerekmez), adı boş bırakabilirsiniz ve **Create and get link** düğmesine basın. Panel girişi, özel kullanıcıyı ve abonelik bağlantılarını otomatik oluşturur.
+5. **İstemciye aktarın**: sonuç penceresinde istemcinizi seçin (Mihomo / Clash, sing-box, v2rayN / v2rayNG vb.), abonelik bağlantısını kopyalayın veya QR kodunu tarayın, ardından düğümü seçip bağlantıyı test edin.
+
+> Sayfa açılmıyorsa veya istemci bağlanamıyorsa bulut güvenlik grubunun ve sistem güvenlik duvarının panel portuna (varsayılan TCP `8080`) ve düğümün gerçek portuna izin verdiğinden emin olun (tek tıkla oluşturma `10000–60000` aralığında boş bir port atar; protokole göre TCP/UDP izni verin). Oturum açtıktan sonra sistem ayarlarında panel için HTTPS yapılandırmanız önerilir.
 
 ---
 

@@ -32,6 +32,7 @@
 
 ### Documentação
 
+- [Início rápido (iniciantes)](https://3m-ui.top/en/guide/quick-start)
 - [Instalação, atualização e recuperação](https://3m-ui.top/en/guide/install)
 - [Histórico de tráfego e velocidades em tempo real](https://3m-ui.top/en/guide/traffic-history)
 - [Usuários e tráfego](https://3m-ui.top/en/guide/users-traffic) · [Limites de usuário](https://3m-ui.top/en/guide/users-limits) · [Tráfego por nó e multiplicador](https://3m-ui.top/en/guide/node-traffic)
@@ -44,6 +45,18 @@ Frontend: **React + Ant Design + Lucide Icons** (`frontend/`), embutido em um ú
 Artefatos de release: **totalmente estático** (`CGO_ENABLED=0` + modernc SQLite), sem `libsqlite3` do sistema, compatível com glibc / musl.
 
 Pacotes completos / Docker: `linux/amd64` · `arm64`. O binário autônomo avançado também suporta `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`, exigindo um núcleo compatível preparado por você.
+
+## Início rápido
+
+Cinco passos bastam para começar; o guia completo está em [Guia de início rápido](https://3m-ui.top/en/guide/quick-start).
+
+1. **Instalar**: conecte-se via SSH ao servidor Linux (amd64 / arm64, root) e execute o comando de instalação em um passo abaixo.
+2. **Abrir o painel**: ao final são impressos `Panel URL`, `Initial administrator` e `Initial password`. Abra `Panel URL` no navegador; o endereço contém um prefixo de caminho aleatório e a raiz retorna 404, o que é normal. Se esquecer, execute `sudo 3m-ui status`.
+3. **Entrar e alterar a senha**: faça login com `admin` e a senha inicial e defina uma nova senha quando solicitado.
+4. **Criar um nó com um clique**: no cartão de criação com um clique no topo do painel, escolha o tipo (VLESS + REALITY é recomendado, sem domínio nem certificado), deixe o nome vazio se quiser e clique em **Create and get link**. O painel cria automaticamente a entrada, um usuário dedicado e os links de assinatura.
+5. **Importar no cliente**: na janela de resultado escolha seu cliente (Mihomo / Clash, sing-box, v2rayN / v2rayNG etc.), copie o link de assinatura ou leia o QR code, selecione o nó e teste a conexão.
+
+> Se a página não abrir ou o cliente não conectar, verifique se o grupo de segurança da nuvem e o firewall do sistema liberam a porta do painel (TCP `8080` por padrão) e a porta real do nó (a criação com um clique aloca uma porta livre entre `10000` e `60000`; libere TCP/UDP conforme o protocolo). Após entrar, configure HTTPS para o painel nas configurações do sistema.
 
 ---
 

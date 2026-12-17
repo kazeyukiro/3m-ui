@@ -32,6 +32,7 @@
 
 ### Dokumentation
 
+- [Schnellstart (Einsteiger)](https://3m-ui.top/en/guide/quick-start)
 - [Installation, Upgrade und Wiederherstellung](https://3m-ui.top/en/guide/install)
 - [Traffic-Verlauf und Live-Raten](https://3m-ui.top/en/guide/traffic-history)
 - [Benutzer & Traffic](https://3m-ui.top/en/guide/users-traffic) · [Benutzerlimits](https://3m-ui.top/en/guide/users-limits) · [Traffic pro Knoten und Multiplikator](https://3m-ui.top/en/guide/node-traffic)
@@ -44,6 +45,18 @@ Frontend: **React + Ant Design + Lucide Icons** (`frontend/`), nach dem Build in
 Release-Artefakte: **vollständig statisch gelinkt** (`CGO_ENABLED=0` + modernc SQLite), kein System-`libsqlite3` nötig, kompatibel mit glibc / musl.
 
 Vollpakete / Docker: `linux/amd64` · `arm64`. Das erweiterte eigenständige Panel-Binary unterstützt zusätzlich `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`; dafür muss ein kompatibler Kernel selbst bereitgestellt werden.
+
+## Schnellstart
+
+Für den ersten Einstieg genügen fünf Schritte; die ausführliche Anleitung steht im [Schnellstart-Leitfaden](https://3m-ui.top/en/guide/quick-start).
+
+1. **Installieren**: per SSH auf dem Linux-Server anmelden (amd64 / arm64, root) und den Ein-Befehl-Installationsbefehl unten ausführen.
+2. **Panel öffnen**: nach der Installation werden `Panel URL`, `Initial administrator` und `Initial password` ausgegeben. `Panel URL` im Browser öffnen; die Adresse enthält ein zufälliges Pfadpräfix und der Wurzelpfad liefert 404, was normal ist. Bei Verlust `sudo 3m-ui status` ausführen.
+3. **Anmelden und Passwort ändern**: mit `admin` und dem Anfangspasswort anmelden und bei Aufforderung ein neues Passwort festlegen.
+4. **Knoten per Klick erstellen**: in der Karte zur Ein-Klick-Erstellung oben im Dashboard einen Typ wählen (VLESS + REALITY wird empfohlen, ohne Domain und Zertifikat), den Namen optional leer lassen und auf **Create and get link** klicken. Das Panel erstellt automatisch den Inbound, einen dedizierten Benutzer und Abo-Links.
+5. **In den Client importieren**: im Ergebnisfenster den Client auswählen (Mihomo / Clash, sing-box, v2rayN / v2rayNG usw.), den Abo-Link kopieren oder den QR-Code scannen, dann den Knoten auswählen und die Verbindung testen.
+
+> Falls die Seite nicht öffnet oder der Client sich nicht verbinden kann, prüfen Sie, ob die Cloud-Sicherheitsgruppe und die System-Firewall den Panel-Port (standardmäßig TCP `8080`) und den tatsächlichen Knoten-Port zulassen (die Ein-Klick-Erstellung vergibt einen freien Port zwischen `10000` und `60000`; je nach Protokoll TCP/UDP zulassen). Nach der Anmeldung empfiehlt sich HTTPS für das Panel in den Systemeinstellungen.
 
 ---
 

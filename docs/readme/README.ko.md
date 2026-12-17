@@ -32,6 +32,7 @@
 
 ### 문서
 
+- [빠른 시작(초보자용)](https://3m-ui.top/en/guide/quick-start)
 - [설치, 업그레이드 및 복구](https://3m-ui.top/en/guide/install)
 - [트래픽 기록 및 실시간 속도](https://3m-ui.top/en/guide/traffic-history)
 - [사용자 및 트래픽](https://3m-ui.top/en/guide/users-traffic) · [사용자 제한: IP · 구독 요청](https://3m-ui.top/en/guide/users-limits) · [노드별 트래픽 및 배율](https://3m-ui.top/en/guide/node-traffic)
@@ -44,6 +45,18 @@
 릴리스 산출물: **완전 정적 링크**(`CGO_ENABLED=0` + modernc SQLite). 시스템 `libsqlite3`가 필요 없으며 glibc / musl과 호환됩니다.
 
 전체 설치 패키지 / Docker: `linux/amd64` · `arm64`. 고급 독립 패널 바이너리는 추가로 `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`를 지원하며, 호환 커널을 직접 준비해야 합니다.
+
+## 빠른 시작
+
+처음 사용하는 분은 다섯 단계로 시작할 수 있습니다. 자세한 안내는 [빠른 시작 문서](https://3m-ui.top/en/guide/quick-start)를 참고하세요.
+
+1. **설치**: Linux 서버(amd64 / arm64, root 권한)에 SSH로 접속한 뒤 아래 원클릭 설치 명령을 실행합니다.
+2. **패널 열기**: 설치가 끝나면 `Panel URL`, `Initial administrator`, `Initial password`가 출력됩니다. `Panel URL`을 브라우저에서 여세요. 주소에는 무작위 경로 접두사가 포함되며 루트 경로는 404를 반환하는 것이 정상입니다. 잊었다면 `sudo 3m-ui status`로 확인하세요.
+3. **로그인 및 비밀번호 변경**: 사용자 이름 `admin`과 초기 비밀번호로 로그인하고, 안내에 따라 새 비밀번호를 설정합니다.
+4. **원클릭 노드 생성**: 대시보드 상단의 원클릭 노드 카드에서 유형을 선택합니다(VLESS + REALITY 권장, 도메인과 인증서 불필요). 이름은 비워 두어도 됩니다. **Create and get link**를 누르면 패널이 인바운드, 전용 사용자, 구독 링크를 자동으로 생성합니다.
+5. **클라이언트로 가져오기**: 결과 대화상자에서 사용할 클라이언트(Mihomo / Clash, sing-box, v2rayN / v2rayNG 등)를 선택하고 구독 링크를 복사하거나 QR 코드를 스캔한 뒤, 노드를 선택해 연결을 테스트합니다.
+
+> 페이지가 열리지 않거나 클라이언트가 연결되지 않으면 클라우드 보안 그룹과 시스템 방화벽에서 패널 포트(기본 TCP `8080`)와 노드의 실제 포트(원클릭 생성은 `10000–60000`에서 빈 포트를 할당하며 프로토콜에 따라 TCP/UDP 허용)가 열려 있는지 확인하세요. 로그인 후에는 시스템 설정에서 패널 HTTPS를 설정하는 것이 좋습니다.
 
 ---
 

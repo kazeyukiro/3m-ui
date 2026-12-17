@@ -32,6 +32,7 @@
 
 ### Documentation
 
+- [Démarrage rapide (débutants)](https://3m-ui.top/en/guide/quick-start)
 - [Installation, mise à niveau et restauration](https://3m-ui.top/en/guide/install)
 - [Historique du trafic et vitesses en temps réel](https://3m-ui.top/en/guide/traffic-history)
 - [Utilisateurs et trafic](https://3m-ui.top/en/guide/users-traffic) · [Limites utilisateur](https://3m-ui.top/en/guide/users-limits) · [Trafic par nœud et multiplicateur](https://3m-ui.top/en/guide/node-traffic)
@@ -44,6 +45,18 @@ Frontend : **React + Ant Design + Lucide Icons** (`frontend/`), intégré dans u
 Artefacts de release : **édition entièrement statique** (`CGO_ENABLED=0` + modernc SQLite), sans `libsqlite3` système, compatible glibc / musl.
 
 Paquets complets / Docker : `linux/amd64` · `arm64`. Le binaire autonome avancé prend aussi en charge `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`, avec un noyau compatible à préparer vous-même.
+
+## Démarrage rapide
+
+Cinq étapes suffisent pour une première utilisation ; le guide complet se trouve dans [Guide de démarrage rapide](https://3m-ui.top/en/guide/quick-start).
+
+1. **Installer** : connectez-vous en SSH au serveur Linux (amd64 / arm64, root) et exécutez la commande d'installation en une étape ci-dessous.
+2. **Ouvrir le panneau** : à la fin de l'installation sont affichés `Panel URL`, `Initial administrator` et `Initial password`. Ouvrez `Panel URL` dans le navigateur ; l'adresse comporte un préfixe de chemin aléatoire et la racine renvoie 404, ce qui est normal. En cas d'oubli, exécutez `sudo 3m-ui status`.
+3. **Se connecter et changer le mot de passe** : connectez-vous avec `admin` et le mot de passe initial, puis définissez un nouveau mot de passe lorsque demandé.
+4. **Créer un nœud en un clic** : dans la carte de création en un clic en haut du tableau de bord, choisissez un type (VLESS + REALITY est recommandé, sans domaine ni certificat), laissez le nom vide si vous le souhaitez, puis cliquez sur **Create and get link**. Le panneau crée automatiquement l'entrée, un utilisateur dédié et les liens d'abonnement.
+5. **Importer dans un client** : dans la fenêtre de résultat, choisissez votre client (Mihomo / Clash, sing-box, v2rayN / v2rayNG, etc.), copiez le lien d'abonnement ou scannez le QR code, puis sélectionnez le nœud et testez la connexion.
+
+> Si la page ne s'ouvre pas ou si le client ne se connecte pas, vérifiez que le groupe de sécurité cloud et le pare-feu système autorisent le port du panneau (TCP `8080` par défaut) et le port réel du nœud (la création en un clic attribue un port libre entre `10000` et `60000` ; autorisez TCP/UDP selon le protocole). Après connexion, configurez HTTPS pour le panneau dans les paramètres système.
 
 ---
 

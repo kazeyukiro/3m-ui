@@ -32,6 +32,7 @@
 
 ### Tài liệu
 
+- [Bắt đầu nhanh (cho người mới)](https://3m-ui.top/en/guide/quick-start)
 - [Cài đặt, nâng cấp và khôi phục](https://3m-ui.top/en/guide/install)
 - [Lịch sử lưu lượng và tốc độ thời gian thực](https://3m-ui.top/en/guide/traffic-history)
 - [Người dùng và lưu lượng](https://3m-ui.top/en/guide/users-traffic) · [Giới hạn người dùng](https://3m-ui.top/en/guide/users-limits) · [Lưu lượng theo nút và hệ số](https://3m-ui.top/en/guide/node-traffic)
@@ -44,6 +45,18 @@ Frontend: **React + Ant Design + Lucide Icons** (`frontend/`), được nhúng v
 Sản phẩm phát hành: **liên kết tĩnh hoàn toàn** (`CGO_ENABLED=0` + modernc SQLite), không cần `libsqlite3` của hệ thống, tương thích glibc / musl.
 
 Gói đầy đủ / Docker: `linux/amd64` · `arm64`. Tệp nhị phân bảng điều khiển độc lập nâng cao còn hỗ trợ `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`, cần tự chuẩn bị nhân tương thích.
+
+## Bắt đầu nhanh
+
+Chỉ cần năm bước để bắt đầu; hướng dẫn đầy đủ nằm trong [Hướng dẫn bắt đầu nhanh](https://3m-ui.top/en/guide/quick-start).
+
+1. **Cài đặt**: đăng nhập SSH vào máy chủ Linux (amd64 / arm64, quyền root) và chạy lệnh cài đặt một bước bên dưới.
+2. **Mở bảng điều khiển**: khi cài xong sẽ in ra `Panel URL`, `Initial administrator` và `Initial password`. Mở `Panel URL` trong trình duyệt; địa chỉ có tiền tố đường dẫn ngẫu nhiên và truy cập gốc sẽ trả về 404, đây là điều bình thường. Nếu quên, chạy `sudo 3m-ui status`.
+3. **Đăng nhập và đổi mật khẩu**: đăng nhập bằng `admin` và mật khẩu ban đầu, sau đó đặt mật khẩu mới theo hướng dẫn.
+4. **Tạo nút bằng một cú nhấp**: trong thẻ tạo nút một cú nhấp ở đầu bảng điều khiển, chọn loại nút (khuyến nghị VLESS + REALITY, không cần tên miền hay chứng chỉ), có thể để trống tên rồi bấm **Create and get link**. Bảng điều khiển sẽ tự động tạo inbound, người dùng riêng và liên kết đăng ký.
+5. **Nhập vào ứng dụng khách**: trong hộp thoại kết quả chọn ứng dụng khách (Mihomo / Clash, sing-box, v2rayN / v2rayNG, …), sao chép liên kết đăng ký hoặc quét mã QR, sau đó chọn nút và kiểm tra kết nối.
+
+> Nếu trang không mở được hoặc ứng dụng khách không kết nối, hãy kiểm tra nhóm bảo mật của nhà cung cấp đám mây và tường lửa hệ thống đã mở cổng bảng điều khiển (mặc định TCP `8080`) và cổng thực tế của nút (tạo một cú nhấp cấp cổng trống trong khoảng `10000–60000`; mở TCP/UDP tùy theo giao thức). Sau khi đăng nhập, nên cấu hình HTTPS cho bảng điều khiển trong cài đặt hệ thống.
 
 ---
 

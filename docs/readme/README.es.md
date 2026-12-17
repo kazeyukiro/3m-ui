@@ -32,6 +32,7 @@
 
 ### Documentación
 
+- [Inicio rápido (principiantes)](https://3m-ui.top/en/guide/quick-start)
 - [Instalación, actualización y recuperación](https://3m-ui.top/en/guide/install)
 - [Historial de tráfico y velocidades en tiempo real](https://3m-ui.top/en/guide/traffic-history)
 - [Usuarios y tráfico](https://3m-ui.top/en/guide/users-traffic) · [Límites de usuario](https://3m-ui.top/en/guide/users-limits) · [Tráfico por nodo y multiplicador](https://3m-ui.top/en/guide/node-traffic)
@@ -44,6 +45,18 @@ Frontend: **React + Ant Design + Lucide Icons** (`frontend/`), incrustado en un 
 Artefactos de release: **enlazado totalmente estático** (`CGO_ENABLED=0` + modernc SQLite), sin necesidad de `libsqlite3` del sistema, compatible con glibc / musl.
 
 Paquetes completos / Docker: `linux/amd64` · `arm64`. El binario independiente avanzado también admite `armv7` · `armv6` · `386` · `riscv64` · `loong64` · `ppc64le` · `s390x`, y requiere que prepares un núcleo compatible.
+
+## Inicio rápido
+
+Para empezar bastan cinco pasos; la guía completa está en [Guía de inicio rápido](https://3m-ui.top/en/guide/quick-start).
+
+1. **Instalar**: conéctese por SSH al servidor Linux (amd64 / arm64, root) y ejecute el comando de instalación en un solo paso que aparece abajo.
+2. **Abrir el panel**: al terminar se imprimen `Panel URL`, `Initial administrator` y `Initial password`. Abra `Panel URL` en el navegador; la dirección incluye un prefijo de ruta aleatorio y la raíz devuelve 404, lo que es normal. Si la pierde, ejecute `sudo 3m-ui status`.
+3. **Iniciar sesión y cambiar la contraseña**: inicie sesión con `admin` y la contraseña inicial, y establezca una nueva cuando se le solicite.
+4. **Crear un nodo con un clic**: en la tarjeta de creación con un clic situada en la parte superior del panel, elija un tipo (se recomienda VLESS + REALITY, sin dominio ni certificado), deje el nombre vacío si lo desea y haga clic en **Create and get link**. El panel crea automáticamente la entrada, un usuario dedicado y los enlaces de suscripción.
+5. **Importar en el cliente**: en el diálogo de resultado elija su cliente (Mihomo / Clash, sing-box, v2rayN / v2rayNG, etc.), copie el enlace de suscripción o escanee el código QR, seleccione el nodo y pruebe la conexión.
+
+> Si la página no abre o el cliente no conecta, compruebe que el grupo de seguridad del proveedor y el cortafuegos del sistema permitan el puerto del panel (TCP `8080` por defecto) y el puerto real del nodo (la creación con un clic asigna un puerto libre entre `10000` y `60000`; permita TCP/UDP según el protocolo). Tras iniciar sesión, configure HTTPS para el panel en los ajustes del sistema.
 
 ---
 
