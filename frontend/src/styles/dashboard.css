@@ -218,3 +218,64 @@
     flex-wrap: wrap;
   }
 }
+
+/* Top-of-dashboard call to action: the one-click node flow is the fastest
+   path for a new panel, so it sits above everything else. */
+.dash-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 12px;
+}
+
+.dash-cta-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.dash-cta-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  flex: none;
+}
+
+.dash-cta-copy {
+  min-width: 0;
+}
+
+.dash-cta-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.dash-cta-desc {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  opacity: 0.75;
+}
+
+.dash-cta .ant-btn {
+  flex: none;
+}
+
+@media (max-width: 560px) {
+  .dash-cta {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px;
+  }
+
+  .dash-cta .ant-btn {
+    width: 100%;
+  }
+}

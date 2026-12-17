@@ -12,6 +12,7 @@ import {
   IconPlay,
   IconRefreshList,
   IconRestart,
+  IconRocket,
   IconStorage,
   IconStop,
   IconTrafficTotal,
@@ -29,6 +30,7 @@ import { isCanceledError } from '../api/client';
 import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
 import PageHeader from '../components/PageHeader';
+import OneClickNodeModal from '../components/OneClickNodeModal';
 import TrafficHistoryChart from '../components/TrafficHistoryChart';
 import { formatBytes } from '../utils/format';
 import { startVisiblePolling } from '../utils/visiblePolling';
@@ -166,6 +168,7 @@ const DashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
+  const [oneClickOpen, setOneClickOpen] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [hist, setHist] = useState({ up: [] as number[], down: [] as number[] });
   const [historyUserID, setHistoryUserID] = useState<number | undefined>();
@@ -291,6 +294,32 @@ const DashboardPage: React.FC = () => {
           </>
         )}
       />
+
+      <div
+        className="dash-cta"
+        style={{
+          background: `linear-gradient(135deg, ${token.colorPrimaryBg} 0%, ${token.colorBgContainer} 100%)`,
+          border: `1px solid ${token.colorPrimaryBorder}`,
+        }}
+      >
+        <div className="dash-cta-main">
+          <span className="dash-cta-icon" style={{ background: token.colorPrimary, color: token.colorTextLightSolid }}>
+            <IconRocket size={22} />
+          </span>
+          <div className="dash-cta-copy">
+            <div className="dash-cta-title">{t('listeners.oneClick')}</div>
+            <div className="dash-cta-desc">{t('listeners.oneClickIntro')}</div>
+          </div>
+        </div>
+        <Button
+          type="primary"
+          size={isMobile ? 'middle' : 'large'}
+          icon={<IconRocket />}
+          onClick={() => setOneClickOpen(true)}
+        >
+          {t('listeners.oneClickCreate')}
+        </Button>
+      </div>
 
       {!running ? (
         <div
@@ -600,6 +629,11 @@ const DashboardPage: React.FC = () => {
           <TrafficHistoryChart userId={historyUserID ?? null} height={isMobile ? 120 : 160} />
         </div>
       </Card>
+      <OneClickNodeModal
+        open={oneClickOpen}
+        onClose={() => setOneClickOpen(false)}
+        onCreated={() => { void load(); }}
+      />
     </div>
   );
 };
