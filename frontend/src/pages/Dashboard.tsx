@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Card, Select, Table, Tag, Typography, message, theme } from 'antd';
+import { Button, Card, Select, Table, Tag, Tooltip, Typography, message, theme } from 'antd';
 import { Link } from 'react-router-dom';
 import {
   IconArrowDownRight,
   IconArrowUpRight,
   IconCpuUsage,
+  IconEyeOff,
   IconInfo,
   IconListeners,
   IconMemoryUsage,
@@ -26,7 +27,7 @@ import {
   type DashboardResponse,
 } from '../api/system';
 import { fetchUsers, type ProxyUser } from '../api/users';
-import { isCanceledError } from '../api/client';
+import client, { isCanceledError } from '../api/client';
 import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
 import PageHeader from '../components/PageHeader';
@@ -169,6 +170,7 @@ const DashboardPage: React.FC = () => {
   const [actionLoading, setActionLoading] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [oneClickOpen, setOneClickOpen] = useState(false);
+  const [oneClickHidden, setOneClickHidden] = useState<boolean | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [hist, setHist] = useState({ up: [] as number[], down: [] as number[] });
   const [historyUserID, setHistoryUserID] = useState<number | undefined>();
@@ -181,6 +183,32 @@ const DashboardPage: React.FC = () => {
       setHistoryUserID(top.id ?? users[0].id);
     }
   }, [users, historyUserID]);
+
+  useEffect(() => {
+    let alive = true;
+    client
+      .get('/panel-settings')
+      .then((r) => {
+        if (alive) setOneClickHidden(r.data?.dashboard_one_click_hidden === 'true');
+      })
+      .catch(() => {
+        if (alive) setOneClickHidden(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const hideOneClickCard = async () => {
+    setOneClickHidden(true);
+    try {
+      await client.put('/panel-settings', { dashboard_one_click_hidden: 'true' });
+      message.success(t('dashboard.oneClickHidden') || 'One-click node card hidden');
+    } catch (e: any) {
+      setOneClickHidden(false);
+      message.error(e?.message || t('common.error'));
+    }
+  };
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -295,31 +323,43 @@ const DashboardPage: React.FC = () => {
         )}
       />
 
-      <div
-        className="dash-cta"
-        style={{
-          background: `linear-gradient(135deg, ${token.colorPrimaryBg} 0%, ${token.colorBgContainer} 100%)`,
-          border: `1px solid ${token.colorPrimaryBorder}`,
-        }}
-      >
-        <div className="dash-cta-main">
-          <span className="dash-cta-icon" style={{ background: token.colorPrimary, color: token.colorTextLightSolid }}>
-            <IconRocket size={22} />
-          </span>
-          <div className="dash-cta-copy">
-            <div className="dash-cta-title">{t('listeners.oneClick')}</div>
-            <div className="dash-cta-desc">{t('listeners.oneClickIntro')}</div>
+      {oneClickHidden === false && (
+        <div
+          className="dash-cta"
+          style={{
+            background: `linear-gradient(135deg, ${token.colorPrimaryBg} 0%, ${token.colorBgContainer} 100%)`,
+            border: `1px solid ${token.colorPrimaryBorder}`,
+          }}
+        >
+          <div className="dash-cta-main">
+            <span className="dash-cta-icon" style={{ background: token.colorPrimary, color: token.colorTextLightSolid }}>
+              <IconRocket size={22} />
+            </span>
+            <div className="dash-cta-copy">
+              <div className="dash-cta-title">{t('listeners.oneClick')}</div>
+              <div className="dash-cta-desc">{t('listeners.oneClickIntro')}</div>
+            </div>
+          </div>
+          <div className="dash-cta-actions">
+            <Button
+              type="primary"
+              size={isMobile ? 'middle' : 'large'}
+              icon={<IconRocket />}
+              onClick={() => setOneClickOpen(true)}
+            >
+              {t('listeners.oneClickCreate')}
+            </Button>
+            <Tooltip title={t('dashboard.hideOneClick') || 'Hide one-click node card'}>
+              <Button
+                size={isMobile ? 'middle' : 'large'}
+                icon={<IconEyeOff />}
+                aria-label={t('dashboard.hideOneClick') || 'Hide one-click node card'}
+                onClick={() => { void hideOneClickCard(); }}
+              />
+            </Tooltip>
           </div>
         </div>
-        <Button
-          type="primary"
-          size={isMobile ? 'middle' : 'large'}
-          icon={<IconRocket />}
-          onClick={() => setOneClickOpen(true)}
-        >
-          {t('listeners.oneClickCreate')}
-        </Button>
-      </div>
+      )}
 
       {!running ? (
         <div

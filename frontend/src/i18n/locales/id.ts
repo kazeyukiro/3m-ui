@@ -164,6 +164,8 @@ export default {
     "mismatch": "Tidak cocok"
   },
   "dashboard": {
+    "hideOneClick": "Sembunyikan kartu buat node sekali klik",
+    "oneClickHidden": "Kartu buat node sekali klik disembunyikan. Aktifkan lagi di Pengaturan → Panel / Antarmuka.",
     "title": "Dasbor",
     "subtitle": "Ringkasan sistem dan status inti",
     "status": "Status inti",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "Panel / UI",
+    "showOneClick": "Tampilkan kartu buat node sekali klik di bagian atas dasbor",
+    "showOneClickHint": "Jika dimatikan, kartu buat node sekali klik di bagian atas dasbor disembunyikan; Anda dapat mengaktifkannya kembali di sini kapan saja.",
     "navAccess": "Profil akses",
     "navTelegram": "Telegram",
     "navSecurity": "Keamanan & cadangan",

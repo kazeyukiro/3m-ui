@@ -164,6 +164,8 @@ export default {
     "mismatch": "Không khớp"
   },
   "dashboard": {
+    "hideOneClick": "Ẩn thẻ tạo nút một cú nhấp",
+    "oneClickHidden": "Đã ẩn thẻ tạo nút một cú nhấp. Bật lại trong Cài đặt → Bảng điều khiển / Giao diện.",
     "title": "Bảng điều khiển",
     "subtitle": "Tổng quan hệ thống và trạng thái lõi",
     "status": "Trạng thái lõi",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "Bảng điều khiển / UI",
+    "showOneClick": "Hiển thị thẻ tạo nút một cú nhấp ở đầu bảng điều khiển",
+    "showOneClickHint": "Khi tắt, thẻ tạo nút một cú nhấp ở đầu bảng điều khiển sẽ bị ẩn; bạn có thể bật lại tại đây bất cứ lúc nào.",
     "navAccess": "Hồ sơ truy cập",
     "navTelegram": "Telegram",
     "navSecurity": "Bảo mật và sao lưu",

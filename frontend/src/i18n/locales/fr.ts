@@ -164,6 +164,8 @@ export default {
     "mismatch": "Les nouveaux mots de passe ne correspondent pas"
   },
   "dashboard": {
+    "hideOneClick": "Masquer la carte de création en un clic",
+    "oneClickHidden": "Carte de création en un clic masquée. Réactivez-la dans Paramètres → Panneau / Interface.",
     "title": "Tableau de bord",
     "subtitle": "Aperçu système et état du noyau",
     "status": "État du noyau",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "Panneau / UI",
+    "showOneClick": "Afficher la carte de création en un clic en haut du tableau de bord",
+    "showOneClickHint": "Lorsque cette option est désactivée, la carte de création en un clic en haut du tableau de bord est masquée ; vous pouvez la réactiver ici à tout moment.",
     "navAccess": "Profil d'accès",
     "navTelegram": "Telegram",
     "navSecurity": "Sécurité et sauvegarde",

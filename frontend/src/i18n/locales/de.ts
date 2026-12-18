@@ -164,6 +164,8 @@ export default {
     "mismatch": "Neue Passwörter stimmen nicht überein"
   },
   "dashboard": {
+    "hideOneClick": "Ein-Klick-Knotenkarte ausblenden",
+    "oneClickHidden": "Ein-Klick-Knotenkarte ausgeblendet. Unter Einstellungen → Panel / Oberfläche wieder einblenden.",
     "title": "Übersicht",
     "subtitle": "Systemübersicht und Kernstatus",
     "status": "Kernstatus",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "Panel / UI",
+    "showOneClick": "Ein-Klick-Knotenkarte oben im Dashboard anzeigen",
+    "showOneClickHint": "Wenn deaktiviert, wird die Ein-Klick-Knotenkarte oben im Dashboard ausgeblendet; Sie können sie hier jederzeit wieder einschalten.",
     "navAccess": "Zugangsprofil",
     "navTelegram": "Telegram",
     "navSecurity": "Sicherheit & Backup",

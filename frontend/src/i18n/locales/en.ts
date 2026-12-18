@@ -164,6 +164,8 @@ export default {
     "mismatch": "Passwords do not match"
   },
   "dashboard": {
+    "hideOneClick": "Hide one-click node card",
+    "oneClickHidden": "One-click node card hidden. Re-enable it in Settings → Panel / UI.",
     "title": "Dashboard",
     "subtitle": "Runtime, system monitoring and traffic overview",
     "status": "Core Status",
@@ -1162,6 +1164,8 @@ export default {
 },
   "settings": {
     "navPanel": "Panel / UI",
+    "showOneClick": "Show the one-click node card at the top of the dashboard",
+    "showOneClickHint": "When off, the one-click node card at the top of the dashboard is hidden; you can turn it back on here at any time.",
     "navAccess": "Access profile",
     "navTelegram": "Telegram",
     "navSecurity": "Security & backup",

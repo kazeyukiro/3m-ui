@@ -164,6 +164,8 @@ export default {
     "mismatch": "Não coincidem"
   },
   "dashboard": {
+    "hideOneClick": "Ocultar o cartão de criação com um clique",
+    "oneClickHidden": "Cartão de criação com um clique oculto. Reative em Configurações → Painel / Interface.",
     "title": "Painel",
     "subtitle": "Visão geral do sistema e status do núcleo",
     "status": "Status do núcleo",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "Painel / UI",
+    "showOneClick": "Mostrar o cartão de criação com um clique no topo do painel",
+    "showOneClickHint": "Quando desativado, o cartão de criação com um clique no topo do painel fica oculto; você pode reativá-lo aqui a qualquer momento.",
     "navAccess": "Perfil de acesso",
     "navTelegram": "Telegram",
     "navSecurity": "Segurança e backup",

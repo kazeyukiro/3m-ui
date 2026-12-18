@@ -164,6 +164,8 @@ export default {
     "mismatch": "새 비밀번호가 일치하지 않습니다"
   },
   "dashboard": {
+    "hideOneClick": "원클릭 노드 카드 숨기기",
+    "oneClickHidden": "원클릭 노드 카드를 숨겼습니다. 설정 → 패널 / UI에서 다시 표시할 수 있습니다.",
     "title": "대시보드",
     "subtitle": "시스템 개요 및 코어 상태",
     "status": "코어 상태",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "패널 / UI",
+    "showOneClick": "대시보드 상단의 원클릭 노드 카드 표시",
+    "showOneClickHint": "끄면 대시보드 상단의 원클릭 노드 카드가 숨겨지며, 여기에서 언제든지 다시 켤 수 있습니다.",
     "navAccess": "액세스 프로필",
     "navTelegram": "Telegram",
     "navSecurity": "보안 및 백업",

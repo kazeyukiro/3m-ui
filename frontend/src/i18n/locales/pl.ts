@@ -164,6 +164,8 @@ export default {
     "mismatch": "Nie zgadza się"
   },
   "dashboard": {
+    "hideOneClick": "Ukryj kartę tworzenia węzła jednym kliknięciem",
+    "oneClickHidden": "Karta tworzenia węzła jednym kliknięciem została ukryta. Włącz ją ponownie w Ustawienia → Panel / Interfejs.",
     "title": "Panel",
     "subtitle": "Przegląd systemu i status jądra",
     "status": "Status jądra",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "Panel / UI",
+    "showOneClick": "Pokaż kartę tworzenia węzła jednym kliknięciem na górze panelu",
+    "showOneClickHint": "Po wyłączeniu karta tworzenia węzła jednym kliknięciem na górze panelu zostanie ukryta; możesz ją tu w każdej chwili włączyć ponownie.",
     "navAccess": "Profil dostępu",
     "navTelegram": "Telegram",
     "navSecurity": "Bezpieczeństwo i kopia",

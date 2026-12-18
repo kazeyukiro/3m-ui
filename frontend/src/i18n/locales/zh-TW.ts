@@ -164,6 +164,8 @@ export default {
     "mismatch": "两次輸入的密碼不一致"
   },
   "dashboard": {
+    "hideOneClick": "隱藏一鍵建立節點卡片",
+    "oneClickHidden": "已隱藏一鍵建立節點卡片，可在「設定 → 面板 / 外觀」重新顯示",
     "title": "儀表板",
     "subtitle": "系统与核心狀態概览",
     "status": "核心狀態",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "面板 / 外观",
+    "showOneClick": "顯示儀表板頂部的一鍵建立節點卡片",
+    "showOneClickHint": "關閉後，儀表板頂部的一鍵建立節點卡片會隱藏，可隨時在此重新開啟。",
     "navAccess": "访问档案",
     "navTelegram": "Telegram",
     "navSecurity": "安全与備份",

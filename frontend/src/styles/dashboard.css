@@ -268,6 +268,13 @@
   flex: none;
 }
 
+.dash-cta-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
 @media (max-width: 560px) {
   .dash-cta {
     flex-direction: column;
@@ -275,7 +282,11 @@
     padding: 14px;
   }
 
-  .dash-cta .ant-btn {
+  .dash-cta-actions {
     width: 100%;
+  }
+
+  .dash-cta-actions .ant-btn-primary {
+    flex: 1;
   }
 }

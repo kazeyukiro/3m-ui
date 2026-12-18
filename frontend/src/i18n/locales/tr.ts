@@ -164,6 +164,8 @@ export default {
     "mismatch": "Eşleşmiyor"
   },
   "dashboard": {
+    "hideOneClick": "Tek tıkla düğüm oluşturma kartını gizle",
+    "oneClickHidden": "Tek tıkla düğüm oluşturma kartı gizlendi. Ayarlar → Panel / Arayüz bölümünden yeniden açabilirsiniz.",
     "title": "Panel",
     "subtitle": "Sistem özeti ve çekirdek durumu",
     "status": "Çekirdek durumu",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "Panel / UI",
+    "showOneClick": "Tek tıkla düğüm oluşturma kartını gösterge panelinin üstünde göster",
+    "showOneClickHint": "Kapalıyken gösterge panelinin üstündeki tek tıkla düğüm oluşturma kartı gizlenir; buradan istediğiniz zaman yeniden açabilirsiniz.",
     "navAccess": "Erişim profili",
     "navTelegram": "Telegram",
     "navSecurity": "Güvenlik ve yedek",

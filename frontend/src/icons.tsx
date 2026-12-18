@@ -72,6 +72,7 @@ import {
   Power,
   FileDiff,
   Info,
+  EyeOff,
   CircleHelp,
   CloudDownload,
   CloudUpload,
@@ -222,6 +223,7 @@ export const IconHistory = wrap(History, 'IconHistory');
 export const IconBranch = wrap(GitBranch, 'IconBranch');
 export const IconDiff = wrap(FileDiff, 'IconDiff');
 export const IconInfo = wrap(Info, 'IconInfo');
+export const IconEyeOff = wrap(EyeOff, 'IconEyeOff');
 export const IconCloudDown = wrap(CloudDownload, 'IconCloudDown');
 export const IconCloudUp = wrap(CloudUpload, 'IconCloudUp');
 export const IconApi = wrap(Cable, 'IconApi');

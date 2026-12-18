@@ -164,6 +164,8 @@ export default {
     "mismatch": "两次输入的密码不一致"
   },
   "dashboard": {
+    "hideOneClick": "隐藏一键创建节点卡片",
+    "oneClickHidden": "已隐藏一键创建节点卡片，可在「设置 → 面板 / 外观」重新显示",
     "title": "仪表盘",
     "subtitle": "运行时、系统监控与流量概览",
     "status": "核心状态",
@@ -1162,6 +1164,8 @@ export default {
 },
   "settings": {
     "navPanel": "面板 / 外观",
+    "showOneClick": "显示仪表盘顶部的一键创建节点卡片",
+    "showOneClickHint": "关闭后，仪表盘顶部的一键创建节点卡片会隐藏，可随时在此重新开启。",
     "navAccess": "访问档案",
     "navTelegram": "Telegram",
     "navSecurity": "安全与备份",

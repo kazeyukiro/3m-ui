@@ -164,6 +164,8 @@ export default {
     "mismatch": "Las nuevas contraseñas no coinciden"
   },
   "dashboard": {
+    "hideOneClick": "Ocultar la tarjeta de creación con un clic",
+    "oneClickHidden": "Tarjeta de creación con un clic oculta. Puede volver a mostrarla en Configuración → Panel / Interfaz.",
     "title": "Panel",
     "subtitle": "Resumen del sistema y estado del núcleo",
     "status": "Estado del núcleo",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "Panel / UI",
+    "showOneClick": "Mostrar la tarjeta de creación con un clic en la parte superior del panel",
+    "showOneClickHint": "Si está desactivado, la tarjeta de creación con un clic en la parte superior del panel se oculta; puede volver a activarla aquí en cualquier momento.",
     "navAccess": "Perfil de acceso",
     "navTelegram": "Telegram",
     "navSecurity": "Seguridad y copia",

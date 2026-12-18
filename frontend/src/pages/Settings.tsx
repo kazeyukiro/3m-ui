@@ -47,6 +47,7 @@ import {
   IconApi,
   IconInfo,
   IconRestart,
+  IconRocket,
   IconUpdate,
 } from '../icons';
 import {
@@ -130,6 +131,7 @@ const Settings: React.FC = () => {
     hint?: string;
   }>({});
   const [panelForm] = Form.useForm();
+  const [oneClickHidden, setOneClickHidden] = useState(false);
   // Settings sections are rendered one at a time. Forms that are not on screen
   // are not mounted, so calling setFieldsValue on them during the initial load
   // triggered React's "useForm is not connected" warning and relied on AntD's
@@ -184,6 +186,18 @@ const Settings: React.FC = () => {
     void loadLocalBackups();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const toggleOneClickCard = async (show: boolean) => {
+    const nextHidden = !show;
+    setOneClickHidden(nextHidden);
+    try {
+      await client.put('/panel-settings', { dashboard_one_click_hidden: nextHidden ? 'true' : 'false' });
+      message.success(t('common.saved'));
+    } catch (e: any) {
+      setOneClickHidden(!nextHidden);
+      message.error(e.message || t('common.error'));
+    }
+  };
 
   const isMobile = useIsMobile();
   const [totpEnabled, setTotpEnabled] = useState(false);
@@ -257,6 +271,7 @@ const Settings: React.FC = () => {
         if (!Number.isNaN(day)) setResetDay(day);
         const retention = Number(r.data?.traffic_retention_days || 0);
         if (!Number.isNaN(retention)) setRetentionDays(retention);
+        setOneClickHidden(r.data?.dashboard_one_click_hidden === 'true');
         setAccessSettings(r.data || {});
       })
       .catch((e: any) => {
@@ -548,6 +563,21 @@ const Settings: React.FC = () => {
                   <Button type={mode === 'system' ? 'primary' : 'default'} onClick={() => setMode('system')}>
                     {t('settings.system')}
                   </Button>
+                </Space>
+              </Card>
+
+              <Card title={<><IconRocket /> {t('listeners.oneClick')}</>}>
+                <Space align="start" size={10}>
+                  <Switch
+                    checked={!oneClickHidden}
+                    onChange={(v) => { void toggleOneClickCard(v); }}
+                  />
+                  <div>
+                    <div>{t('settings.showOneClick')}</div>
+                    <div style={{ fontSize: 12, opacity: 0.65, marginTop: 2 }}>
+                      {t('settings.showOneClickHint')}
+                    </div>
+                  </div>
                 </Space>
               </Card>
             </Space>

@@ -164,6 +164,8 @@ export default {
     "mismatch": "新しいパスワードが一致しません"
   },
   "dashboard": {
+    "hideOneClick": "ワンクリックノード作成カードを隠す",
+    "oneClickHidden": "ワンクリックノード作成カードを非表示にしました。設定 → パネル / 外観 で再表示できます。",
     "title": "ダッシュボード",
     "subtitle": "システム概要とコア状態",
     "status": "コア状態",
@@ -1161,6 +1163,8 @@ export default {
 },
   "settings": {
     "navPanel": "パネル / UI",
+    "showOneClick": "ダッシュボード上部のワンクリックノード作成カードを表示",
+    "showOneClickHint": "オフにすると、ダッシュボード上部のワンクリックノード作成カードが非表示になります。ここからいつでも再表示できます。",
     "navAccess": "アクセスプロファイル",
     "navTelegram": "Telegram",
     "navSecurity": "セキュリティとバックアップ",
