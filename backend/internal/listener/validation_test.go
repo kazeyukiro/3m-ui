@@ -24,4 +24,9 @@ func TestValidateModel(t *testing.T) {
 	if err := ValidateModel(reserved); err == nil {
 		t.Fatal("reserved config field was accepted")
 	}
+
+	wsCDN := &models.Listener{Name: "vless-ws-cdn", Protocol: "vless", Port: "8080", Config: `{"ws-path":"/ws","ws-headers":{"Host":"cdn.example.com"}}`}
+	if err := ValidateModel(wsCDN); err != nil {
+		t.Fatalf("WS CDN listener with client export Host rejected: %v", err)
+	}
 }
