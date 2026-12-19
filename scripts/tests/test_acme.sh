@@ -157,7 +157,9 @@ expect "standalone: --httpport" '--httpport 8080'
 # Every optional flag at once.
 : > "$ACME_LOG"
 call '1\ny\n\ny\n\n\n\n\ny\nISRG Root X1\nkid123\nhmac456' 'acme_issue standalone example.com'
-expect "advanced: --staging" '--staging'
+expect "advanced: staging switches to the Let's Encrypt staging server" '--server letsencrypt_test'
+expect_absent "advanced: staging does not leave a production --server behind" '--server letsencrypt '
+expect_absent "advanced: --staging is not combined with an explicit server" '--staging'
 expect "advanced: --ocsp-must-staple" '--ocsp-must-staple'
 expect "advanced: --preferred-chain keeps spaces" '--preferred-chain ISRG Root X1 --eab-kid kid123'
 expect "advanced: --eab-hmac-key" '--eab-hmac-key hmac456'
@@ -171,6 +173,10 @@ expect "advanced: --debug 2" '--debug 2'
 : > "$ACME_LOG"
 call '1\ny\n\nn\n\n\n-1\n\n\nn\n\n\n' 'acme_issue standalone example.com'
 expect "advanced: negative --days" '--days -1'
+
+# ZeroSSL/SSL.com/Actalis have no staging endpoint: refuse instead of silently
+# issuing a production certificate with --staging ignored.
+not_called "advanced: staging refused for a CA without staging" '4\ny\n\ny\n' 'acme_issue standalone example.com'
 
 echo "== input validation (must refuse before calling acme.sh) =="
 
@@ -273,9 +279,9 @@ call 'example.com\nsecret\n' 'acme_export_pfx'
 expect "pfx: --to-pkcs12" '--to-pkcs12 -d example.com'
 expect "pfx: --password" '--password secret'
 
-: > "$ACME_LOG"
-call 'example.com\n\n' 'acme_export_pfx'
-expect_absent "pfx: no --password when blank" '--password'
+# acme.sh calls openssl interactively when --password is omitted, which fails
+# under a piped/SSH menu. The helper must refuse an empty password up front.
+not_called "pfx: empty password refused before acme.sh" 'example.com\n\n' 'acme_export_pfx'
 
 : > "$ACME_LOG"
 call 'example.com\ny\n' 'acme_remove'

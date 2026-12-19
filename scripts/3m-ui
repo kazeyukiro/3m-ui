@@ -329,7 +329,7 @@ _t_zh() {
         ed_invalid)       printf '%s' '无效输入' ;;
         sysctl_mkdir_fail) printf '%s' '无法创建 /etc/sysctl.d' ;;
         ssl_install_acme)   printf '%s' '安装 / 更新 acme.sh' ;;
-        ssl_deploy)         printf '%s' '安装证书到 3m-ui 并重载面板' ;;
+        ssl_deploy)         printf '%s' '部署证书文件并重载面板' ;;
         ssl_list)           printf '%s' '证书列表' ;;
         ssl_renew)          printf '%s' '续期证书' ;;
         ssl_print)          printf '%s' '打印命令 (供手动执行)' ;;
@@ -403,9 +403,11 @@ _t_zh() {
         i_webroot)         printf '%s' 'Web 根目录（如 /var/www/html）' ;;
         i_httpport)        printf '%s' 'standalone 监听端口（回车=80）' ;;
         i_tlsport)         printf '%s' 'TLS-ALPN 监听端口（回车=443）' ;;
-        i_pfx_pass)        printf '%s' 'PFX 密码（可留空）' ;;
+        i_pfx_pass)        printf '%s' 'PFX 密码（必填）' ;;
+        pfx_pass_required) printf '%s' '导出 PFX 必须设置密码；留空时 acme.sh 调用的 openssl 会进入交互输入并失败' ;;
         adv_title)         printf '%s' '高级选项（每项都可直接回车跳过）' ;;
         adv_staging)       printf '%s' '用 staging 测试环境？(--staging，不占正式签发额度)' ;;
+        adv_staging_unsupported) printf '%s' '所选 CA 没有 staging 测试环境，请改选 Let’s Encrypt (staging) 或 Google (staging)' ;;
         adv_keylength)     printf '%s' '密钥长度 (-k)' ;;
         adv_keylength_hint) printf '%s' '可选 2048 / 3072 / 4096 / ec-384 / ec-521（默认 ec-384），回车用默认；ec-256 已不推荐，需额外确认' ;;
         acme_ec256_warn)   printf '%s' '注意: acme.sh 3.1.8 起 ec-256 不再推荐（Let’s Encrypt 自 2026-12 起建议用 P-384），不加 --force 会被直接拒绝。' ;;
@@ -429,8 +431,11 @@ _t_zh() {
         pfx_title)         printf '%s' '导出 PFX' ;;
         pfx_out)           printf '%s' '已导出；acme.sh 会把 .pfx 写在该域名的证书目录下' ;;
         rm_title)          printf '%s' '从 acme.sh 移除' ;;
-        rm_note)           printf '%s' '仅从 acme.sh 的列表移除（不吊销、不删除文件）。' ;;
+        rm_note)           printf '%s' '先从 acme.sh 列表移除（不吊销；随后可选择是否删除残留文件）。' ;;
         rm_done)           printf '%s' '已移除' ;;
+        rm_files_hint)     printf '%s' 'acme.sh 仍保留该域名的密钥与证书文件，可一并删除以便以后重新申请同一域名。' ;;
+        rm_files_ask)      printf '%s' '删除残留文件?' ;;
+        rm_files_done)     printf '%s' '残留文件已删除' ;;
         ca_default_set)    printf '%s' '默认 CA 已设置为' ;;
         renew_all_se)      printf '%s' '某个证书出错时停止? (-se)' ;;
         renew_all_done)    printf '%s' '已触发全部续期' ;;
@@ -620,7 +625,7 @@ _t_en() {
         ed_invalid)       printf '%s' 'Invalid input' ;;
         sysctl_mkdir_fail) printf '%s' 'Cannot create /etc/sysctl.d' ;;
         ssl_install_acme)   printf '%s' 'Install / update acme.sh' ;;
-        ssl_deploy)         printf '%s' 'Install certificate into 3m-ui and reload' ;;
+        ssl_deploy)         printf '%s' 'Deploy certificate files and reload the panel' ;;
         ssl_list)           printf '%s' 'List certificates' ;;
         ssl_renew)          printf '%s' 'Renew certificate' ;;
         ssl_print)          printf '%s' 'Print commands (run manually)' ;;
@@ -694,9 +699,11 @@ _t_en() {
         i_webroot)         printf '%s' 'Web root directory (e.g. /var/www/html)' ;;
         i_httpport)        printf '%s' 'Standalone listen port (Enter for 80)' ;;
         i_tlsport)         printf '%s' 'TLS-ALPN listen port (Enter for 443)' ;;
-        i_pfx_pass)        printf '%s' 'PFX password (may be empty)' ;;
+        i_pfx_pass)        printf '%s' 'PFX password (required)' ;;
+        pfx_pass_required) printf '%s' 'A PFX password is required; when empty, acme.sh calls openssl interactively and fails' ;;
         adv_title)         printf '%s' 'Advanced options (press Enter to skip any of them)' ;;
         adv_staging)       printf '%s' 'Use the staging server? (--staging, does not count against rate limits)' ;;
+        adv_staging_unsupported) printf '%s' 'The selected CA has no staging environment; choose Let’s Encrypt (staging) or Google (staging) instead' ;;
         adv_keylength)     printf '%s' 'Domain key length (-k)' ;;
         adv_keylength_hint) printf '%s' '2048 / 3072 / 4096 / ec-384 / ec-521 (default ec-384), Enter for the default; ec-256 is deprecated and asks for confirmation' ;;
         acme_ec256_warn)   printf '%s' 'Note: since acme.sh 3.1.8 ec-256 is no longer recommended (Let’s Encrypt has advised P-384 since 2026-12) and is refused without --force.' ;;
@@ -720,8 +727,11 @@ _t_en() {
         pfx_title)         printf '%s' 'Export PFX' ;;
         pfx_out)           printf '%s' 'Exported; acme.sh writes the .pfx into that domain certificate directory' ;;
         rm_title)          printf '%s' 'Remove from acme.sh' ;;
-        rm_note)           printf '%s' 'Only removes it from the acme.sh list (no revocation, no file deletion).' ;;
+        rm_note)           printf '%s' 'Removes it from the acme.sh list (no revocation; leftover files can be deleted afterwards).' ;;
         rm_done)           printf '%s' 'Removed' ;;
+        rm_files_hint)     printf '%s' 'acme.sh still keeps the key and certificate files for this domain; delete them to allow a clean re-issue later.' ;;
+        rm_files_ask)      printf '%s' 'Delete the leftover files?' ;;
+        rm_files_done)     printf '%s' 'Leftover files deleted' ;;
         ca_default_set)    printf '%s' 'Default CA set to' ;;
         renew_all_se)      printf '%s' 'Stop if any certificate fails? (-se)' ;;
         renew_all_done)    printf '%s' 'Renewal of all certificates triggered' ;;
@@ -1982,9 +1992,6 @@ acme_issue() {
             return 1
             ;;
     esac
-    if [ -n "$ca" ]; then
-        set -- "$@" --server "$ca"
-    fi
     if [ "$is_ip" = 1 ]; then
         # Let's Encrypt only permits IP identifiers under the shortlived
         # profile. Older acme.sh versions reject the flag outright, so check
@@ -2000,7 +2007,17 @@ acme_issue() {
     # Optional flags; Enter keeps acme.sh's own default for each of them.
     say "$(t adv_title)"
     if ui_confirm adv_staging n; then
-        set -- "$@" --staging
+        # acme.sh only honors --staging when no explicit --server is given
+        # (ACME_DIRECTORY is already set by --server). Passing both silently
+        # issues a production certificate, so switch the server explicitly.
+        case "$ca" in
+            letsencrypt|letsencrypt_test) ca=letsencrypt_test ;;
+            google|googletest) ca=googletest ;;
+            *) err "$(t adv_staging_unsupported)"; return 1 ;;
+        esac
+    fi
+    if [ -n "$ca" ]; then
+        set -- "$@" --server "$ca"
     fi
     say "$(t adv_keylength_hint)"
     kl=$(ui_input adv_keylength '')
@@ -2284,6 +2301,10 @@ acme_export_pfx() {
     [ -n "$dom" ] || { say "$(t g_cancelled)"; return 0; }
     say "$(t pfx_title): $dom"
     pw=$(ui_input i_pfx_pass '')
+    if [ -z "$pw" ]; then
+        err "$(t pfx_pass_required)"
+        return 1
+    fi
     set -- --to-pkcs12 -d "$dom"
     if _acme_is_ecc "$dom"; then
         set -- "$@" --ecc
@@ -2308,6 +2329,16 @@ acme_remove() {
     fi
     "$(acme_bin)" --remove -d "$dom" || return 1
     say "✓ $(t rm_done)"
+    ash=$(acme_bin) || return 0
+    home=$(dirname "$ash")
+    if [ -d "$home/$dom" ] || [ -d "$home/${dom}_ecc" ]; then
+        say "$(t rm_files_hint)"
+        if ui_confirm rm_files_ask n; then
+            [ -d "$home/$dom" ] && rm -rf "$home/$dom"
+            [ -d "$home/${dom}_ecc" ] && rm -rf "$home/${dom}_ecc"
+            say "✓ $(t rm_files_done)"
+        fi
+    fi
 }
 
 acme_set_default_ca() {
@@ -2375,10 +2406,10 @@ ssl_print_commands() {
     esac
     dom=$(ui_input i_domain '')
     [ -n "$dom" ] || return 0
-    em=$(ui_input i_email '')
     say "$(t ssl_disclaimer)"
     case "$c" in
         1)
+            em=$(ui_input i_email '')
             say ''
             say "$(t ssl_stop_hint)"
             if [ -n "$em" ]; then
