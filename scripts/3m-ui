@@ -366,6 +366,11 @@ _t_zh() {
         acme_ca_google)    printf '%s' 'Google Trust Services' ;;
         acme_ca_google_test) printf '%s' 'Google (staging 测试环境)' ;;
         acme_ca_actalis)   printf '%s' 'Actalis' ;;
+        acme_zerossl_email_hint) printf '%s' 'ZeroSSL 首次使用需要绑定账户邮箱，请输入邮箱:' ;;
+        acme_bad_email)    printf '%s' '请输入有效的邮箱地址（如 name@example.com）' ;;
+        acme_zerossl_registering) printf '%s' '正在为 ZeroSSL 注册账户 ...' ;;
+        acme_zerossl_registered) printf '%s' 'ZeroSSL 账户邮箱已注册' ;;
+        acme_zerossl_email_fail) printf '%s' 'ZeroSSL 账户注册失败，请检查邮箱地址或改用 Let’s Encrypt' ;;
         ssl_cert_info)     printf '%s' '查看证书详情' ;;
         cert_info_of)      printf '%s' '证书信息' ;;
         cert_need_openssl) printf '%s' '需要 openssl 才能查看证书详情' ;;
@@ -652,6 +657,11 @@ _t_en() {
         acme_ca_google)    printf '%s' 'Google Trust Services' ;;
         acme_ca_google_test) printf '%s' 'Google (staging)' ;;
         acme_ca_actalis)   printf '%s' 'Actalis' ;;
+        acme_zerossl_email_hint) printf '%s' 'ZeroSSL needs an account email on first use. Enter an email address:' ;;
+        acme_bad_email)    printf '%s' 'Enter a valid email address (for example name@example.com)' ;;
+        acme_zerossl_registering) printf '%s' 'Registering the ZeroSSL account ...' ;;
+        acme_zerossl_registered) printf '%s' 'ZeroSSL account email registered' ;;
+        acme_zerossl_email_fail) printf '%s' 'ZeroSSL account registration failed; check the email address or use Let’s Encrypt instead' ;;
         ssl_cert_info)     printf '%s' 'Show certificate details' ;;
         cert_info_of)      printf '%s' 'Certificate' ;;
         cert_need_openssl) printf '%s' 'openssl is required to inspect a certificate' ;;
@@ -1833,6 +1843,42 @@ _is_ip_addr() {
     esac
 }
 
+# ZeroSSL refuses to issue until the ACME account carries an email address.
+# acme.sh's installer only stores ACCOUNT_EMAIL when --email was given, and a
+# failed ZeroSSL attempt leaves no CA_EMAIL behind, so check both places and
+# register the account up front instead of letting --issue die midway.
+_acme_account_email_saved() {
+    ash=$(acme_bin) || return 1
+    home=$(dirname "$ash")
+    for f in "$home/account.conf" "$home"/ca/*/ca.conf; do
+        [ -f "$f" ] || continue
+        if grep -Eq "^[[:space:]]*(ACCOUNT_EMAIL|CA_EMAIL)=['\"]?[^'\"[:space:]]" "$f"; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+_acme_ensure_zerossl_email() {
+    _acme_account_email_saved && return 0
+    say "$(t acme_zerossl_email_hint)"
+    em=$(ui_input i_email '')
+    [ -n "$em" ] || { say "$(t g_cancelled)"; return 1; }
+    case "$em" in
+        *@*.*) ;;
+        *) err "$(t acme_bad_email)"; return 1 ;;
+    esac
+    case "$em" in
+        *' '*) err "$(t acme_bad_email)"; return 1 ;;
+    esac
+    say "$(t acme_zerossl_registering)"
+    if ! "$(acme_bin)" --register-account -m "$em" --server zerossl; then
+        err "$(t acme_zerossl_email_fail)"
+        return 1
+    fi
+    say "✓ $(t acme_zerossl_registered)"
+}
+
 # standalone and --alpn both run acme.sh's built-in challenge server, which is
 # a shell wrapper around socat with a python fallback. With neither present
 # acme.sh gets as far as registering the account and then dies with
@@ -1878,6 +1924,11 @@ acme_issue() {
             letsencrypt|letsencrypt_test) ;;
             *) err "$(t ip_ca_le_only)"; return 1 ;;
         esac
+    fi
+    if [ "$ca" = zerossl ]; then
+        if ! _acme_ensure_zerossl_email; then
+            return 1
+        fi
     fi
     set -- --issue -d "$dom"
     case "$mode" in

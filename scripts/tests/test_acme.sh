@@ -513,6 +513,26 @@ if [ -s "$ACME_LOG" ]; then
 else
     ok "install: declining --force aborts before running installer"
 fi
+echo "== ZeroSSL account email =="
+
+# ZeroSSL cannot issue without an account email. Selecting it must prompt for
+# one and register the account before --issue runs.
+: > "$ACME_LOG"
+call '3\nops@example.com\ny\n\nn\n\n\n\n\nn\n\n\n\n' 'acme_issue standalone example.com'
+expect "zerossl: registers the account email first" '--register-account -m ops@example.com --server zerossl'
+expect "zerossl: issues through zerossl after registration" '--issue -d example.com --standalone --server zerossl'
+
+# An empty email cancels before any acme.sh call.
+not_called "zerossl: empty email cancels issuance" '3\n\ny\n' 'acme_issue standalone example.com'
+
+# An email already present in account.conf is reused without prompting.
+printf "ACCOUNT_EMAIL='saved@example.com'\n" > "$stub/account.conf"
+: > "$ACME_LOG"
+call '3\ny\n\nn\n\n\n\n\nn\n\n\n\n' 'acme_issue standalone example.com'
+expect "zerossl: saved account email skips registration prompt" '--issue -d example.com --standalone --server zerossl'
+expect_absent "zerossl: no extra registration when email already saved" '--register-account'
+rm -f "$stub/account.conf"
+
 
 echo
 printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
