@@ -1636,22 +1636,65 @@ acme_require() {
 _acme_fetch_install() {
     sh_bin=$1
     arg=${2:-}
-    if command -v curl >/dev/null 2>&1; then
+    force=0
+    # The upstream installer aborts when crontab is missing because it cannot
+    # register auto-renewal. Ask before installing and pass --force, matching
+    # the git-mirror path, so minimal systems without cron can still install.
+    if ! command -v crontab >/dev/null 2>&1; then
+        say "$(t acme_no_cron)"
+        if ! ui_confirm acme_force_ask n; then
+            say "$(t g_cancelled)"
+            return 1
+        fi
+        force=1
+    fi
+    rc=0
+    # get.acme.sh treats its first argument as the email and rewrites it, so
+    # --force cannot be passed through it when no email was entered. In the
+    # forced path call acme.sh's online installer directly instead.
+    if [ "$force" = 1 ]; then
+        em=${arg#email=}
+        raw=https://raw.githubusercontent.com/acmesh-official/acme.sh/master/acme.sh
+        if command -v curl >/dev/null 2>&1; then
+            if [ -n "$em" ]; then
+                curl -fsSL "$raw" | "$sh_bin" -s -- --install-online --email "$em" --force
+            else
+                curl -fsSL "$raw" | "$sh_bin" -s -- --install-online --force
+            fi
+            rc=$?
+        elif command -v wget >/dev/null 2>&1; then
+            if [ -n "$em" ]; then
+                wget -qO - "$raw" | "$sh_bin" -s -- --install-online --email "$em" --force
+            else
+                wget -qO - "$raw" | "$sh_bin" -s -- --install-online --force
+            fi
+            rc=$?
+        else
+            err "$(t acme_need_curl)"
+            return 1
+        fi
+    elif command -v curl >/dev/null 2>&1; then
         if [ -n "$arg" ]; then
             curl -fsSL https://get.acme.sh | "$sh_bin" -s "$arg"
         else
             curl -fsSL https://get.acme.sh | "$sh_bin"
         fi
+        rc=$?
     elif command -v wget >/dev/null 2>&1; then
         if [ -n "$arg" ]; then
             wget -qO - https://get.acme.sh | "$sh_bin" -s "$arg"
         else
             wget -qO - https://get.acme.sh | "$sh_bin"
         fi
+        rc=$?
     else
         err "$(t acme_need_curl)"
         return 1
     fi
+    if [ "$rc" -eq 0 ] && [ "$force" = 1 ]; then
+        say "$(t acme_no_cron_warn)"
+    fi
+    return $rc
 }
 
 # Fallback for mainland China: acme.sh's own wiki recommends the Gitee mirror

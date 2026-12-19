@@ -483,6 +483,37 @@ else
     ok "no raw i18n keys leaked"
 fi
 
+echo "== acme.sh installation when crontab is missing =="
+
+# Minimal PATH with bash + a fake curl. The fake curl emits a script that
+# records the arguments the installer script receives, so we can assert that
+# the menu passes --force instead of letting upstream abort on pre-check.
+ibin=$work/ibin
+mkdir -p "$ibin"
+ln -s "$(command -v bash)" "$ibin/bash"
+cat > "$ibin/curl" <<'EOS'
+#!/bin/sh
+printf '%s\n' 'printf "%s\n" "$*" >> "$ACME_LOG"'
+EOS
+chmod +x "$ibin/curl"
+
+: > "$ACME_LOG"
+printf 'y\n' | PATH=$ibin bash -c ". $lib >/dev/null 2>&1; _acme_fetch_install bash 'email=a@b'" >/dev/null 2>&1
+expect "install: confirmed without crontab passes --force" '--install-online --email a@b --force'
+
+: > "$ACME_LOG"
+printf 'y\n' | PATH=$ibin bash -c ". $lib >/dev/null 2>&1; _acme_fetch_install bash ''" >/dev/null 2>&1
+expect "install: empty email without crontab passes only --force" '--install-online --force'
+expect_absent "install: empty email is not passed as an empty argument" "email="
+
+: > "$ACME_LOG"
+printf 'n\n' | PATH=$ibin bash -c ". $lib >/dev/null 2>&1; _acme_fetch_install bash ''" >/dev/null 2>&1
+if [ -s "$ACME_LOG" ]; then
+    no "install: declining --force aborts before running installer" "invoked with: $(cat "$ACME_LOG")"
+else
+    ok "install: declining --force aborts before running installer"
+fi
+
 echo
 printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
