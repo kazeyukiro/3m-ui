@@ -136,7 +136,12 @@ func DefaultVisualConfig() VisualConfig {
 		Mode: "rule", LogLevel: "info", AllowLAN: true,
 		DNS: VisualDNS{
 			Enable: false, EnhancedMode: "fake-ip", Listen: "0.0.0.0:1053",
-			Nameserver: []string{"119.29.29.29", "223.5.5.5"},
+			Nameserver: []string{
+				"quic://unfiltered.adguard-dns.com",
+				"https://cloudflare-dns.com/dns-query",
+				"tls://8.8.8.8",
+				"9.9.9.10",
+			},
 		},
 		Proxies: []ProxyEntry{}, Groups: []GroupEntry{},
 		Rules: []string{"MATCH,DIRECT"},
