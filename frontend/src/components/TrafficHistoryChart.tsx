@@ -83,6 +83,8 @@ export interface TrafficHistoryChartProps {
   height?: number;
   /** Hide the range/interval toolbar when the caller renders its own controls. */
   showControls?: boolean;
+  /** Bump to refetch the current range (e.g. after clearing stored history). */
+  refreshKey?: number;
 }
 
 /**
@@ -90,7 +92,7 @@ export interface TrafficHistoryChartProps {
  * Lets the operator pick the time range and aggregation interval; the server
  * aggregates the stored traffic_records into zero-filled buckets.
  */
-const TrafficHistoryChart: React.FC<TrafficHistoryChartProps> = ({ userId, height = 168, showControls = true }) => {
+const TrafficHistoryChart: React.FC<TrafficHistoryChartProps> = ({ userId, height = 168, showControls = true, refreshKey = 0 }) => {
   const { t } = useI18n();
   const { token } = theme.useToken();
   const [range, setRange] = useState<HistoryRange>('24h');
@@ -124,7 +126,7 @@ const TrafficHistoryChart: React.FC<TrafficHistoryChartProps> = ({ userId, heigh
       if (req === reqRef.current) setLoading(false);
     }
     return () => controller.abort();
-  }, [userId, range, interval]);
+  }, [userId, range, interval, refreshKey]);
 
   useEffect(() => {
     void load();

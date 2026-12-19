@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Card, Table, Tag, Space, Statistic, Row, Col, message, Button, Popconfirm } from 'antd';
+import { Card, Table, Tag, Space, Statistic, Row, Col, message, Button, Popconfirm, Select } from 'antd';
 import { IconRefreshList } from '../icons';
 import { fetchTrafficStatus, fetchTrafficUsers, fetchConnections, clearTrafficHistory, UserTraffic, ConnectionView, TrafficStatus } from '../api/traffic';
 import { useI18n } from '../i18n';
 import PageHeader from '../components/PageHeader';
+import TrafficHistoryChart from '../components/TrafficHistoryChart';
 import useIsMobile from '../hooks/useIsMobile';
 import { formatBytes } from '../utils/format';
 import { startVisiblePolling } from '../utils/visiblePolling';
@@ -15,6 +16,8 @@ const TrafficPage: React.FC = () => {
   const [users, setUsers] = useState<UserTraffic[]>([]);
   const [connections, setConnections] = useState<ConnectionView[]>([]);
   const [loading, setLoading] = useState(false);
+  const [historyUserID, setHistoryUserID] = useState<number | undefined>();
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -40,6 +43,14 @@ const TrafficPage: React.FC = () => {
     () => startVisiblePolling(() => load(true), 8000),
     [load],
   );
+
+  useEffect(() => {
+    if (historyUserID && users.some((u) => u.user_id === historyUserID)) return;
+    if (users.length) {
+      const top = [...users].sort((a, b) => (Number(b.traffic_used) || 0) - (Number(a.traffic_used) || 0))[0];
+      setHistoryUserID(top.user_id ?? users[0].user_id);
+    }
+  }, [users, historyUserID]);
 
   const userColumns = [
     { title: t('users.username'), dataIndex: 'username', key: 'username' },
@@ -98,6 +109,7 @@ const TrafficPage: React.FC = () => {
             try {
               await clearTrafficHistory(r.user_id);
               message.success(t('traffic.historyCleared'));
+              setHistoryRefreshKey((k) => k + 1);
               await load(true);
             } catch (e: any) {
               message.error(e.message || t('common.error'));
@@ -169,6 +181,29 @@ const TrafficPage: React.FC = () => {
           </Card>
         </Col>
       </Row>
+      <Card
+        size={isMobile ? "small" : "medium"}
+        title={t('traffic.historyTitle')}
+        style={{ marginBottom: 16 }}
+        extra={
+          <Select
+            size="small"
+            style={{ minWidth: 150, maxWidth: 220 }}
+            value={historyUserID}
+            onChange={setHistoryUserID}
+            placeholder={t('users.username')}
+            showSearch
+            optionFilterProp="label"
+            options={users.map((u) => ({ value: u.user_id, label: u.username }))}
+          />
+        }
+      >
+        <TrafficHistoryChart
+          userId={historyUserID ?? null}
+          height={isMobile ? 140 : 200}
+          refreshKey={historyRefreshKey}
+        />
+      </Card>
       <Card size={isMobile ? "small" : "medium"} title={t('traffic.byUser')} style={{ marginBottom: 16 }}>
         <Table rowKey="user_id" loading={loading} dataSource={users} columns={userColumns} scroll={{ x: 980 }} size={isMobile ? "small" : "middle"} />
       </Card>

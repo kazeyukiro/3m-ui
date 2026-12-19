@@ -209,6 +209,7 @@ function useFeatureItems(): FeatureItem[] {
       { key: '/share', group: share, label: t('share.tabUri') || 'Node URIs', icon: <IconNavShare />, keywords: ['uri', 'vless://', 'vmess://', '分享链接', 'qr'] },
       { key: '/share', group: share, label: t('share.exportAll') || 'Export all subscriptions', icon: <IconNavShare />, keywords: ['export all', '导出全部', '匯出全部'] },
       // Traffic
+      { key: '/traffic', group: t('nav.traffic'), label: t('traffic.historyTitle') || 'Traffic history', icon: <IconNavTraffic />, keywords: ['history', 'traffic history', '流量历史', '流量歷史', 'bandwidth'] },
       { key: '/traffic', group: t('nav.traffic'), label: t('traffic.byUser') || 'Traffic by user', icon: <IconNavTraffic />, keywords: ['by user', '用户流量', '用戶流量'] },
       { key: '/traffic', group: t('nav.traffic'), label: t('traffic.connections') || 'Live connections', icon: <IconNavTraffic />, keywords: ['connections', '连接', '連線', 'sockets'] },
       // Cluster
