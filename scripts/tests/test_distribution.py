@@ -33,7 +33,12 @@ class DistributionTests(unittest.TestCase):
 
     def test_root_management_script_uses_only_verified_update_paths(self):
         script = (ROOT / "scripts/3m-ui").read_text(encoding="utf-8")
-        self.assertNotIn("raw.githubusercontent.com", script)
+        # Panel updates/self-update must never pull from raw or unverified
+        # latest assets. The sole raw URL allowed is acme.sh's official online
+        # installer, a third-party tool that the menu only drives.
+        raw_lines = [line for line in script.splitlines() if "raw.githubusercontent.com" in line]
+        for line in raw_lines:
+            self.assertIn("acmesh-official/acme.sh", line)
         self.assertNotIn("THREE_M_UI_REPO_RAW", script)
         self.assertNotIn("meta-rules-dat/releases/download/latest", script)
         self.assertIn('run_script "$UPDATER" || return 1', script)
