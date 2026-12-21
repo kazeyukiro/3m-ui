@@ -21,9 +21,9 @@
 
 | Area | Capabilities |
 |------|--------------|
-| **Nodes** | Protocol-registry-driven listeners: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC (v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS and more; REALITY (with target scanning), self-signed TLS, mTLS client certificates, one-click batch certificates, **traffic multiplier**, transport-field exclusivity validation |
+| **Nodes** | Protocol-registry-driven listeners: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC (v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / Naive / HTTP / SOCKS and more; REALITY (with target scanning), self-signed TLS, mTLS client certificates, one-click batch certificates, **traffic multiplier**, transport-field exclusivity validation |
 | **Users & traffic** | **One-click create** (random username/password/UUID, optionally bind all nodes), node binding, traffic quota, **per-node metering** (billed = actual × node multiplier), expiry, IP/subscription pull limits, start counting on first use, periodic renewal/reset, group tags, external subscription merge, batch actions, subscription tokens; **traffic-history charts**, live upload/download rates, per-user or global history cleanup, configurable retention days |
-| **Subscriptions** | UA auto-detection for Clash/Mihomo YAML, v2ray Base64 (`?target=v2ray` is always Base64), sing-box JSON; optional `?target=`; HTML subscription page (with a traffic-trend card); TUIC/HY2 share links carrying SNI/`allow_insecure` and other client parameters |
+| **Subscriptions** | UA auto-detection for Clash/Mihomo YAML, v2ray Base64 (`?target=v2ray` is always Base64), sing-box JSON (including Naive outbounds); optional `?target=`; HTML subscription page (with a traffic-trend card); TUIC/HY2 share links carrying SNI/`allow_insecure` and other client parameters |
 | **Config** | Generate → validate → apply, kept separate; rolls back to the previous `config.yaml` on failure |
 | **Telegram** | Alerts and management commands (requires Token + Chat ID) |
 | **Cluster** | Register remote panels, health checks, sync node mirrors, merge subscriptions; **select local nodes by name and push them** to remotes (created disabled by default, name/port editable); remote API tokens are stored encrypted with the credential key |
@@ -197,6 +197,20 @@ Common environment variables:
 JWT and credential secrets are generated randomly at first initialization (32-byte hex each); when setting your own, use independent random values (≥ 32 bytes) rather than documentation examples. After changing the credential key, saved encrypted remote cluster tokens must be logged in again.
 
 The first initialization generates a 32-character hex `server.web_path`; requesting the bare root returns 404. Change it in the config or set it to an empty string to restore the root path. Use `3m-ui config port <port>` to change the panel port; once panel HTTPS is enabled, the actual listeners are controlled by panel SSL settings and should be adjusted under Settings → SSL in the panel. New nodes get a random listening port in the 10000–60000 range (sampling that avoids ports of already loaded nodes); edit it manually or use the "random port" button.
+
+### Naive inbound and subscriptions
+
+Naive is a Chromium/Cronet-based HTTP/QUIC tunnel protocol. The panel supports creating Naive listeners, exporting Mihomo / sing-box subscriptions for clients, and migrating Naive inbounds from s-ui / sing-box backups.
+
+| Item | Detail |
+|------|--------|
+| **Core requirement** | A Naive listener requires a core build with Naive support; the default stable Mihomo `v1.19.35` distributed with the project **does not** include Naive. Use a Naive-capable build (e.g. MetaCubeX/mihomo `Prerelease-Alpha`) and point to it with `THREE_M_UI_MIHOMO_BINARY` |
+| **Transport & TLS** | `network: ["tcp"]` provides HTTPS (HTTP/2, HTTP/1.1); `["udp"]` provides QUIC (HTTP/3) and requires a certificate and private key; a tcp-only listener may omit both for plaintext HTTP/1.1 on trusted networks |
+| **Self-signed certs** | Panel-generated self-signed certificates are valid for **365 days**. Chromium-based clients (Mihomo / sing-box Naive uses Cronet) reject certificates valid for more than 398 days with `cert validity too long`, so multi-year self-signed certs are not used |
+| **sing-box subscriptions** | Naive nodes are exported as native sing-box `naive` outbounds (`username`/`password`, `quic`, `quic_congestion_control`, and a restricted TLS object with `server_name`/`certificate` only); clients need a sing-box build with `with_naive_outbound`. sing-box requires TLS for Naive outbounds, so Mihomo plaintext HTTP-mode nodes cannot be represented and are skipped in sing-box subscriptions |
+| **Migration** | Migrating from s-ui / sing-box backups preserves the native `naive` type (no longer downgraded to `http`) and maps `network` / `quic_congestion_control`; source certificates are stored as file paths and are not imported — the panel self-signs on enable when QUIC is used |
+
+> Firewall rules must match the configured `network`: open TCP for `tcp` and UDP for `udp` (QUIC).
 
 ---
 

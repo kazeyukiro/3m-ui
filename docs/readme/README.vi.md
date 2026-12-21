@@ -21,7 +21,7 @@
 
 | Nhóm | Khả năng |
 |------|----------|
-| **Nút** | Listener dựa trên sổ đăng ký giao thức: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC (v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS v.v.; Reality (kèm dò mục tiêu), TLS tự ký, chứng chỉ client mTLS, chứng chỉ hàng loạt một cú nhấp, **hệ số lưu lượng**, kiểm tra tương thích loại trừ trường tầng vận chuyển |
+| **Nút** | Listener dựa trên sổ đăng ký giao thức: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC (v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / Naive / HTTP / SOCKS v.v.; Reality (kèm dò mục tiêu), TLS tự ký, chứng chỉ client mTLS, chứng chỉ hàng loạt một cú nhấp, **hệ số lưu lượng**, kiểm tra tương thích loại trừ trường tầng vận chuyển |
 | **Người dùng và lưu lượng** | **Tạo một cú nhấp** (tên người dùng/mật khẩu/UUID ngẫu nhiên, tùy chọn liên kết mọi nút), liên kết nút, hạn mức lưu lượng, **tính theo từng nút** (tính phí = thực tế × hệ số nút), hết hạn, giới hạn IP/lượt lấy gói, bắt đầu tính từ lần dùng đầu, gia hạn/đặt lại định kỳ, thẻ nhóm, gộp gói đăng ký bên ngoài, thao tác hàng loạt, Token gói đăng ký; **biểu đồ lịch sử lưu lượng**, tốc độ tải lên/xuống thời gian thực, xóa lịch sử theo người dùng hoặc toàn bộ, cấu hình số ngày giữ dữ liệu |
 | **Gói đăng ký** | Tự nhận diện theo UA: Clash/Mihomo YAML, v2ray Base64 (`?target=v2ray` luôn là Base64), sing-box JSON; `?target=` tùy chọn; trang HTML gói đăng ký (có thẻ xu hướng lưu lượng); liên kết TUIC/HY2 kèm SNI/`allow_insecure` và các tham số client khác |
 | **Cấu hình** | Tạo → kiểm tra → áp dụng tách biệt; thất bại thì khôi phục `config.yaml` trước đó |

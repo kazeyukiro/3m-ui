@@ -21,7 +21,7 @@
 
 | 区分 | 内容 |
 |------|------|
-| **ノード** | プロトコルレジストリ駆動の Listener：VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC（v4 / v5）/ AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS など；Reality（ターゲットスキャン付き）、TLS 自己署名、mTLS クライアント証明書、ワンクリック一括証明書、**トラフィック倍率**、トランスポート層フィールドの排他検証 |
+| **ノード** | プロトコルレジストリ駆動の Listener：VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC（v4 / v5）/ AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / Naive / HTTP / SOCKS など；Reality（ターゲットスキャン付き）、TLS 自己署名、mTLS クライアント証明書、ワンクリック一括証明書、**トラフィック倍率**、トランスポート層フィールドの排他検証 |
 | **ユーザーとトラフィック** | **ワンクリック作成**（ランダムなユーザー名/パスワード/UUID、全ノードへのバインドも選択可）、ノードのバインド、トラフィック上限、**ノードごとの個別計量**（課金 = 実測値 × ノード倍率）、有効期限、IP/購読取得制限、初回利用からの起算、周期的な更新/リセット、グループタグ、外部購読のマージ、一括操作、購読 Token；**トラフィック履歴グラフ**、アップロード/ダウンロードのリアルタイム速度、ユーザー別/全体の履歴削除、保持日数の設定 |
 | **購読** | UA による自動判別 — Clash/Mihomo YAML、v2ray Base64（`?target=v2ray` は常に Base64）、sing-box JSON；任意の `?target=`；HTML 購読ページ（トラフィック傾向カード付き）；TUIC/HY2 の共有リンクに SNI/`allow_insecure` などのクライアントパラメータを含める |
 | **設定** | 生成 → 検証 → 適用を分離；失敗時は直前の `config.yaml` にロールバック |
