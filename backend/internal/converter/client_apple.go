@@ -625,6 +625,8 @@ func loonSkipMsg(n *shareNode) (string, bool) {
 		return "Loon 暂不支持 Sudoku 协议", true
 	case "trusttunnel":
 		return "Loon 暂不支持 TrustTunnel 协议", true
+	case "naive":
+		return "Loon 暂不支持 Naive 协议", true
 	case "hysteria2":
 		// docs/Node Hysteria 2 documents both salamander and Gecko; the two
 		// are mutually exclusive. Only an obfs value outside that set degrades.
@@ -1975,6 +1977,8 @@ func surgeSkipMsg(n *shareNode) (string, bool) {
 		return "Surge 暂不支持 Sudoku 协议", true
 	case "trusttunnel":
 		return "Surge 暂不支持 TrustTunnel 协议", true
+	case "naive":
+		return "Surge 暂不支持 Naive 协议", true
 	case "vless":
 		return surgeVLESSUnsupported(n)
 	case "trojan", "vmess":
@@ -2065,6 +2069,8 @@ func quanxSkipMsg(n *shareNode) (string, bool) {
 		return "Quantumult X 不支持 ShadowTLS", true
 	}
 	switch n.Protocol {
+	case "naive":
+		return "Quantumult X 暂不支持 Naive 协议", true
 	case "hysteria2":
 		return "Quantumult X 官方 sample.conf 未定义 Hysteria 2 节点语法，注释降级", true
 	case "tuic":

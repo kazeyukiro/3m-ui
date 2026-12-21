@@ -83,6 +83,11 @@ func listenerProtocolNeedsCert(proto string, cfg map[string]interface{}) bool {
 	if _, ok := cfg["tlsmirror-config"]; ok && cfg["tlsmirror-config"] != nil {
 		return false
 	}
+	if proto == "naive" {
+		// QUIC (udp) requires TLS material; tcp-only may omit the pair for
+		// plaintext HTTP/1.1 on trusted networks (listener docs).
+		return naiveListenerNeedsCert(cfg)
+	}
 	switch proto {
 	case "hysteria2", "anytls", "tuic", "tuic-v4", "tuic-v5", "trusttunnel", "trojan", "vless", "vmess":
 		return true

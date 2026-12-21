@@ -547,7 +547,7 @@ func listenerHasUDPOption(protocol string) bool {
 }
 func listenerSupportsTLS(protocol string) bool {
 	switch protocol {
-	case "vmess", "vless", "trojan", "anytls", "mieru", "trusttunnel":
+	case "vmess", "vless", "trojan", "anytls", "mieru", "trusttunnel", "naive":
 		return true
 	default:
 		return false

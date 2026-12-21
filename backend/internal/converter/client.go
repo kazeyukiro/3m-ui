@@ -235,8 +235,9 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 	// ShadowQUIC / TUIC / Hysteria2 use QUIC or inherent TLS; do not emit
 	// proxy "tls: true" (not in official proxies schema and confuses clients).
 	switch protocol {
-	case "shadowsocks", "shadowquic", "mieru", "tuic", "tuic-v4", "tuic-v5", "hysteria2":
-		// skip copyClientTLS
+	case "shadowsocks", "shadowquic", "mieru", "tuic", "tuic-v4", "tuic-v5", "hysteria2", "naive":
+		// skip copyClientTLS (naive is inherently HTTPS/QUIC and its proxy
+		// schema has no `tls` field; it uses `protocol: https|http|quic`)
 	default:
 		copyClientTLS(base, opts)
 	}
@@ -702,6 +703,52 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			}
 			result = append(result, p)
 		}
+	case "naive":
+		// Naive: https://kazeyukiro.github.io/MetaDocs-preview/config/proxies/naive/
+		// Client fields emitted here are limited to the documented set.
+		if len(credentials) == 0 {
+			return nil, fmt.Errorf("listener %q requires at least one active user for Naive client export", l.Name)
+		}
+		_, naiveHasUDP, naiveHasTCP := naiveNetworksFromOpts(opts)
+		certRaw, _ := opts["certificate"].(string)
+		naiveCertPEM := export.MaterializeCertPEM(certRaw, l.ID)
+		naiveHasTLS := strings.Contains(naiveCertPEM, "BEGIN CERTIFICATE")
+		naiveProto := ""
+		switch {
+		case naiveHasUDP && !naiveHasTCP:
+			naiveProto = "quic"
+		case !naiveHasTLS:
+			naiveProto = "http"
+		}
+		naiveSNI := export.BuildProfileFromConfig(l, server, opts).SNI
+		naiveSelfSigned := naiveHasTLS && certutil.InspectChainPEM([]byte(naiveCertPEM)).SelfSigned
+		for i, cred := range credentials {
+			username := strings.TrimSpace(cred.Username)
+			password := strings.TrimSpace(cred.Password)
+			if username == "" || password == "" {
+				continue
+			}
+			suffix := ""
+			if len(credentials) > 1 {
+				suffix = credentialSuffix(credentials, i)
+				if suffix == "" {
+					suffix = fmt.Sprintf("%d", i+1)
+				}
+			}
+			p := makeProxy(suffix)
+			p["username"] = username
+			p["password"] = password
+			if naiveProto != "" {
+				p["protocol"] = naiveProto
+			}
+			if naiveSNI != "" && naiveProto != "http" {
+				p["sni"] = naiveSNI
+			}
+			if naiveSelfSigned {
+				p["ca"] = naiveCertPEM
+			}
+			result = append(result, p)
+		}
 	case "http":
 		if len(credentials) == 0 {
 			// No auth HTTP inbound still exports a proxy (optional username/password).
@@ -757,6 +804,15 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 		// Mihomo and every client reject a scalar alpn; the panel schema once
 		// allowed one through (P1-4). Normalize whatever survived the branches.
 		normalizeClientAlpn(p)
+		if protocol == "naive" {
+			// Naive proxy docs do not define these client fields; trust is
+			// carried by the documented `ca` field for self-signed certs.
+			delete(p, "servername")
+			delete(p, "skip-cert-verify")
+			delete(p, "client-fingerprint")
+			delete(p, "alpn")
+			delete(p, "tls")
+		}
 	}
 	return result, nil
 }
@@ -1893,7 +1949,7 @@ func credentialsFromListenerConfig(protocol string, opts map[string]interface{})
 				}
 			}
 		}
-	case "anytls", "hysteria2", "mieru", "trusttunnel", "shadowquic", "trojan":
+	case "anytls", "hysteria2", "mieru", "trusttunnel", "shadowquic", "trojan", "naive":
 		if users, ok := opts["users"].(map[string]interface{}); ok {
 			for name, pw := range users {
 				if s, ok := pw.(string); ok && strings.TrimSpace(s) != "" {
@@ -1977,4 +2033,45 @@ func tuicConfigHasUsers(opts map[string]interface{}) bool {
 		}
 	}
 	return false
+}
+
+// naiveNetworksFromOpts normalizes a Naive listener's `network` field.
+// Missing/empty means the documented default: tcp only.
+func naiveNetworksFromOpts(opts map[string]interface{}) (nets []string, hasUDP, hasTCP bool) {
+	if opts == nil {
+		return nil, false, true
+	}
+	add := func(v string) {
+		v = strings.ToLower(strings.TrimSpace(v))
+		if v == "" {
+			return
+		}
+		nets = append(nets, v)
+	}
+	switch raw := opts["network"].(type) {
+	case []interface{}:
+		for _, item := range raw {
+			if s, ok := item.(string); ok {
+				add(s)
+			}
+		}
+	case []string:
+		for _, item := range raw {
+			add(item)
+		}
+	case string:
+		add(raw)
+	}
+	if len(nets) == 0 {
+		return nets, false, true
+	}
+	for _, n := range nets {
+		switch n {
+		case "udp":
+			hasUDP = true
+		case "tcp":
+			hasTCP = true
+		}
+	}
+	return nets, hasUDP, hasTCP
 }

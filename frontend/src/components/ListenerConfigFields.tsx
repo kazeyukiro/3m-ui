@@ -23,8 +23,10 @@ export const SS_CIPHERS = [
 ];
 
 const TLS_PROTOCOLS = new Set([
-  'vmess', 'vless', 'trojan', 'hysteria2', 'tuic', 'anytls', 'trusttunnel', 'http', 'socks',
+  'vmess', 'vless', 'trojan', 'hysteria2', 'tuic', 'anytls', 'trusttunnel', 'naive', 'http', 'socks',
 ]);
+/** TLS material is optional for tcp-only Naive (plaintext HTTP/1.1 on trusted networks). */
+const NAIVE_PROTOCOLS = new Set(['naive']);
 /** Always require server TLS material (cert or autofilled self-signed). No Security=None. */
 const ALWAYS_TLS_PROTOCOLS = new Set(['hysteria2', 'tuic', 'tuic-v4', 'tuic-v5', 'anytls', 'trusttunnel']);
 /** Optional None / TLS / Reality security selector. */
@@ -646,6 +648,14 @@ export function formValuesToConfig(
       set('congestion-controller', values['congestion-controller']);
       set('bbr-profile', values['bbr-profile']);
       break;
+    case 'naive':
+      if (Array.isArray(values.network) && values.network.length > 0) {
+        set('network', values.network);
+      }
+      set('congestion-controller', values['congestion-controller']);
+      set('cwnd', values.cwnd);
+      set('bbr-profile', values['bbr-profile']);
+      break;
     default:
       break;
   }
@@ -700,6 +710,7 @@ export function formValuesToConfig(
   const realityOn = REALITY_PROTOCOLS.has(protocol) && (!!values.reality_enabled || values.security_layer === 'reality');
   const wantTLSMaterial =
     ALWAYS_TLS_PROTOCOLS.has(protocol) ||
+    NAIVE_PROTOCOLS.has(protocol) ||
     (!realityOn && TLS_PROTOCOLS.has(protocol) && values.security_layer === 'tls');
   if (realityOn) {
     // Always emit reality-config so backend Autofill can fill empty private-key / short-id.
@@ -1541,6 +1552,29 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </>
       )}
 
+      {sec('protocol') && protocol === 'naive' && (
+        <>
+          <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
+          <Form.Item
+            name="network"
+            label={t('listeners.network')}
+            initialValue={['tcp', 'udp']}
+            tooltip={fieldTip(t, 'listeners.naiveNetworkHint')}
+          >
+            <Select mode="multiple" allowClear options={['tcp', 'udp'].map((v) => ({ value: v, label: v }))} placeholder="tcp, udp" />
+          </Form.Item>
+          <Form.Item name="congestion-controller" label={t('listeners.congestionController')} tooltip={fieldTip(t, 'listeners.naiveCongestionHint')}>
+            <Select allowClear options={['cubic', 'new_reno', 'bbr_meta_v1', 'bbr_meta_v2', 'bbr'].map((v) => ({ value: v, label: v }))} />
+          </Form.Item>
+          <Form.Item name="cwnd" label={t('listeners.cwnd')} tooltip={fieldTip(t, 'listeners.naiveCwndHint')}>
+            <InputNumber min={0} style={{ width: '100%' }} placeholder="32" />
+          </Form.Item>
+          <Form.Item name="bbr-profile" label={t('listeners.bbrProfile')} tooltip={fieldTip(t, 'listeners.naiveBbrProfileHint')}>
+            <Select allowClear options={['standard', 'conservative', 'aggressive'].map((v) => ({ value: v, label: v }))} />
+          </Form.Item>
+        </>
+      )}
+
       {/* ---- TLS certificates (always-TLS protocols, or optional security_layer=tls) ---- */}
       {sec('security') && (
       <Form.Item noStyle shouldUpdate={(a, b) => a.security_layer !== b.security_layer}>
@@ -1548,15 +1582,18 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           const layer = getFieldValue('security_layer');
           const visible =
             ALWAYS_TLS_PROTOCOLS.has(protocol) ||
+            NAIVE_PROTOCOLS.has(protocol) ||
             (OPTIONAL_SECURITY_PROTOCOLS.has(protocol) && layer === 'tls');
           if (!visible) return null;
           return (
             <>
               <Divider titlePlacement="start" plain>{t('listeners.sectionTLS')}</Divider>
               <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-                {ALWAYS_TLS_PROTOCOLS.has(protocol)
-                  ? (t('listeners.tlsPairAutoHint') || 'Certificate + private-key required. Leave both empty → panel self-signed on save.')
-                  : t('listeners.tlsPairHint')}
+                {NAIVE_PROTOCOLS.has(protocol)
+                  ? t('listeners.naiveTlsHint')
+                  : ALWAYS_TLS_PROTOCOLS.has(protocol)
+                    ? (t('listeners.tlsPairAutoHint') || 'Certificate + private-key required. Leave both empty → panel self-signed on save.')
+                    : t('listeners.tlsPairHint')}
               </Text>
               <Form.Item name="certificate" label={t('listeners.certificate')} tooltip={fieldTip(t, 'listeners.certificateHint')}>
                 <Input.TextArea rows={2} placeholder={ALWAYS_TLS_PROTOCOLS.has(protocol) ? 'auto' : './server.crt'} />

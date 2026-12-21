@@ -14,6 +14,8 @@ func validateListenerSemantics(protocol string, values map[string]interface{}) e
 	switch protocol {
 	case "snell":
 		return validateSnellListener(values)
+	case "naive":
+		return ValidateNaiveListenerConfig(values)
 	default:
 		return nil
 	}

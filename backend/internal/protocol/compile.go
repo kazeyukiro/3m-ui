@@ -70,6 +70,7 @@ func DefaultCompileRegistry() Registry {
 		MieruCompiler{},
 		GenericCompiler{kind: "sudoku"},
 		TrustTunnelCompiler{},
+		NaiveCompiler{},
 		HTTPCompiler{},
 		SocksCompiler{},
 	)

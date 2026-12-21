@@ -39,7 +39,7 @@ func EnsureListenerCredentials(l *models.Listener) error {
 				return fmt.Errorf("generate client uuid: %w", err)
 			}
 			cfg["users"] = []interface{}{map[string]interface{}{"username": "client", "uuid": uuid}}
-		case "trojan", "shadowquic":
+		case "trojan", "shadowquic", "naive":
 			password, err := randomSecret(24)
 			if err != nil {
 				return fmt.Errorf("generate client credential: %w", err)
@@ -116,7 +116,7 @@ func normalizeUUIDUserRows(cfg map[string]interface{}) {
 
 func requiresUserCredentials(proto string) bool {
 	switch strings.ToLower(proto) {
-	case "vless", "vmess", "trojan", "hysteria2", "anytls", "mieru", "shadowquic", "tuic", "tuic-v4", "tuic-v5":
+	case "vless", "vmess", "trojan", "hysteria2", "anytls", "mieru", "shadowquic", "tuic", "tuic-v4", "tuic-v5", "naive":
 		return true
 	default:
 		return false

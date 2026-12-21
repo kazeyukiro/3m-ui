@@ -777,7 +777,7 @@ func mapMihomoTypeToSingbox(t string) string {
 		return "hysteria2"
 	case "socks", "socks5":
 		return "socks"
-	case "mieru", "sudoku", "shadowquic", "trusttunnel":
+	case "mieru", "sudoku", "shadowquic", "trusttunnel", "naive":
 		// No stable 1:1 outbound in stock sing-box for these panel types.
 		// NOTE: snell DOES have a native sing-box outbound — it falls through
 		// the default branch and is handled by the snell case above (P2-2).

@@ -44,6 +44,9 @@ func SeedQuickConfig(protocol string) map[string]interface{} {
 	case "snell":
 		cfg["version"] = 4
 	case "shadowquic":
+	case "naive":
+		// Naive listener docs: tcp = HTTPS (HTTP/2, HTTP/1.1), udp = QUIC (HTTP/3).
+		cfg["network"] = []string{"tcp", "udp"}
 	case "tuic-v4":
 		// Wiki inbound tuic-v4: token list + TLS (cert/token filled by autofill).
 		// Do NOT set token: [] — empty slice is truthy in compile and yields broken auth.

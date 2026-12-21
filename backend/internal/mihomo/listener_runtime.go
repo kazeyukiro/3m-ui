@@ -40,6 +40,7 @@ type runtimeListener struct {
 	UDP       bool           `yaml:"udp"`
 	Transport string         `yaml:"transport"`
 	KcpTun    map[string]any `yaml:"kcp-tun"`
+	Network   []string       `yaml:"network"`
 }
 
 type runtimeConnection struct {
@@ -72,6 +73,18 @@ func (l runtimeListener) endpoints() ([]RuntimeEndpoint, error) {
 		}
 		if l.UDP {
 			networks = append(networks, "udp")
+		}
+	case "naive":
+		networks = nil
+		for _, n := range l.Network {
+			switch strings.ToLower(strings.TrimSpace(n)) {
+			case "tcp", "udp":
+				networks = append(networks, strings.ToLower(strings.TrimSpace(n)))
+			}
+		}
+		if len(networks) == 0 {
+			// Documented default: tcp only.
+			networks = []string{"tcp"}
 		}
 	case "snell", "vmess", "vless", "trojan", "anytls", "sudoku", "trusttunnel":
 	default:

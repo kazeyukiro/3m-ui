@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/curve25519"
 	"gopkg.in/yaml.v3"
 
+	"github.com/kazeyukiro/3m-ui/backend/internal/certutil"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"github.com/kazeyukiro/3m-ui/backend/internal/export"
 	"github.com/kazeyukiro/3m-ui/backend/internal/netutil"
@@ -881,6 +882,79 @@ func (TrustTunnelCompiler) BuildShare(in ShareInput) (Share, error) {
 		return Share{}, err
 	}
 	return Share{ClientYAML: yamlOut}, nil
+}
+
+// --- Naive https://kazeyukiro.github.io/MetaDocs-preview/config/proxies/naive/ ---
+
+// naiveShareNetworks reports which transports the listener enables. An empty
+// network list means the documented default: tcp only.
+func naiveShareNetworks(cfg map[string]interface{}) (hasTCP, hasUDP bool) {
+	nets := naiveNetworkList(cfg["network"])
+	if len(nets) == 0 {
+		return true, false
+	}
+	for _, n := range nets {
+		switch n {
+		case "tcp":
+			hasTCP = true
+		case "udp":
+			hasUDP = true
+		}
+	}
+	return hasTCP, hasUDP
+}
+
+func (NaiveCompiler) BuildShare(in ShareInput) (Share, error) {
+	host, port, err := shareHostPort(in.Node, "")
+	if err != nil {
+		return Share{}, err
+	}
+	cfg := in.Node.Generic
+	if cfg == nil {
+		cfg = map[string]interface{}{}
+	}
+	username := strings.TrimSpace(in.User.Username)
+	password := strings.TrimSpace(in.User.Password)
+	if username == "" || password == "" {
+		return Share{}, fmt.Errorf("naive share requires username and password")
+	}
+	p := map[string]interface{}{
+		"name":     in.Node.Name,
+		"type":     "naive",
+		"server":   host,
+		"port":     portValue(port),
+		"username": username,
+		"password": password,
+	}
+	// Client `protocol` defaults to https; `quic` for a udp-only listener and
+	// `http` for a tcp-only listener without certificate/private-key
+	// (plaintext HTTP/1.1, documented listener behaviour).
+	hasTCP, hasUDP := naiveShareNetworks(cfg)
+	certPEM := strings.TrimSpace(in.Node.Certificate)
+	if certPEM == "" {
+		certPEM = resolveShareCertPEM(cfg)
+	}
+	hasTLS := strings.Contains(certPEM, "BEGIN CERTIFICATE")
+	switch {
+	case hasUDP && !hasTCP:
+		p["protocol"] = "quic"
+	case !hasTLS:
+		p["protocol"] = "http"
+	}
+	if hasTLS && certutil.InspectChainPEM([]byte(certPEM)).SelfSigned {
+		// Documented `ca`: PEM content that replaces the trust root. Mirrors
+		// the self-signed server certificate so clients can verify it without
+		// inventing client fields the proxy docs do not list.
+		p["ca"] = certPEM
+	}
+	if sni, _ := resolveShareTLS(in, strOr(strings.TrimSpace(in.Node.AccessSNI), strFrom(cfg, "sni")), host, false); sni != "" && p["protocol"] != "http" {
+		p["sni"] = sni
+	}
+	raw, err := yaml.Marshal(map[string]interface{}{"proxies": []map[string]interface{}{p}})
+	if err != nil {
+		return Share{}, err
+	}
+	return Share{ClientYAML: string(raw)}, nil
 }
 
 // --- TUIC (inbound type is always "tuic"; v4=token, v5=uuid+password) ---

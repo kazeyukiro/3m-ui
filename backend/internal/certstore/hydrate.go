@@ -87,7 +87,7 @@ func HydrateListenersFromDisk(db *gorm.DB) {
 func protocolSupportsCertField(protocol string) bool {
 	switch protocol {
 	case "vmess", "vless", "trojan", "hysteria2",
-		"tuic", "tuic-v4", "tuic-v5", "anytls", "trusttunnel":
+		"tuic", "tuic-v4", "tuic-v5", "anytls", "trusttunnel", "naive":
 		return true
 	default:
 		return false

@@ -14,6 +14,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/certutil"
 	"github.com/kazeyukiro/3m-ui/backend/internal/credentials"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
+	dbconfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"golang.org/x/crypto/curve25519"
 )
 
@@ -42,7 +43,7 @@ func AutofillListenerDefaults(l *models.Listener) error {
 	case "hysteria2", "anytls", "mieru":
 		// map form users (username -> password)
 		autofillUsersMap(cfg)
-	case "trojan", "trusttunnel":
+	case "trojan", "trusttunnel", "naive":
 		// array form users [{username, password}]
 		autofillUsersArray(cfg)
 	case "tuic", "tuic-v4", "tuic-v5":
@@ -694,6 +695,11 @@ func protocolNeedsServerCertificate(proto string, cfg map[string]interface{}) bo
 	}
 	if _, ok := cfg["tlsmirror-config"]; ok {
 		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(proto), "naive") {
+		// Naive: udp (QUIC) requires TLS material; tcp-only may omit the pair
+		// for plaintext HTTP/1.1 on trusted networks (listener docs).
+		return dbconfig.NaiveListenerHasUDP(cfg)
 	}
 	switch strings.ToLower(strings.TrimSpace(proto)) {
 	case "hysteria2", "anytls", "tuic", "tuic-v4", "tuic-v5", "trusttunnel", "trojan", "vless", "vmess":

@@ -158,7 +158,7 @@ func normalizeListenerUsers(protocol string, options map[string]interface{}) {
 			delete(row, "flow")
 		case "vless":
 			delete(row, "alterId")
-		case "trojan", "shadowquic", "trusttunnel":
+		case "trojan", "shadowquic", "trusttunnel", "naive":
 			delete(row, "uuid")
 			delete(row, "flow")
 			delete(row, "alterId")

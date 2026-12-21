@@ -384,6 +384,8 @@ func validateProtocolSpecific(proto string, cfg map[string]interface{}) error {
 				}
 			}
 		}
+	case "naive":
+		return mihomoConfig.ValidateNaiveListenerConfig(cfg)
 	}
 	return nil
 }

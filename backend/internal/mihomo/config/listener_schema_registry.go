@@ -242,6 +242,15 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 		Protocol: "trusttunnel",
 		Fields:   listenerFields("users", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "network", "congestion-controller", "bbr-profile"),
 	},
+	// Naive: https://kazeyukiro.github.io/MetaDocs-preview/config/inbound/listeners/naive/
+	"naive": {
+		Protocol: "naive",
+		Fields: listenerFields(
+			"users", "network", "certificate", "private-key",
+			"client-auth-type", "client-auth-cert", "ech-key",
+			"congestion-controller", "cwnd", "bbr-profile",
+		),
+	},
 }
 
 func GetMihomoListenerSchema(protocol string) (ListenerSchema, bool) {

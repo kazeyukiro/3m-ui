@@ -264,6 +264,75 @@ func (TrustTunnelCompiler) Compile(in CompileInput) (map[string]interface{}, err
 	return m, nil
 }
 
+type NaiveCompiler struct{}
+
+func (NaiveCompiler) Kind() string { return "naive" }
+func (NaiveCompiler) Capability() ProtocolCapability {
+	return ProtocolCapability{
+		Kind:  "naive",
+		Label: "Naive",
+		Fields: []FieldCapability{
+			{Path: "network", Label: "Network", Type: FieldStringList, Options: []string{"tcp", "udp"}, Description: "Default tcp only. tcp = HTTPS (HTTP/2, HTTP/1.1); udp = QUIC (HTTP/3)."},
+			{Path: "certificate", Label: "Certificate", Type: FieldText, Advanced: true, Description: "TLS certificate PEM or file path. tcp-only may omit it for plaintext HTTP/1.1 on trusted networks."},
+			{Path: "private-key", Label: "Private Key", Type: FieldSecret, Advanced: true, Description: "TLS private key PEM or file path."},
+			{Path: "client-auth-type", Label: "Client Auth Type", Type: FieldString, Advanced: true, Options: []string{"", "request", "require-any", "verify-if-given", "require-and-verify"}},
+			{Path: "client-auth-cert", Label: "Client Auth Cert", Type: FieldText, Advanced: true},
+			{Path: "ech-key", Label: "ECH Key", Type: FieldText, Advanced: true},
+			{Path: "congestion-controller", Label: "Congestion Control", Type: FieldString, Advanced: true, Options: []string{"cubic", "new_reno", "bbr_meta_v1", "bbr_meta_v2", "bbr"}, Description: "QUIC only."},
+			{Path: "cwnd", Label: "CWND", Type: FieldInteger, Advanced: true, Description: "Initial congestion window in packets; 0 uses the default 32."},
+			{Path: "bbr-profile", Label: "BBR Profile", Type: FieldString, Advanced: true, Options: []string{"standard", "conservative", "aggressive"}, Description: "Only for bbr / bbr_meta_v2."},
+		},
+		UserFields: []FieldCapability{
+			{Path: "username", Label: "Username", Type: FieldString, Required: true},
+			{Path: "password", Label: "Password", Type: FieldSecret, Required: true},
+		},
+		Features: []string{"tcp", "udp"},
+	}
+}
+func (NaiveCompiler) Compile(in CompileInput) (map[string]interface{}, error) {
+	m := baseMap(in)
+	copyConfigPassthrough(m, in.Config, managedKeys())
+	// clientOnlyListenerKey drops "network" because for stream protocols it is a
+	// client transport field. On a Naive listener it is a documented listener
+	// field (tcp = HTTPS, udp = QUIC), so restore it from the listener config.
+	if raw, ok := in.Config["network"]; ok && raw != nil {
+		if nets := naiveNetworkList(raw); len(nets) > 0 {
+			m["network"] = nets
+		}
+	}
+	// Naive uses array-form users: [{username, password}].
+	users := asUsersArray(in.Config, in.Users, "password", in.HasCredentialState)
+	if len(users) > 0 {
+		m["users"] = users
+	}
+	return m, nil
+}
+
+func naiveNetworkList(raw interface{}) []string {
+	var out []string
+	add := func(s string) {
+		s = strings.ToLower(strings.TrimSpace(s))
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	switch v := raw.(type) {
+	case []string:
+		for _, item := range v {
+			add(item)
+		}
+	case []interface{}:
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				add(s)
+			}
+		}
+	case string:
+		add(v)
+	}
+	return out
+}
+
 type AnyTLSCompiler struct{}
 
 func (AnyTLSCompiler) Kind() string { return "anytls" }
