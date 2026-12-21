@@ -569,6 +569,83 @@ func TestParseSUI_Shadowsocks16Password(t *testing.T) {
 	}
 }
 
+// A sing-box/s-ui naive inbound must migrate to a Mihomo naive listener, not
+// be downgraded to plain http (which silently drops TLS/QUIC and per-user
+// credentials). The network and QUIC congestion control map to the documented
+// Mihomo fields, and a placeholder users array is kept so the listener passes
+// validation at config-generation time.
+func TestParseSUI_Naive(t *testing.T) {
+	raw := suiMinimalDB(t, "naive",
+		map[string]interface{}{
+			"listen": "0.0.0.0", "listen_port": 443,
+			"network": "udp", "quic_congestion_control": "bbr2",
+		},
+		map[string]interface{}{
+			"naive": map[string]interface{}{"username": "alice", "password": "naive-secret"},
+		}, "[1]")
+	snap, err := Parse(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Users) != 1 || len(snap.Nodes) != 1 || len(snap.Bindings) != 1 {
+		t.Fatalf("users/nodes/bindings = %d/%d/%d", len(snap.Users), len(snap.Nodes), len(snap.Bindings))
+	}
+	if len(snap.Skipped) != 0 {
+		t.Fatalf("naive inbound must not be skipped: %v", snap.Skipped)
+	}
+	node := snap.Nodes[0]
+	if node.Protocol != "naive" || node.SourceProtocol != "naive" || node.Port != "443" {
+		t.Fatalf("node = %+v", node)
+	}
+	var cfg map[string]interface{}
+	if err := json.Unmarshal([]byte(node.Config), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if nets, ok := cfg["network"].([]interface{}); !ok || len(nets) != 1 || nets[0] != "udp" {
+		t.Fatalf("network must be [udp], got %#v", cfg["network"])
+	}
+	if cfg["congestion-controller"] != "bbr_meta_v2" {
+		t.Fatalf("congestion-controller = %#v, want bbr_meta_v2", cfg["congestion-controller"])
+	}
+	if users, ok := cfg["users"].([]interface{}); !ok || len(users) != 1 {
+		t.Fatalf("naive stored config must keep a placeholder users array: %s", node.Config)
+	}
+	// s-ui naive creds are keyed by username/password; the password is migrated
+	// into the panel user and injected from bindings at generation time.
+	if snap.Users[0].Password != "naive-secret" {
+		t.Fatalf("naive password lost: %+v", snap.Users[0])
+	}
+	if snap.Users[0].Username != "c1" {
+		t.Fatalf("naive username should be the client name, got %q", snap.Users[0].Username)
+	}
+}
+
+// When the source network is absent, sing-box defaults to all transports;
+// Mihomo must emit both tcp and udp to preserve that behaviour. An empty or
+// unknown congestion value must be dropped so Mihomo's default applies.
+func TestParseSUI_NaiveDefaults(t *testing.T) {
+	raw := suiMinimalDB(t, "naive",
+		map[string]interface{}{"listen": "::", "listen_port": 8443},
+		map[string]interface{}{
+			"naive": map[string]interface{}{"username": "bob", "password": "pw"},
+		}, "[1]")
+	snap, err := Parse(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]interface{}
+	if err := json.Unmarshal([]byte(snap.Nodes[0].Config), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	nets, ok := cfg["network"].([]interface{})
+	if !ok || len(nets) != 2 || nets[0] != "tcp" || nets[1] != "udp" {
+		t.Fatalf("missing network must map to [tcp udp], got %#v", cfg["network"])
+	}
+	if _, present := cfg["congestion-controller"]; present {
+		t.Fatalf("empty congestion control must be dropped: %#v", cfg["congestion-controller"])
+	}
+}
+
 // ---------- containers & guards ----------
 
 func TestParseZipAndSelfGuard(t *testing.T) {

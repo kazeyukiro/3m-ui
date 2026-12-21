@@ -50,7 +50,7 @@ func parseSUI(db *sql.DB, s schema) (*Snapshot, error) {
 		tls := tlsByID[tlsID]
 		cfg, notes := suiInboundConfig(proto, srcType, opts, tls)
 
-		encoded, err := encodeConfig(cfg)
+		encoded, err := encodeConfig(cfg, proto == "naive")
 		if err != nil {
 			notes = append(notes, "listener config could not be encoded: "+err.Error())
 			encoded = ""
@@ -329,6 +329,26 @@ func suiInboundConfig(proto, srcType string, opts, tls map[string]interface{}) (
 		notes = append(notes, "HTTPUpgrade transport has no exact listener equivalent; review manually")
 	}
 
+	if proto == "naive" {
+		// sing-box naive network is a single string ("tcp"/"udp"/"all");
+		// Mihomo uses a list. sing-box defaults to all transports, so keep
+		// both when the source omitted the field.
+		cfg["network"] = suiNaiveNetwork(opts["network"])
+		if cc := suiNaiveCongestion(opts["quic_congestion_control"]); cc != "" {
+			cfg["congestion-controller"] = cc
+		}
+		// The panel injects bound users at compile time, but the naive
+		// semantic validator requires a users array in the stored config.
+		// Mirror the panel's own autofill (default user + random password) so
+		// an unbound migrated listener still validates; bindings override it.
+		pw, err := newToken(16)
+		if err != nil {
+			pw = "migrated-naive"
+		}
+		cfg["users"] = []interface{}{map[string]interface{}{"username": "client", "password": pw}}
+		notes = append(notes, "Naive TLS certificate/key are stored as file paths in the source panel and were not imported; the panel self-signs on enable when QUIC is enabled")
+	}
+
 	if tls != nil {
 		reality := nestedObject(tls, "reality")
 		if reality != nil && truthy(reality["enabled"]) && protoSupports(proto, "reality-config") {
@@ -396,6 +416,52 @@ func suiInboundConfig(proto, srcType string, opts, tls map[string]interface{}) (
 		}
 	}
 	return cfg, notes
+}
+
+// suiNaiveNetwork maps the sing-box naive `network` field to Mihomo's list
+// form. sing-box stores a single string ("tcp" or "udp") and defaults to all;
+// Mihomo stores a list and defaults to tcp only. A missing/empty source value
+// is therefore mapped to both transports to preserve the source behaviour.
+func suiNaiveNetwork(raw interface{}) []string {
+	switch v := raw.(type) {
+	case string:
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "tcp":
+			return []string{"tcp"}
+		case "udp":
+			return []string{"udp"}
+		}
+	case []interface{}:
+		out := make([]string, 0, len(v))
+		for _, item := range v {
+			s := strings.ToLower(strings.TrimSpace(fmt.Sprint(item)))
+			if s == "tcp" || s == "udp" {
+				out = append(out, s)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return []string{"tcp", "udp"}
+}
+
+// suiNaiveCongestion maps sing-box naive quic_congestion_control values to
+// Mihomo's congestion-controller values. Empty or unknown values are dropped
+// so Mihomo's own default applies.
+func suiNaiveCongestion(raw interface{}) string {
+	switch strings.ToLower(strings.TrimSpace(fmt.Sprint(raw))) {
+	case "bbr":
+		return "bbr"
+	case "cubic":
+		return "cubic"
+	case "reno":
+		return "new_reno"
+	case "bbr2":
+		return "bbr_meta_v2"
+	default:
+		return ""
+	}
 }
 
 func protoSupportsPath(protocol string) bool {

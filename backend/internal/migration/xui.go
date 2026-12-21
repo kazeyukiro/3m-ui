@@ -62,7 +62,7 @@ func parseXUI(db *sql.DB, s schema) (*Snapshot, error) {
 		}
 		cfg, notes := xuiStreamConfig(proto, srcProto, stream, settings)
 
-		encoded, err := encodeConfig(cfg)
+		encoded, err := encodeConfig(cfg, proto == "naive")
 		if err != nil {
 			notes = append(notes, "listener config could not be encoded: "+err.Error())
 			encoded = ""

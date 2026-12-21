@@ -298,7 +298,10 @@ func protocolMap(src string) (string, bool) {
 		// mixed inbounds accept both HTTP and SOCKS; only the SOCKS side maps.
 		return "socks", true
 	case "naive":
-		return "http", true
+		// sing-box/s-ui naive is a first-class Mihomo listener (users array,
+		// tcp=HTTPS and udp=QUIC, TLS). Map it to naive, not plain http: the
+		// latter silently discards TLS/QUIC and per-user credentials.
+		return "naive", true
 	default:
 		return strings.ToLower(strings.TrimSpace(src)), false
 	}
@@ -310,11 +313,18 @@ func protocolMap(src string) (string, bool) {
 // such as the shadowsocks password, and the vless flow) are legitimate schema
 // fields and must survive. Schema validation happens at the API boundary to
 // keep this package free of any dependency on the config generator.
-func encodeConfig(cfg map[string]interface{}) (string, error) {
+//
+// Naive is the exception: its semantic validator requires a non-empty users
+// array in the stored config, so callers that mapped a naive inbound pass
+// keepUsers=true and supply a placeholder users array (bound credentials
+// still override it during config generation).
+func encodeConfig(cfg map[string]interface{}, keepUsers bool) (string, error) {
 	if len(cfg) == 0 {
 		return "", nil
 	}
-	delete(cfg, "users")
+	if !keepUsers {
+		delete(cfg, "users")
+	}
 	encoded, err := json.Marshal(cfg)
 	if err != nil {
 		return "", err
