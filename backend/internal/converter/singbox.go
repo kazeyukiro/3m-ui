@@ -560,6 +560,49 @@ func mihomoProxyToSingbox(p map[string]interface{}) (map[string]interface{}, str
 				ob["obfs_host"] = host
 			}
 		}
+	case "naive":
+		// sing-box 官方 naive outbound (configuration/outbound/naive) 的字段：
+		// username / password / quic / quic_congestion_control / tls。
+		// 面板的 Mihomo naive proxy 用 protocol: https|http|quic 表示传输，
+		// sni 表示服务器名，ca 表示自签证书 PEM。
+		//
+		// 真机 sing-box check 验证：naive outbound 强制要求 TLS enabled=true，
+		// tls.enabled=false / 空 tls / 无 tls 一律 FATAL "TLS required"。因此
+		// Mihomo 的明文 protocol:http 节点在 sing-box 里无法表达，跳过导出，
+		// 避免生成被内核拒绝的整份订阅。
+		protocol := strings.ToLower(strings.TrimSpace(firstString(p["protocol"])))
+		if protocol == "http" {
+			return nil, ""
+		}
+		if u, ok := p["username"].(string); ok {
+			ob["username"] = u
+		}
+		if pw, ok := p["password"].(string); ok {
+			ob["password"] = pw
+		}
+		// protocol 缺省为 https（HTTPS/HTTP2 隧道）；quic 时切换 QUIC。
+		if protocol == "quic" {
+			ob["quic"] = true
+			// quic_congestion_control 仅在 QUIC 下有意义，且只接受闭集取值。
+			// Mihomo 值 bbr_meta_v2/new_reno 对应 sing-box 的 bbr2/reno。
+			if cc := singboxNaiveCongestion(firstString(p["congestion-controller"])); cc != "" {
+				ob["quic_congestion_control"] = cc
+			}
+		}
+		// naive 的 tls 只支持 server_name / certificate / certificate_path / ech。
+		// 绝不能套用通用 buildSingboxTLS（会输出 alpn/utls/reality/insecure 等
+		// naive 不支持的字段，导致 sing-box 以 unknown field 拒绝整份订阅）。
+		tlsObj := map[string]interface{}{"enabled": true}
+		if sni := strings.TrimSpace(firstString(p["sni"])); sni != "" {
+			tlsObj["server_name"] = sni
+		}
+		if ca := p["ca"]; ca != nil {
+			// 自签证书作为信任根写入出站 tls.certificate（PEM 字符串）。
+			if pem, ok := ca.(string); ok && strings.Contains(pem, "BEGIN CERTIFICATE") {
+				tlsObj["certificate"] = pem
+			}
+		}
+		ob["tls"] = tlsObj
 	case "socks5", "socks":
 		ob["type"] = "socks"
 		if u, ok := p["username"].(string); ok {
@@ -684,6 +727,25 @@ func singboxSnellMode(mode string) bool {
 	return false
 }
 
+// singboxNaiveCongestion 把 Mihomo naive 的 congestion-controller 映射到
+// sing-box naive outbound 的 quic_congestion_control 闭集
+// {bbr, bbr2, cubic, reno}（官方文档，默认 cubic）。Mihomo 的 new_reno /
+// bbr_meta_v2 分别对应 sing-box 的 reno / bbr2；未知值返回空以使用默认。
+func singboxNaiveCongestion(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "bbr":
+		return "bbr"
+	case "bbr2", "bbr_meta_v2":
+		return "bbr2"
+	case "cubic":
+		return "cubic"
+	case "reno", "new_reno":
+		return "reno"
+	default:
+		return ""
+	}
+}
+
 func needsSingboxTLS(typ string, p map[string]interface{}) bool {
 	switch typ {
 	case "tuic", "hysteria2", "anytls", "trojan":
@@ -777,10 +839,12 @@ func mapMihomoTypeToSingbox(t string) string {
 		return "hysteria2"
 	case "socks", "socks5":
 		return "socks"
-	case "mieru", "sudoku", "shadowquic", "trusttunnel", "naive":
+	case "mieru", "sudoku", "shadowquic", "trusttunnel":
 		// No stable 1:1 outbound in stock sing-box for these panel types.
 		// NOTE: snell DOES have a native sing-box outbound — it falls through
 		// the default branch and is handled by the snell case above (P2-2).
+		// NOTE: naive also has a native sing-box outbound (type "naive",
+		// configuration/outbound/naive) and is handled by the default branch.
 		return ""
 	default:
 		return lower

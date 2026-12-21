@@ -738,6 +738,12 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			p := makeProxy(suffix)
 			p["username"] = username
 			p["password"] = password
+			// QUIC congestion control is part of the documented naive proxy
+			// schema; carry it so client exports (notably sing-box's naive
+			// outbound quic_congestion_control) can honour it.
+			if cc, ok := opts["congestion-controller"].(string); ok && strings.TrimSpace(cc) != "" {
+				p["congestion-controller"] = cc
+			}
 			if naiveProto != "" {
 				p["protocol"] = naiveProto
 			}
