@@ -21,7 +21,7 @@
 
 | 類別 | 能力 |
 |------|------|
-| **節點** | 協定註冊表驅動的 Listener：VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC（v4 / v5）/ AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / Naive / HTTP / SOCKS 等；Reality（含目標探測）、TLS 自簽、mTLS 用戶端憑證、一鍵批次憑證、**流量倍率**、傳輸層欄位互斥校驗 |
+| **節點** | 協定註冊表驅動的 Listener：VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC（v4 / v5）/ AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS 等；Reality（含目標探測）、TLS 自簽、mTLS 用戶端憑證、一鍵批次憑證、**流量倍率**、傳輸層欄位互斥校驗 |
 | **使用者與流量** | **一鍵建立**（隨機使用者名稱/密碼/UUID，可選綁定全部節點）、綁定節點、流量限額、**按節點分別計量**（計費 = 實際 × 節點倍率）、到期、IP/訂閱拉取限制、首次使用起算、週期續期/重置、群組標籤、外部訂閱合併、批次操作、訂閱 Token；**流量歷史趨勢圖**、上傳/下載即時速率、按使用者或全域清理歷史、可設定保留天數 |
 | **訂閱** | UA 自動識別 Clash/Mihomo YAML、v2ray Base64（`?target=v2ray` 始終 Base64）、sing-box JSON；可選 `?target=`；HTML 訂閱頁（含流量趨勢卡片）；TUIC/HY2 分享鏈含 SNI/`allow_insecure` 等用戶端參數 |
 | **設定** | 產生 → 校驗 → 套用 分離；失敗時回滾上一份 `config.yaml` |

@@ -21,7 +21,7 @@
 
 | 구분 | 기능 |
 |------|------|
-| **노드** | 프로토콜 레지스트리 기반 Listener: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC(v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / Naive / HTTP / SOCKS 등; Reality(대상 스캔 포함), TLS 자체 서명, mTLS 클라이언트 인증서, 원클릭 일괄 인증서, **트래픽 배율**, 전송 계층 필드 상호 배타 검증 |
+| **노드** | 프로토콜 레지스트리 기반 Listener: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC(v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS 등; Reality(대상 스캔 포함), TLS 자체 서명, mTLS 클라이언트 인증서, 원클릭 일괄 인증서, **트래픽 배율**, 전송 계층 필드 상호 배타 검증 |
 | **사용자 및 트래픽** | **원클릭 생성**(임의 사용자 이름/비밀번호/UUID, 모든 노드 바인딩 선택 가능), 노드 바인딩, 트래픽 한도, **노드별 개별 계량**(과금 = 실제 × 노드 배율), 만료, IP/구독 요청 제한, 최초 사용 시점부터 계산, 주기 갱신/초기화, 그룹 태그, 외부 구독 병합, 일괄 작업, 구독 Token; **트래픽 기록 차트**, 실시간 업로드/다운로드 속도, 사용자별/전체 기록 정리, 보존 일수 설정 |
 | **구독** | UA 자동 감지 — Clash/Mihomo YAML, v2ray Base64(`?target=v2ray`는 항상 Base64), sing-box JSON; 선택적 `?target=`; HTML 구독 페이지(트래픽 추세 카드 포함); TUIC/HY2 공유 링크에 SNI/`allow_insecure` 등 클라이언트 매개변수 포함 |
 | **설정** | 생성 → 검증 → 적용 분리; 실패 시 이전 `config.yaml`로 롤백 |

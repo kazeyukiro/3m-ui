@@ -21,7 +21,7 @@
 
 | Area | Kemampuan |
 |------|-----------|
-| **Node** | Listener berbasis registri protokol: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC (v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / Naive / HTTP / SOCKS dan lainnya; Reality (dengan pemindaian target), TLS self-signed, sertifikat klien mTLS, sertifikat batch sekali klik, **pengali lalu lintas**, validasi eksklusivitas bidang transport |
+| **Node** | Listener berbasis registri protokol: VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC (v4 / v5) / AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS dan lainnya; Reality (dengan pemindaian target), TLS self-signed, sertifikat klien mTLS, sertifikat batch sekali klik, **pengali lalu lintas**, validasi eksklusivitas bidang transport |
 | **Pengguna & lalu lintas** | **Buat sekali klik** (nama pengguna/kata sandi/UUID acak, opsional ikat semua node), ikat node, kuota lalu lintas, **pengukuran per node** (tagihan = aktual × pengali node), kedaluwarsa, batas IP/permintaan langganan, mulai dihitung dari pemakaian pertama, perpanjangan/reset berkala, tag grup, penggabungan langganan eksternal, tindakan massal, Token langganan; **grafik riwayat lalu lintas**, kecepatan unggah/unduh waktu nyata, pembersihan riwayat per pengguna atau global, hari retensi yang dapat diatur |
 | **Langganan** | Deteksi otomatis UA untuk Clash/Mihomo YAML, v2ray Base64 (`?target=v2ray` selalu Base64), sing-box JSON; `?target=` opsional; halaman HTML langganan (dengan kartu tren lalu lintas); tautan berbagi TUIC/HY2 menyertakan SNI/`allow_insecure` dan parameter klien lain |
 | **Konfigurasi** | Buat → validasi → terapkan terpisah; kembali ke `config.yaml` sebelumnya bila gagal |

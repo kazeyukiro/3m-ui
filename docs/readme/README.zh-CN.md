@@ -21,9 +21,9 @@
 
 | 类别 | 能力 |
 |------|------|
-| **节点** | 协议注册表驱动的 Listener：VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC（v4 / v5）/ AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / Naive / HTTP / SOCKS 等；Reality（含目标探测）、TLS 自签、mTLS 客户端证书、一键批量证书、**流量倍率**、传输层字段互斥校验 |
+| **节点** | 协议注册表驱动的 Listener：VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC（v4 / v5）/ AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS 等；Reality（含目标探测）、TLS 自签、mTLS 客户端证书、一键批量证书、**流量倍率**、传输层字段互斥校验 |
 | **用户与流量** | **一键创建**（随机用户名/密码/UUID，可选绑定全部节点）、绑定节点、流量限额、**按节点分别计量**（计费 = 实际 × 节点倍率）、到期、IP/订阅拉取限制、首次使用起算、周期续期/重置、分组标签、外部订阅合并、批量操作、订阅 Token；**流量历史趋势图**、上传/下载实时速率、按用户或全局清理历史、可配置保留天数 |
-| **订阅** | UA 自动识别 Clash/Mihomo YAML、v2ray Base64（`?target=v2ray` 始终 Base64）、sing-box JSON（含 Naive outbound）；可选 `?target=`；HTML 订阅页（含流量趋势卡片）；TUIC/HY2 分享链含 SNI/`allow_insecure` 等客户端参数 |
+| **订阅** | UA 自动识别 Clash/Mihomo YAML、v2ray Base64（`?target=v2ray` 始终 Base64）、sing-box JSON；可选 `?target=`；HTML 订阅页（含流量趋势卡片）；TUIC/HY2 分享链含 SNI/`allow_insecure` 等客户端参数 |
 | **配置** | 生成 → 校验 → 应用 分离；失败回滚上一份 `config.yaml` |
 | **Telegram** | 告警与管理命令（需 Token + Chat ID） |
 | **多机** | 登记远程面板、健康检查、同步节点镜像、合并订阅；**按名称选择本机节点推送**到远程（默认禁用，可改名/端口）；远端 API Token 经凭据密钥加密存储 |
@@ -202,20 +202,6 @@ CGO_ENABLED=0 go build -tags sqlite_modernc -trimpath -ldflags='-s -w' -o ../3m-
 JWT / 凭据密钥由首次初始化随机生成（各 32 字节十六进制）；如自行填写，请使用独立随机值（≥ 32 字节），不要使用文档示例。更换凭据密钥后，已加密保存的远端集群 Token 需要重新登录。
 
 首次初始化会生成 32 位十六进制的 `server.web_path`，省略前缀访问根路径返回 404；可在配置中修改或设为空字符串以恢复根路径。面板端口可用 `3m-ui config port <端口>` 修改；启用面板 HTTPS 后，实际监听端口由面板 SSL 设置控制，应在面板「系统设置 → SSL」中调整。新建节点默认随机填写 10000～60000 的监听端口（轻量抽样并避开已加载节点端口；支持倒序范围），可手动修改或点击「随机端口」。
-
-### Naive 入站与订阅
-
-Naive 是基于 Chromium/Cronet 的 HTTP/QUIC 隧道协议。面板支持创建 Naive listener、为客户端导出 Mihomo / sing-box 订阅，并从 s-ui / sing-box 备份迁移 Naive 入站。
-
-| 项目 | 说明 |
-|------|------|
-| **内核要求** | Naive listener 需要带 Naive 支持的内核构建；项目默认分发的稳定版 Mihomo `v1.19.35` **不含** Naive 实现，需使用支持 Naive 的构建（如 MetaCubeX/mihomo `Prerelease-Alpha`），并通过环境变量 `THREE_M_UI_MIHOMO_BINARY` 指定外部内核路径 |
-| **传输与 TLS** | `network: ["tcp"]` 提供 HTTPS（HTTP/2、HTTP/1.1）；`["udp"]` 提供 QUIC（HTTP/3），启用 udp 必须提供证书与私钥；纯 tcp 可省略证书走明文 HTTP/1.1（仅限可信网络） |
-| **自签证书** | 面板生成的自签证书有效期为 **365 天**。Chromium 系客户端（Mihomo / sing-box 的 Naive 实现基于 Cronet）会拒绝有效期超过 398 天的证书，报 `cert validity too long`，因此不使用多年期自签证书 |
-| **sing-box 订阅** | Naive 节点导出为 sing-box 原生 `naive` outbound（含 `username`/`password`、`quic`、`quic_congestion_control` 以及仅 `server_name`/`certificate` 的受限 TLS 字段）；客户端需使用带 `with_naive_outbound` 构建的 sing-box。sing-box 的 naive outbound 强制要求 TLS，明文 HTTP 模式无法表达，会从 sing-box 订阅中跳过 |
-| **迁移** | 从 s-ui / sing-box 备份迁移时保留原生 `naive` 类型（不再降级为 `http`），映射 `network` 与 `quic_congestion_control`；源面板证书以文件路径保存，不会导入，启用 QUIC 时由面板自签 |
-
-> 防火墙放行需与实际 `network` 一致：`tcp` 放行 TCP，`udp`（QUIC）放行 UDP。
 
 ---
 
