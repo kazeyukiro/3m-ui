@@ -15,7 +15,11 @@ import (
 )
 
 // SelfSignedValidity is how long panel-generated server certs remain valid.
-const SelfSignedValidity = 10 * 365 * 24 * time.Hour
+// Keep it at one year: Chromium-based clients (e.g. naive proxy via Cronet,
+// used by mihomo/sing-box) reject server certificates valid for more than
+// 398 days with "cert validity too long". A 365-day cert stays within that
+// limit while still avoiding overly frequent rotation.
+const SelfSignedValidity = 365 * 24 * time.Hour
 
 // GenerateSelfSigned creates a panel-tagged ECDSA P-256 self-signed certificate.
 // primary is used as CN (default localhost). extraHosts may include DNS names
