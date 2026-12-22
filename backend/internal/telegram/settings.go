@@ -90,13 +90,12 @@ func LoadSettings(db *gorm.DB) (Settings, error) {
 		return s, nil
 	}
 	var row models.PanelSetting
-	if err := db.Where("key = ?", settingKey).First(&row).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return s, nil
-		}
+	// Use Find (not First) so an absent settings row does not emit GORM's
+	// "record not found" log on every poll; zero primary key means "not set".
+	if err := db.Where("key = ?", settingKey).Limit(1).Find(&row).Error; err != nil {
 		return s, err
 	}
-	if strings.TrimSpace(row.Value) == "" {
+	if row.ID == 0 || strings.TrimSpace(row.Value) == "" {
 		return s, nil
 	}
 	if err := json.Unmarshal([]byte(row.Value), &s); err != nil {

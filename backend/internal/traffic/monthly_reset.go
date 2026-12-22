@@ -34,7 +34,12 @@ func maybeResetMonthlyTrafficAt(db *gorm.DB, now time.Time) {
 		return
 	}
 	var daySetting models.PanelSetting
-	if err := db.Where("key = ?", "traffic_reset_day").First(&daySetting).Error; err != nil {
+	// Find (not First) avoids GORM's "record not found" log on every collector
+	// tick when the optional reset-day setting has never been configured.
+	if err := db.Where("key = ?", "traffic_reset_day").Limit(1).Find(&daySetting).Error; err != nil {
+		return
+	}
+	if daySetting.ID == 0 {
 		return
 	}
 	day, err := strconv.Atoi(strings.TrimSpace(daySetting.Value))
