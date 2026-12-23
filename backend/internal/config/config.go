@@ -298,26 +298,118 @@ type SecurityConfig struct {
 	CORSOrigins   []string `yaml:"cors_origins"`
 }
 
+// requestScheme picks the external scheme from the request, honouring the
+// first value of X-Forwarded-Proto when a reverse proxy terminates TLS.
+func requestScheme(req *http.Request) string {
+	if req == nil {
+		return "http"
+	}
+	if req.TLS != nil {
+		return "https"
+	}
+	if proto := strings.TrimSpace(req.Header.Get("X-Forwarded-Proto")); proto != "" {
+		if i := strings.IndexByte(proto, ','); i >= 0 {
+			proto = proto[:i]
+		}
+		proto = strings.ToLower(strings.TrimSpace(proto))
+		if proto == "http" || proto == "https" {
+			return proto
+		}
+	}
+	return "http"
+}
+
+func sameHostName(a, b string) bool {
+	a = strings.Trim(strings.TrimSpace(a), "[]")
+	b = strings.Trim(strings.TrimSpace(b), "[]")
+	return a != "" && strings.EqualFold(a, b)
+}
+
+// NormalizePublicURL turns an operator-supplied public base URL into a
+// canonical scheme://host[:port][/path] string.
+//
+// It accepts a bare host or host:port (common when the panel is opened as
+// domain:port and the operator only types the domain) and infers the missing
+// scheme from the request. When the URL has no explicit port and targets the
+// same host the browser used, the request port is kept so links generated for
+// domain:port deployments stay reachable instead of silently dropping the
+// port. An explicit port or a different public host is left untouched.
+func NormalizePublicURL(raw string, req *http.Request) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	if strings.ContainsAny(raw, " \t\r\n") {
+		return "", fmt.Errorf("public_url must not contain whitespace")
+	}
+	scheme := requestScheme(req)
+	candidate := raw
+	if !strings.Contains(candidate, "://") {
+		candidate = scheme + "://" + candidate
+	}
+	u, err := url.Parse(candidate)
+	if err != nil || u.Host == "" || u.Hostname() == "" {
+		return "", fmt.Errorf("invalid public_url %q", raw)
+	}
+	uScheme := strings.ToLower(u.Scheme)
+	if uScheme != "http" && uScheme != "https" {
+		return "", fmt.Errorf("public_url scheme must be http or https")
+	}
+	host := u.Hostname()
+	port := u.Port()
+	if port == "" && req != nil {
+		if reqHost, reqPort, splitErr := net.SplitHostPort(strings.TrimSpace(req.Host)); splitErr == nil &&
+			reqPort != "" && sameHostName(reqHost, host) {
+			port = reqPort
+		}
+	}
+	if port != "" {
+		if p, convErr := strconv.Atoi(port); convErr != nil || p < 1 || p > 65535 {
+			return "", fmt.Errorf("invalid port in public_url %q", raw)
+		}
+	}
+	authority := host
+	if strings.Contains(host, ":") {
+		authority = "[" + host + "]"
+	}
+	if port != "" {
+		authority = net.JoinHostPort(host, port)
+	}
+	path := strings.TrimRight(u.EscapedPath(), "/")
+	return uScheme + "://" + authority + path, nil
+}
+
+// PublicBaseURL resolves the externally reachable base URL used for
+// subscription links, OAuth callbacks and generated client links.
+//
+// Precedence: PUBLIC_URL env → server.public_url → request host (with the
+// request scheme). The configured value is normalized so legacy or hand-edited
+// configs such as "example.com" or "example.com:8443" never yield scheme-less
+// links, and domain-only values inherit the port the panel is accessed on.
+func PublicBaseURL(cfg *Config, req *http.Request) string {
+	raw := strings.TrimSpace(os.Getenv("PUBLIC_URL"))
+	if raw == "" && cfg != nil {
+		raw = strings.TrimSpace(cfg.Server.PublicURL)
+	}
+	if raw == "" {
+		if req != nil && strings.TrimSpace(req.Host) != "" {
+			return requestScheme(req) + "://" + strings.TrimSpace(req.Host)
+		}
+		return "http://127.0.0.1:8080"
+	}
+	if normalized, err := NormalizePublicURL(raw, req); err == nil && normalized != "" {
+		return normalized
+	}
+	// Never emit a scheme-less URL even when an old config value is malformed.
+	if !strings.Contains(raw, "://") {
+		raw = requestScheme(req) + "://" + raw
+	}
+	return strings.TrimRight(raw, "/")
+}
+
 // GetSubscriptionURL builds a public subscription link without service dependencies.
 func GetSubscriptionURL(cfg *Config, req *http.Request, token string, target string) string {
-	var base string
-	if envURL := os.Getenv("PUBLIC_URL"); envURL != "" {
-		base = strings.TrimSpace(envURL)
-	} else if cfg != nil && cfg.Server.PublicURL != "" {
-		base = strings.TrimSpace(cfg.Server.PublicURL)
-	} else if req != nil && req.Host != "" {
-		scheme := "http"
-		if req.TLS != nil {
-			scheme = "https"
-		} else if proto := req.Header.Get("X-Forwarded-Proto"); strings.EqualFold(proto, "https") {
-			scheme = "https"
-		}
-		// req.Host already includes [ipv6]:port when applicable.
-		base = fmt.Sprintf("%s://%s", scheme, req.Host)
-	} else {
-		base = "http://127.0.0.1:8080"
-	}
-	base = strings.TrimSuffix(base, "/")
+	base := PublicBaseURL(cfg, req)
 	pathToken := url.PathEscape(token)
 	subBase := SubscriptionBasePath(cfg)
 	// When SubPort is set and PublicURL does not already include a non-panel port,

@@ -226,10 +226,7 @@ func formatUserUsage(lang string, u *models.ProxyUser) string {
 // server.public_url (env-overridden via ApplyEnvOverrides) or falls back to
 // localhost so the bot can resolve a URL outside any HTTP request context.
 func buildSubURL(token string) string {
-	base := "http://localhost:8080"
-	if config.GlobalConfig != nil && strings.TrimSpace(config.GlobalConfig.Server.PublicURL) != "" {
-		base = strings.TrimRight(strings.TrimSpace(config.GlobalConfig.Server.PublicURL), "/")
-	}
+	base := config.PublicBaseURL(config.GlobalConfig, nil)
 	subBase := "/api/v1/client/sub"
 	if config.GlobalConfig != nil {
 		subBase = config.SubscriptionBasePath(config.GlobalConfig)

@@ -1239,7 +1239,7 @@ export default {
     "panelListen": "监听地址",
     "panelListenHint": "留空监听所有网卡（含 IPv6）。仅反代可访问时填 127.0.0.1。",
     "panelPublicURL": "面板公网 URL",
-    "panelPublicURLHint": "面板公网完整 URL（含协议），用于订阅链接与 OAuth 回调。例如 https://panel.example.com 或 https://1.2.3.4 — 必须带 http:// 或 https://，不要末尾斜杠。",
+    "panelPublicURLHint": "面板公网完整 URL（含协议与端口），用于订阅链接与 OAuth 回调。例如 https://panel.example.com 或 http://panel.example.com:25555 — 非 80/443 端口请一并填写，不要末尾斜杠。",
     "title": "系统设置",
     "subtitle": "偏好与账户",
     "language": "界面语言",
@@ -1480,7 +1480,7 @@ export default {
     "listen_tlsHint": "HTTPS 监听，如 :443。",
     "cert_fileHint": "手动证书 PEM 路径（需在允许的目录内）。",
     "key_fileHint": "手动私钥 PEM 路径。",
-    "public_urlHint": "面板公网根 URL（OAuth 回调、订阅拼接等）。需含 https://。",
+    "public_urlHint": "面板公网根 URL（OAuth 回调、订阅拼接等）。需含 http:// 或 https://；使用域名+非默认端口时请写明端口，如 https://panel.example.com:8443。",
     "web_pathHint": "可选的隐藏路径前缀。首次安装时随机自动生成以隐藏面板入口；设为 \"\" 则从域名根路径提供服务。",
 
     "restoreAutoReload": "5 秒后自动刷新…",

@@ -493,10 +493,16 @@ func writeSubInfo(c *gin.Context, db *gorm.DB, tok string) {
 }
 
 // subRootURL is the panel's client API root (scheme://host<basePath>/api/v1/client/),
-// including the random "hidden entry" prefix when one is configured.
+// including the random "hidden entry" prefix when one is configured. It honours
+// server.public_url (normalized, including domain:port deployments) so links on
+// the subscription page match the subscription link shown in the panel.
 func subRootURL(c *gin.Context) string {
 	prefix := strings.TrimSuffix(c.GetHeader("X-Web-Path"), "/")
-	return requestScheme(c) + "://" + c.Request.Host + prefix + "/api/v1/client/"
+	base := strings.TrimRight(config.PublicBaseURL(config.GlobalConfig, c.Request), "/")
+	if prefix != "" && !strings.HasSuffix(base, prefix) {
+		base += prefix
+	}
+	return base + "/api/v1/client/"
 }
 
 // subBaseURL builds the canonical subscription URL for a token, including the
@@ -568,21 +574,4 @@ func writeSubHTML(c *gin.Context, db *gorm.DB, cfg *config.Config, pu models.Pro
 	c.Header("Content-Security-Policy", subpage.InlineScriptCSP(html))
 	c.Header("Cache-Control", "no-store")
 	c.Data(http.StatusOK, "text/html; charset=utf-8", html)
-}
-
-func requestScheme(c *gin.Context) string {
-	if xf := strings.TrimSpace(c.GetHeader("X-Forwarded-Proto")); xf != "" {
-		// Take the first value when proxies send a comma-separated list.
-		if i := strings.IndexByte(xf, ','); i >= 0 {
-			xf = xf[:i]
-		}
-		xf = strings.ToLower(strings.TrimSpace(xf))
-		if xf == "https" || xf == "http" {
-			return xf
-		}
-	}
-	if c.Request.TLS != nil {
-		return "https"
-	}
-	return "http"
 }

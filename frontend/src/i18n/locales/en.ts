@@ -1239,7 +1239,7 @@ export default {
     "panelListen": "Listen address",
     "panelListenHint": "Empty = all interfaces (IPv4/IPv6). Use 127.0.0.1 behind a reverse proxy.",
     "panelPublicURL": "Public panel URL",
-    "panelPublicURLHint": "Full public URL of the panel including scheme, used in subscription links and OAuth callback. Example: https://panel.example.com or https://1.2.3.4 — must include http:// or https://, no trailing slash.",
+    "panelPublicURLHint": "Full public URL of the panel including scheme and port, used in subscription links and OAuth callback. Example: https://panel.example.com or http://panel.example.com:25555 — include non-80/443 ports, no trailing slash.",
     "title": "Settings",
     "subtitle": "Preferences & Account",
     "language": "Language",
@@ -1480,7 +1480,7 @@ export default {
     "listen_tlsHint": "HTTPS listen address (e.g. :443).",
     "cert_fileHint": "Manual certificate PEM path (allowlisted directories).",
     "key_fileHint": "Manual private key PEM path.",
-    "public_urlHint": "Public base URL of the panel (used in OAuth redirect, subscription links, etc.). Include https://.",
+    "public_urlHint": "Public base URL of the panel (used in OAuth redirect, subscription links, etc.). Include http:// or https://; specify the port for domain+non-default-port setups, e.g. https://panel.example.com:8443.",
     "web_pathHint": "Optional secret URL path prefix. Auto-generated randomly on first install to hide the panel; set to \"\" to serve from the domain root.",
 
     "restoreAutoReload": "Auto-reloading in 5s…",

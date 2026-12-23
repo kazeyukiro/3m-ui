@@ -59,7 +59,12 @@ func registerPanelServerRoutes(api *gin.RouterGroup, cfg *config.Config) {
 		publicURL := cfg.Server.PublicURL
 		setPublic := body.PublicURL != nil
 		if setPublic {
-			publicURL = strings.TrimSpace(*body.PublicURL)
+			normalized, err := config.NormalizePublicURL(*body.PublicURL, c.Request)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				return
+			}
+			publicURL = normalized
 		}
 
 		path := config.ConfigPath()
