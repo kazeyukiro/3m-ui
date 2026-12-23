@@ -45,6 +45,64 @@ const KCP_TUN_PROTOCOLS = new Set(['shadowsocks']);
 const XHTTP_PROTOCOLS = new Set(['vless']);
 const MKCP_PROTOCOLS = new Set(['vmess']);
 const MEKYA_PROTOCOLS = new Set(['vmess']);
+
+/**
+ * Transport layers actually implemented by each Mihomo inbound listener.
+ * Verified against MetaCubeX/mihomo listener/inbound/{vless,vmess,trojan}.go:
+ * - VlessOption: WsPath, GrpcServiceName, XHTTPConfig
+ * - VmessOption: WsPath, GrpcServiceName, MKCPConfig, MekyaConfig
+ * - TrojanOption: WsPath, GrpcServiceName
+ */
+export function listenerTransportOptions(protocol: string): string[] {
+  switch (protocol) {
+    case 'vless': return ['raw', 'ws', 'grpc', 'xhttp'];
+    case 'vmess': return ['raw', 'ws', 'grpc', 'mkcp', 'mekya'];
+    case 'trojan': return ['raw', 'ws', 'grpc'];
+    default: return [];
+  }
+}
+
+/** Resolve the single active stream transport layer from form values. */
+function resolveTransportLayer(protocol: string, values: Record<string, any>): string {
+  const options = listenerTransportOptions(protocol);
+  const explicit = String(values.transport_layer || '').trim();
+  if (options.includes(explicit)) return explicit;
+  if (protocol === 'vmess' && values.mekya_enabled) return 'mekya';
+  if (protocol === 'vmess' && values.mkcp_enabled) return 'mkcp';
+  if (protocol === 'vless' && values.xhttp_enabled) return 'xhttp';
+  return 'raw';
+}
+
+/** Fields owned by a specific stream transport layer; cleared on layer switch. */
+function transportFieldsToClear(targetLayer: string, protocol: string): Record<string, any> {
+  const patch: Record<string, any> = {
+    xhttp_enabled: targetLayer === 'xhttp',
+    mkcp_enabled: targetLayer === 'mkcp',
+    mekya_enabled: targetLayer === 'mekya',
+  };
+  if (targetLayer !== 'ws') {
+    patch['ws-path'] = undefined;
+    patch.ws_host = undefined;
+  }
+  if (targetLayer !== 'grpc') {
+    patch['grpc-service-name'] = undefined;
+    patch['grpc-user-agent'] = undefined;
+    patch['ping-interval'] = undefined;
+    patch['max-connections'] = undefined;
+    patch['min-streams'] = undefined;
+    patch['max-streams'] = undefined;
+  }
+  if (targetLayer !== 'xhttp') {
+    patch.xhttp_path = undefined;
+    patch.xhttp_host = undefined;
+    patch.xhttp_mode = undefined;
+  }
+  if (protocol === 'vless' && targetLayer !== 'raw') {
+    // xtls-rprx-vision only runs on TCP raw transport.
+    patch.flow = undefined;
+  }
+  return patch;
+}
 /** VMess-only TLS mirror (advanced). */
 const TLSMIRROR_PROTOCOLS = new Set(['vmess']);
 /** Protocols that support allow-insecure (plain TLS offload behind nginx/caddy). */
@@ -368,10 +426,20 @@ export function configToFormValues(raw: string | undefined | null): Record<strin
   delete values['ss-option'];
   delete values['httpmask'];
 
-  if (cfg['ws-path']) values.transport_layer = 'ws';
   if (cfg['ws-headers'] && typeof cfg['ws-headers'] === 'object' && cfg['ws-headers'].Host) values.ws_host = cfg['ws-headers'].Host;
-  else if (cfg['grpc-service-name']) values.transport_layer = 'grpc';
-  else if (cfg['xhttp-config']) values.transport_layer = 'xhttp';
+  const hasWsPath = typeof cfg['ws-path'] === 'string' && cfg['ws-path'].trim() !== '';
+  const hasGrpcService = typeof cfg['grpc-service-name'] === 'string' && cfg['grpc-service-name'].trim() !== '';
+  const hasXhttpBlock = !!cfg['xhttp-config'] && typeof cfg['xhttp-config'] === 'object' && Object.keys(cfg['xhttp-config']).length > 0;
+  const hasMkcpBlock = !!cfg['mkcp-config'] && typeof cfg['mkcp-config'] === 'object' && cfg['mkcp-config'].enable !== false;
+  const hasMekyaBlock = !!cfg['mekya-config'] && typeof cfg['mekya-config'] === 'object' && cfg['mekya-config'].enable !== false;
+  // Exclusive precedence: mekya > mkcp > xhttp > grpc > ws. Never use a nested
+  // else-if chain here — previously `if (ws-path)` followed by `else if (ws-headers)`
+  // overwrote transport_layer back to 'raw' on every WS node without a Host header.
+  if (hasMekyaBlock) values.transport_layer = 'mekya';
+  else if (hasMkcpBlock) values.transport_layer = 'mkcp';
+  else if (hasXhttpBlock) values.transport_layer = 'xhttp';
+  else if (hasGrpcService) values.transport_layer = 'grpc';
+  else if (hasWsPath) values.transport_layer = 'ws';
   else values.transport_layer = 'raw';
   if (cfg['reality-config']) values.security_layer = 'reality';
   else if (cfg.certificate || cfg['private-key']) values.security_layer = 'tls';
@@ -382,8 +450,8 @@ export function configToFormValues(raw: string | undefined | null): Record<strin
 
 /** Keys the visual form fully owns. */
 const FORM_OWNED_KEYS = new Set([
-  'cipher', 'password', 'psk', 'version', 'alterId', 'flow', 'decryption', 'encryption',
-  'ws-path', 'grpc-service-name', 'ss-option',
+  'cipher', 'password', 'psk', 'version', 'mode', 'alterId', 'flow', 'decryption', 'encryption',
+  'ws-path', 'ws-headers', 'grpc-service-name', 'ss-option',
   'up', 'down', 'ignore-client-bandwidth', 'obfs', 'obfs-password', 'obfs-min-packet-size', 'obfs-max-packet-size',
   'masquerade', 'alpn', 'max-idle-time', 'handshake-timeout', 'token', 'congestion-controller',
   'authentication-timeout', 'max-udp-relay-packet-size', 'zero-rtt', 'padding-scheme', 'transport',
@@ -448,9 +516,16 @@ export function formValuesToConfig(
   // after the value had already been copied into the saved listener — the UI
   // said the flow was dropped for ws/grpc/xhttp while the share link kept
   // advertising it.
-  const transportLayer = String(values.transport_layer ?? 'raw');
+  const streamProtocol = TRANSPORT_PROTOCOLS.has(protocol);
+  const transportLayer = streamProtocol
+    ? resolveTransportLayer(protocol, values)
+    : String(values.transport_layer ?? 'raw');
+  const mkcpActive = streamProtocol && transportLayer === 'mkcp';
+  const mekyaActive = streamProtocol && transportLayer === 'mekya';
   const flowAllowed =
     (transportLayer === 'raw' || transportLayer === 'tcp') &&
+    !mkcpActive &&
+    !mekyaActive &&
     !values.mkcp_enabled &&
     !values.mekya_enabled;
 
@@ -506,41 +581,13 @@ export function formValuesToConfig(
         const aid = toInt(values.alterId);
         if (aid !== undefined) set('alterId', aid);
       }
-      set('ws-path', values['ws-path']);
-      if (values.ws_host) { cfg['ws-headers'] = { Host: String(values.ws_host).trim() }; }
-      set('grpc-service-name', values['grpc-service-name']);
-      // R-M4 grpc-opts client-metadata fields (panel-side; converter emits them
-      // into the client-side grpc-opts block).
-      set('grpc-user-agent', values['grpc-user-agent']);
-      set('ping-interval', toInt(values['ping-interval']));
-      set('max-connections', toInt(values['max-connections']));
-      set('min-streams', toInt(values['min-streams']));
-      set('max-streams', toInt(values['max-streams']));
       break;
     case 'vless':
       set('flow', flowAllowed ? values.flow : undefined);
-      set('ws-path', values['ws-path']);
-      if (values.ws_host) { cfg['ws-headers'] = { Host: String(values.ws_host).trim() }; }
-      set('grpc-service-name', values['grpc-service-name']);
       set('decryption', values.decryption);
       set('encryption', values.encryption);
-      // R-M4 grpc-opts client-metadata fields
-      set('grpc-user-agent', values['grpc-user-agent']);
-      set('ping-interval', toInt(values['ping-interval']));
-      set('max-connections', toInt(values['max-connections']));
-      set('min-streams', toInt(values['min-streams']));
-      set('max-streams', toInt(values['max-streams']));
       break;
     case 'trojan':
-      set('ws-path', values['ws-path']);
-      if (values.ws_host) { cfg['ws-headers'] = { Host: String(values.ws_host).trim() }; }
-      set('grpc-service-name', values['grpc-service-name']);
-      // R-M4 grpc-opts client-metadata fields
-      set('grpc-user-agent', values['grpc-user-agent']);
-      set('ping-interval', toInt(values['ping-interval']));
-      set('max-connections', toInt(values['max-connections']));
-      set('min-streams', toInt(values['min-streams']));
-      set('max-streams', toInt(values['max-streams']));
       if (values.ss_option_enabled) {
         cfg['ss-option'] = cleanObj({
           enabled: true,
@@ -553,8 +600,10 @@ export function formValuesToConfig(
       set('up', values.up);
       set('down', values.down);
       if (values['ignore-client-bandwidth'] === true) cfg['ignore-client-bandwidth'] = true;
-      set('obfs', values.obfs);
-      set('obfs-password', values['obfs-password']);
+      if (values.obfs) {
+        set('obfs', values.obfs);
+        set('obfs-password', values['obfs-password']);
+      }
       // Gecko-only (mihomo listener/sing_hysteria2/server.go copies these two
       // into the gecko obfuscator). Never persist them for salamander: the
       // backend rejects that combination and mihomo would ignore it anyway.
@@ -634,28 +683,46 @@ export function formValuesToConfig(
       set('handshake-timeout', values['handshake-timeout']);
       if (values['enable-pure-downlink'] === true) cfg['enable-pure-downlink'] = true;
       if (values.httpmask_enabled) {
-        cfg['httpmask'] = cleanObj({
-          disable: values.httpmask_disable === true ? true : undefined,
-          mode: values.httpmask_mode,
-          'path-root': values.httpmask_path_root,
-        }) || {};
+        // Write an explicit disable flag whenever the block is present. In Mihomo
+        // SudokuOption v1 defaults to httpmask on, v2 defaults to httpmask off unless
+        // the block is given; omitting mode/path-root when disable=true avoids
+        // writing ignored settings.
+        const disabled = values.httpmask_disable === true;
+        cfg['httpmask'] = {
+          disable: disabled,
+          ...(disabled ? {} : cleanObj({
+            mode: values.httpmask_mode,
+            'path-root': values.httpmask_path_root,
+          }) || {}),
+        };
       }
       break;
-    case 'trusttunnel':
-      if (Array.isArray(values.network) && values.network.length > 0) {
-        set('network', values.network);
+    case 'trusttunnel': {
+      const nets = Array.isArray(values.network) ? values.network : [];
+      if (nets.length > 0) set('network', nets);
+      // TrustTunnel: tcp-only serves HTTP/2; udp adds HTTP/3 (QUIC).
+      if (nets.includes('udp')) {
+        set('congestion-controller', values['congestion-controller']);
+        // congestion.SetCongestionController only consumes bbr-profile for bbr.
+        if (values['congestion-controller'] === 'bbr' || values['congestion-controller'] === 'bbr_meta_v2') {
+          set('bbr-profile', values['bbr-profile']);
+        }
       }
-      set('congestion-controller', values['congestion-controller']);
-      set('bbr-profile', values['bbr-profile']);
       break;
-    case 'naive':
-      if (Array.isArray(values.network) && values.network.length > 0) {
-        set('network', values.network);
+    }
+    case 'naive': {
+      const nets = Array.isArray(values.network) ? values.network : [];
+      if (nets.length > 0) set('network', nets);
+      // Naive: QUIC congestion settings only apply when udp (QUIC) is enabled.
+      if (nets.includes('udp')) {
+        set('congestion-controller', values['congestion-controller']);
+        set('cwnd', values.cwnd);
+        if (values['congestion-controller'] === 'bbr' || values['congestion-controller'] === 'bbr_meta_v2') {
+          set('bbr-profile', values['bbr-profile']);
+        }
       }
-      set('congestion-controller', values['congestion-controller']);
-      set('cwnd', values.cwnd);
-      set('bbr-profile', values['bbr-profile']);
       break;
+    }
     default:
       break;
   }
@@ -666,39 +733,27 @@ export function formValuesToConfig(
   } else if (values.security_layer === 'none' || values.security_layer === 'tls') {
     values.reality_enabled = false;
   }
-  // One transport at a time (MetaCubeX). mkcp/mekya conflict with ws/grpc/xhttp.
-  const layer = values.transport_layer || 'raw';
-  if (values.mkcp_enabled && values.mekya_enabled) {
-    values.mekya_enabled = false;
-  }
-  if (values.mkcp_enabled || values.mekya_enabled) {
-    values.transport_layer = 'raw';
-    values['ws-path'] = undefined;
-    values['grpc-service-name'] = undefined;
-    values.xhttp_enabled = false;
-  } else if (layer === 'ws') {
-    values['grpc-service-name'] = undefined;
-    values.xhttp_enabled = false;
-    values.mkcp_enabled = false;
-    values.mekya_enabled = false;
-  } else if (layer === 'grpc') {
-    values['ws-path'] = undefined;
-    values.xhttp_enabled = false;
-    values.mkcp_enabled = false;
-    values.mekya_enabled = false;
-  } else if (layer === 'xhttp' && XHTTP_PROTOCOLS.has(protocol)) {
-    values['ws-path'] = undefined;
-    values['grpc-service-name'] = undefined;
-    values.xhttp_enabled = true;
-    values.mkcp_enabled = false;
-    values.mekya_enabled = false;
-  } else {
-    values['ws-path'] = undefined;
-    values['grpc-service-name'] = undefined;
-    values.xhttp_enabled = false;
-  }
-  if (!XHTTP_PROTOCOLS.has(protocol)) {
-    values.xhttp_enabled = false;
+  // Emit ONLY the active stream transport block. The previous code copied
+  // ws-path / grpc-service-name into cfg during the switch above and cleared
+  // form values afterwards, so switching back to TCP still saved stale
+  // ws-path/grpc-service-name into the listener config.
+  if (streamProtocol) {
+    if (transportLayer === 'ws') {
+      const path = String(values['ws-path'] || '').trim() || '/';
+      cfg['ws-path'] = path;
+      if (values.ws_host && String(values.ws_host).trim()) {
+        cfg['ws-headers'] = { Host: String(values.ws_host).trim() };
+      }
+    } else if (transportLayer === 'grpc') {
+      const service = String(values['grpc-service-name'] || '').trim();
+      if (service) cfg['grpc-service-name'] = service;
+      // Panel-side client export metadata (grpc-opts in subscription YAML).
+      set('grpc-user-agent', values['grpc-user-agent']);
+      set('ping-interval', toInt(values['ping-interval']));
+      set('max-connections', toInt(values['max-connections']));
+      set('min-streams', toInt(values['min-streams']));
+      set('max-streams', toInt(values['max-streams']));
+    }
   }
   // Keeps the form state consistent with what was written above, and drops any
   // flow that reached cfg by another route. The decision itself was made before
@@ -875,8 +930,8 @@ export function formValuesToConfig(
     }) || { enable: true };
   }
 
-  // xhttp-config
-  if (XHTTP_PROTOCOLS.has(protocol) && values.xhttp_enabled) {
+  // xhttp-config — VLESS only, emitted when XHTTP is the selected transport.
+  if (XHTTP_PROTOCOLS.has(protocol) && transportLayer === 'xhttp') {
     const xhttp = cleanObj({
       path: values.xhttp_path,
       host: values.xhttp_host,
@@ -886,8 +941,8 @@ export function formValuesToConfig(
     cfg['xhttp-config'] = xhttp || { path: '/' };
   }
 
-  // mkcp-config
-  if (MKCP_PROTOCOLS.has(protocol) && values.mkcp_enabled) {
+  // mkcp-config — VMess only, emitted when mKCP is the selected transport.
+  if (MKCP_PROTOCOLS.has(protocol) && mkcpActive) {
     cfg['mkcp-config'] = cleanObj({
       enable: true,
       mtu: values.mkcp_mtu,
@@ -902,8 +957,8 @@ export function formValuesToConfig(
     }) || { enable: true };
   }
 
-  // mekya-config (VMess)
-  if (MEKYA_PROTOCOLS.has(protocol) && values.mekya_enabled) {
+  // mekya-config (VMess) — emitted when Mekya is the selected transport.
+  if (MEKYA_PROTOCOLS.has(protocol) && mekyaActive) {
     const kcp = cleanObj({
       mtu: values.mekya_kcp_mtu,
       tti: values.mekya_kcp_tti,
@@ -1004,6 +1059,18 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
   // that extra write made shouldUpdate compare two already-updated snapshots,
   // so the WS/gRPC/XHTTP fields never appeared. A watcher is order-independent.
   const transportLayer = Form.useWatch('transport_layer', form) || 'raw';
+  const snellVersion = Form.useWatch('version', form) ?? 4;
+  const watchNetwork = Form.useWatch('network', form);
+  const watchCc = Form.useWatch('congestion-controller', form);
+  const httpmaskDisable = Form.useWatch('httpmask_disable', form);
+  const httpmaskMode = Form.useWatch('httpmask_mode', form);
+  const kcpTunEnabled = Form.useWatch('kcp_tun_enabled', form);
+  const ssSimpleObfsEnabled = Form.useWatch('simple_obfs_enabled', form);
+  const shadowTlsOn = Form.useWatch('shadow_tls_enabled', form);
+  const resTlsOn = Form.useWatch('res_tls_enabled', form);
+  const jlsOn = Form.useWatch('jls_enabled', form);
+  const networkList: string[] = Array.isArray(watchNetwork) ? watchNetwork : [];
+  const networkHasUdp = networkList.includes('udp');
   const gen = async (kind: string, cipher?: string) => {
     try {
       const data = await generateMaterial({ kind, cipher });
@@ -1051,43 +1118,49 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       {sec('stream') && TRANSPORT_PROTOCOLS.has(protocol) && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
-          {/* Explicitly controlled: when this Radio.Group sat behind a tab panel,
-              Form.Item's injected onChange never reached the store, so the value
-              only changed in the DOM and the WS/gRPC fields never rendered. */}
           <Form.Item
             name="transport_layer"
             initialValue="raw"
             label={t('listeners.transportLayer') || 'Transport'}
             extra={
-              XHTTP_PROTOCOLS.has(protocol)
-                ? (t('listeners.transportXhttpHint') || 'XHTTP is available for VLESS.')
-                : (t('listeners.transportExclusiveHint') || 'One transport only. mKCP/Mekya (VMess) require TCP.')
+              protocol === 'vmess'
+                ? t('listeners.transportVmessHint', 'VMess 支持 TCP、WebSocket、gRPC、mKCP、Mekya；每次仅一种生效，切换时清理其他传输专属字段。')
+                : protocol === 'vless'
+                  ? t('listeners.transportVlessHint', 'VLESS 支持 TCP、WebSocket、gRPC、XHTTP；Vision flow 仅在 TCP 下保留。')
+                  : t('listeners.transportTrojanHint', 'Trojan 支持 TCP、WebSocket、gRPC；每次仅一种生效，切换时清理其他传输专属字段。')
             }
-           tooltip={fieldTip(t, 'listeners.transport_layerHint')}>            <Radio.Group
+            tooltip={fieldTip(t, 'listeners.transport_layerHint')}
+          >
+            <Radio.Group
               optionType="button"
               buttonStyle="solid"
               value={transportLayer}
               onChange={(e) => {
                 const v = e.target.value;
-                form.setFieldsValue({
-                  transport_layer: v,
-                  xhttp_enabled: v === 'xhttp',
-                  ...(v !== 'raw' ? { mkcp_enabled: false, mekya_enabled: false } : {}),
-                });
+                form.setFieldsValue({ transport_layer: v, ...transportFieldsToClear(v, protocol) });
               }}
             >
-              <Radio.Button value="raw">TCP</Radio.Button>
-              <Radio.Button value="ws">WebSocket</Radio.Button>
-              <Radio.Button value="grpc">gRPC</Radio.Button>
-              {XHTTP_PROTOCOLS.has(protocol) && <Radio.Button value="xhttp">XHTTP</Radio.Button>}
+              {listenerTransportOptions(protocol).map((opt) => (
+                <Radio.Button key={opt} value={opt}>
+                  {{ raw: 'TCP', ws: 'WebSocket', grpc: 'gRPC', xhttp: 'XHTTP', mkcp: 'mKCP', mekya: 'Mekya' }[opt] || opt}
+                </Radio.Button>
+              ))}
             </Radio.Group>
           </Form.Item>
-          {(protocol === 'vmess' || protocol === 'trojan') && (
+          {protocol === 'vless' && transportLayer === 'raw' && (
             <Alert
               type="info"
               showIcon
               style={{ marginBottom: 8 }}
-              title={t('listeners.xhttpVlessOnlyHint') || 'XHTTP is only implemented on the VLESS inbound in mihomo, so VMess/Trojan listeners cannot use it. Pick WebSocket or gRPC instead.'}
+              title={t('listeners.transportFlowTcpHint', '当前为 TCP 传输：可在「协议」页签启用 XTLS Vision flow（xtls-rprx-vision），切换到非 TCP 传输会自动清除。')}
+            />
+          )}
+          {transportLayer === 'mkcp' && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 8 }}
+              title={t('listeners.transportMkcpUdpHint', 'mKCP 入站通过 UDP 监听（KCP over UDP），不能与 WebSocket、gRPC 或 Mekya 同时使用；请确保安全组/防火墙放行该端口 UDP。')}
             />
           )}
         </>
@@ -1175,39 +1248,47 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
               }}
             />
           </Form.Item>
-          <Form.Item noStyle shouldUpdate={(prev, cur) => prev.version !== cur.version}>
-            {({ getFieldValue }) => {
-              const v6 = Number(getFieldValue('version')) === 6;
-              return <>
-                <Form.Item name="snell_mode" label={t('listeners.snellMode')} tooltip={fieldTip(t, 'listeners.snellModeHint', 'Snell v6 only: default / unshaped / unsafe-raw.')}>
-                  <Select disabled={!v6} allowClear options={[{ value: 'default', label: 'default' }, { value: 'unshaped', label: 'unshaped' }, { value: 'unsafe-raw', label: 'unsafe-raw' }]} />
-                </Form.Item>
-                {v6 && <Alert type="warning" showIcon style={{ marginBottom: 8 }} title={t('listeners.snellV6Hint') || 'Snell version 6 does not support obfs-opts http/tls and requires a psk of 12 to 255 bytes.'} />}
-                <Form.Item name="obfs_opts_mode" label={t('listeners.obfsOptsMode')} tooltip={fieldTip(t, 'listeners.obfsOptsHint', 'Leave both empty to disable. Mode and host must be set together.')}>
-                  <Select disabled={v6} allowClear options={[{ value: 'http', label: 'http' }, { value: 'tls', label: 'tls' }]} />
-                </Form.Item>
-                <Form.Item
-                  name="obfs_opts_host"
-                  label={t('listeners.obfsOptsHost')}
-                  dependencies={['obfs_opts_mode']}
-                  tooltip={fieldTip(t, 'listeners.obfs_opts_hostHint')}
-                  rules={[
-                    ({ getFieldValue: get }) => ({
-                      validator(_, value) {
-                        const mode = get('obfs_opts_mode');
-                        if (mode && !String(value || '').trim()) {
-                          return Promise.reject(new Error(t('listeners.obfsOptsHostRequired') || 'Host is required when obfs mode is set'));
-                        }
-                        return Promise.resolve();
-                      },
-                    }),
-                  ]}
-                >
-                  <Input disabled={v6} placeholder="www.example.com" />
-                </Form.Item>
-              </>;
-            }}
-          </Form.Item>
+        </>
+      )}
+
+      {/* Snell transport obfuscation / v6 shaping: adapts to the selected version */}
+      {sec('stream') && protocol === 'snell' && (
+        <>
+          <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
+          {Number(snellVersion) === 6 ? (
+            <>
+              <Alert type="warning" showIcon style={{ marginBottom: 12 }} title={t('listeners.snellV6StreamHint', 'Snell v6 不支持 obfs-opts 的 http/tls 混淆，改用 PSK 派生的流量整形模式（mode），需与客户端一致。')} />
+              <Form.Item name="snell_mode" label={t('listeners.snellMode')} initialValue="default" tooltip={fieldTip(t, 'listeners.snellModeHint', 'Snell v6 only: default / unshaped / unsafe-raw.')}>
+                <Select allowClear options={[{ value: 'default', label: 'default' }, { value: 'unshaped', label: 'unshaped' }, { value: 'unsafe-raw', label: 'unsafe-raw' }]} />
+              </Form.Item>
+            </>
+          ) : (
+            <>
+              <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('listeners.snellObfsStreamHint', 'Snell v1–v5 可配置 simple-obfs（http / tls）传输混淆；mode 与 host 须同时填写，留空则不启用。切换到 v6 会自动关闭 obfs。')} />
+              <Form.Item name="obfs_opts_mode" label={t('listeners.obfsOptsMode')} tooltip={fieldTip(t, 'listeners.obfsOptsHint', 'Leave both empty to disable. Mode and host must be set together.')}>
+                <Select allowClear options={[{ value: 'http', label: 'http' }, { value: 'tls', label: 'tls' }]} placeholder={t('listeners.obfsDisabledPlaceholder', '不启用')} />
+              </Form.Item>
+              <Form.Item
+                name="obfs_opts_host"
+                label={t('listeners.obfsOptsHost')}
+                dependencies={['obfs_opts_mode']}
+                tooltip={fieldTip(t, 'listeners.obfs_opts_hostHint')}
+                rules={[
+                  ({ getFieldValue: get }) => ({
+                    validator(_, value) {
+                      const mode = get('obfs_opts_mode');
+                      if (mode && !String(value || '').trim()) {
+                        return Promise.reject(new Error(t('listeners.obfsOptsHostRequired') || 'Host is required when obfs mode is set'));
+                      }
+                      return Promise.resolve();
+                    },
+                  }),
+                ]}
+              >
+                <Input placeholder={t('listeners.obfsHostPlaceholder', 'www.example.com（混淆 SNI / Host）')} />
+              </Form.Item>
+            </>
+          )}
         </>
       )}
 
@@ -1255,8 +1336,8 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         <>
                 {transportLayer === 'ws' && (
                   <>
-                  <Form.Item name="ws-path" label={t('listeners.wsPath')} tooltip={fieldTip(t, 'listeners.wsPathHint')} rules={[{ required: true }]}>
-                    <Input placeholder="/ws" />
+                  <Form.Item name="ws-path" label={t('listeners.wsPath')} initialValue="/" tooltip={fieldTip(t, 'listeners.wsPathHint')} rules={[{ required: true }]}>
+                    <Input placeholder="/" />
                   </Form.Item>
                   <Form.Item
                     name="ws_host"
@@ -1294,7 +1375,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                 )}
                 {transportLayer === 'xhttp' && XHTTP_PROTOCOLS.has(protocol) && (
                   <>
-                    <Form.Item name="xhttp_path" label={t('listeners.xhttpPath')} rules={[{ required: true }]} tooltip={fieldTip(t, 'listeners.xhttp_pathHint')}>
+                    <Form.Item name="xhttp_path" label={t('listeners.xhttpPath')} initialValue="/" rules={[{ required: true }]} tooltip={fieldTip(t, 'listeners.xhttp_pathHint')}>
                       <Input placeholder="/" />
                     </Form.Item>
                     <Form.Item name="xhttp_host" label={t('listeners.xhttpHost')} tooltip={fieldTip(t, 'listeners.xhttp_hostHint')}>
@@ -1304,6 +1385,92 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                       <Select allowClear options={['auto', 'stream-one', 'stream-up', 'packet-up'].map((v) => ({ value: v, label: v }))} />
                     </Form.Item>
                   </>
+                )}
+                {/* mKCP params (VMess): owned by transport_layer === 'mkcp' */}
+                {transportLayer === 'mkcp' && MKCP_PROTOCOLS.has(protocol) && (
+                  <Card size="small" title={t('listeners.sectionMkcp')} style={{ marginBottom: 16 }}>
+                    <Form.Item name="mkcp_mtu" label="MTU" tooltip={fieldTip(t, 'listeners.mkcp_mtuHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="1350" />
+                    </Form.Item>
+                    <Form.Item name="mkcp_tti" label="TTI" tooltip={fieldTip(t, 'listeners.mkcp_ttiHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="50" />
+                    </Form.Item>
+                    <Form.Item name="mkcp_uplink" label={t('listeners.mkcpUplink')} tooltip={fieldTip(t, 'listeners.mkcp_uplinkHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} />
+                    </Form.Item>
+                    <Form.Item name="mkcp_downlink" label={t('listeners.mkcpDownlink')} tooltip={fieldTip(t, 'listeners.mkcp_downlinkHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} />
+                    </Form.Item>
+                    <Form.Item name="mkcp_congestion" label={t('listeners.mkcpCongestion')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.mkcp_congestionHint')}>
+                      <Switch />
+                    </Form.Item>
+                    <Form.Item name="mkcp_write_buffer" label={t('listeners.mkcpWriteBuffer')} tooltip={fieldTip(t, 'listeners.mkcp_write_bufferHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} />
+                    </Form.Item>
+                    <Form.Item name="mkcp_read_buffer" label={t('listeners.mkcpReadBuffer')} tooltip={fieldTip(t, 'listeners.mkcp_read_bufferHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} />
+                    </Form.Item>
+                    <Form.Item name="mkcp_seed" label={t('listeners.mkcpSeed')} tooltip={fieldTip(t, 'listeners.mkcp_seedHint')}>
+                      <Input />
+                    </Form.Item>
+                    <Form.Item name="mkcp_header" label={t('listeners.mkcpHeader')} tooltip={fieldTip(t, 'listeners.mkcp_headerHint')}>
+                      <Select allowClear options={['none', 'srtp', 'utp', 'wechat-video', 'dtls', 'wireguard'].map((v) => ({ value: v, label: v }))} />
+                    </Form.Item>
+                  </Card>
+                )}
+                {/* Mekya params (VMess): owned by transport_layer === 'mekya' */}
+                {transportLayer === 'mekya' && MEKYA_PROTOCOLS.has(protocol) && (
+                  <Card size="small" title={t('listeners.sectionMekya')} style={{ marginBottom: 16 }}>
+                    <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+                      {t('listeners.mekyaClientUrlNote', 'Mekya 入站基于 TCP/HTTP 监听。注意：客户端订阅导出的 mekya-opts 中 url 字段没有对应的入站配置项，转换器会留空，使用前需在客户端手动补齐。')}
+                    </Text>
+                    <Form.Item name="mekya_max_write_size" label={t('listeners.mekyaMaxWriteSize')} tooltip={fieldTip(t, 'listeners.mekyaMaxWriteSizeHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="10485760" />
+                    </Form.Item>
+                    <Form.Item name="mekya_max_write_duration_ms" label={t('listeners.mekyaMaxWriteDuration')} tooltip={fieldTip(t, 'listeners.mekyaMaxWriteDurationHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="5000" />
+                    </Form.Item>
+                    <Form.Item name="mekya_max_simultaneous_write_connection" label={t('listeners.mekyaMaxSimultaneous')} tooltip={fieldTip(t, 'listeners.mekyaMaxSimultaneousHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="128" />
+                    </Form.Item>
+                    <Form.Item name="mekya_packet_writing_buffer" label={t('listeners.mekyaPacketBuffer')} tooltip={fieldTip(t, 'listeners.mekyaPacketBufferHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="65536" />
+                    </Form.Item>
+                    <Form.Item name="mekya-polling-interval-initial" label={t('listeners.mekyaPollingInterval')} tooltip={fieldTip(t, 'listeners.mekya_polling_interval_initialHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} />
+                    </Form.Item>
+                    <Form.Item name="mekya-h2-pool-size" label={t('listeners.mekyaH2PoolSize')} tooltip={fieldTip(t, 'listeners.mekya_h2_pool_sizeHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} />
+                    </Form.Item>
+                    <Divider titlePlacement="start" plain style={{ marginTop: 8 }}>{t('listeners.mekyaKcpSection')}</Divider>
+                    <Form.Item name="mekya_kcp_mtu" label="MTU" tooltip={fieldTip(t, 'listeners.mekya_kcp_mtuHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="1350" />
+                    </Form.Item>
+                    <Form.Item name="mekya_kcp_tti" label="TTI" tooltip={fieldTip(t, 'listeners.mekya_kcp_ttiHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="15" />
+                    </Form.Item>
+                    <Form.Item name="mekya_kcp_uplink" label={t('listeners.mkcpUplink')} tooltip={fieldTip(t, 'listeners.mekya_kcp_uplinkHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="40" />
+                    </Form.Item>
+                    <Form.Item name="mekya_kcp_downlink" label={t('listeners.mkcpDownlink')} tooltip={fieldTip(t, 'listeners.mekya_kcp_downlinkHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="2000" />
+                    </Form.Item>
+                    <Form.Item name="mekya_kcp_congestion" label={t('listeners.mkcpCongestion')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.mekya_kcp_congestionHint')}>
+                      <Switch />
+                    </Form.Item>
+                    <Form.Item name="mekya_kcp_write_buffer" label={t('listeners.mkcpWriteBuffer')} tooltip={fieldTip(t, 'listeners.mekya_kcp_write_bufferHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="67108864" />
+                    </Form.Item>
+                    <Form.Item name="mekya_kcp_read_buffer" label={t('listeners.mkcpReadBuffer')} tooltip={fieldTip(t, 'listeners.mekya_kcp_read_bufferHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="67108864" />
+                    </Form.Item>
+                    <Form.Item name="mekya_kcp_seed" label={t('listeners.mkcpSeed')} tooltip={fieldTip(t, 'listeners.mkcp_seedHint')}>
+                      <Input />
+                    </Form.Item>
+                    <Form.Item name="mekya_kcp_header" label={t('listeners.mkcpHeader')} tooltip={fieldTip(t, 'listeners.mkcp_headerHint')}>
+                      <Select allowClear options={['none', 'srtp', 'utp', 'wechat-video', 'dtls', 'wireguard'].map((v) => ({ value: v, label: v }))} />
+                    </Form.Item>
+                  </Card>
                 )}
         </>
       )}
@@ -1334,43 +1501,6 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           <Form.Item name="ignore-client-bandwidth" label={t('listeners.ignoreClientBandwidth')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.ignore-client-bandwidthHint')}>
             <Switch />
           </Form.Item>
-          <Form.Item name="obfs" label={t('listeners.obfs')} tooltip={fieldTip(t, 'listeners.obfsHint')}>
-            <Select allowClear options={[{ value: 'salamander', label: 'salamander' }, { value: 'gecko', label: 'gecko' }]} />
-          </Form.Item>
-          <Form.Item name="obfs-password" label={t('listeners.obfsPassword')} tooltip={fieldTip(t, 'listeners.obfs-passwordHint')}>
-            <Input.Password />
-          </Form.Item>
-          {hy2Obfs === 'gecko' && (
-            <>
-              <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-                {t('listeners.obfsPacketSizeHint')}
-              </Text>
-              <Form.Item
-                name="obfs-min-packet-size"
-                label={t('listeners.obfsMinPacketSize')}
-                tooltip={fieldTip(t, 'listeners.obfsPacketSizeHint')}
-              >
-                <InputNumber min={1} precision={0} style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item
-                name="obfs-max-packet-size"
-                label={t('listeners.obfsMaxPacketSize')}
-                dependencies={['obfs-min-packet-size']}
-                tooltip={fieldTip(t, 'listeners.obfsPacketSizeHint')}
-                rules={[
-                  ({ getFieldValue }) => ({
-                    validator(_, value) {
-                      const min = Number(getFieldValue('obfs-min-packet-size'));
-                      if (!value || !min || Number(value) >= min) return Promise.resolve();
-                      return Promise.reject(new Error(t('listeners.obfsPacketRange')));
-                    },
-                  }),
-                ]}
-              >
-                <InputNumber min={1} precision={0} style={{ width: '100%' }} />
-              </Form.Item>
-            </>
-          )}
           <Form.Item name="masquerade" label={t('listeners.masquerade')} tooltip={fieldTip(t, 'listeners.masqueradeHint')}>
             <Input placeholder="https://www.example.com" />
           </Form.Item>
@@ -1472,15 +1602,82 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       {sec('protocol') && protocol === 'mieru' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
-          <Form.Item name="transport" label={t('listeners.transport')} initialValue="TCP" rules={[{ required: true }]} tooltip={fieldTip(t, 'listeners.transportHint')}>
-            <Select options={[{ value: 'TCP', label: 'TCP' }, { value: 'UDP', label: 'UDP' }]} />
-          </Form.Item>
           <Form.Item name="traffic-pattern" label={t('listeners.trafficPattern')} tooltip={fieldTip(t, 'listeners.traffic-patternHint')}>
             <Input />
           </Form.Item>
           <Form.Item name="user-hint-is-mandatory" label={t('listeners.userHintMandatory')} valuePropName="checked" tooltip={t('listeners.userHintMandatoryHint')}>
             <Switch />
           </Form.Item>
+        </>
+      )}
+
+      {/* Hysteria2 QUIC obfuscation — Transport tab */}
+      {sec('stream') && protocol === 'hysteria2' && (
+        <>
+          <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={t('listeners.hy2TransportHint', 'Hysteria2 固定运行于 QUIC（UDP）传输，不支持 WS / gRPC / XHTTP。此页配置 QUIC 混淆（obfs）参数；服务端与客户端必须保持一致。')}
+          />
+          <Form.Item name="obfs" label={t('listeners.obfs')} tooltip={fieldTip(t, 'listeners.obfsHint')}>
+            <Select allowClear options={[{ value: 'salamander', label: 'salamander' }, { value: 'gecko', label: 'gecko' }]} placeholder={t('listeners.obfsDisabledPlaceholder', '不启用')} />
+          </Form.Item>
+          {hy2Obfs && (
+            <>
+              <Form.Item
+                name="obfs-password"
+                label={t('listeners.obfsPassword')}
+                tooltip={fieldTip(t, 'listeners.obfs-passwordHint')}
+                rules={[{ required: true, whitespace: true, message: t('listeners.obfsPasswordRequired', '启用 obfs 时核心要求填写 obfs-password') }]}
+              >
+                <Input.Password />
+              </Form.Item>
+              {hy2Obfs === 'gecko' && (
+                <>
+                  <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+                    {t('listeners.obfsPacketSizeHint')}
+                  </Text>
+                  <Form.Item name="obfs-min-packet-size" label={t('listeners.obfsMinPacketSize')} tooltip={fieldTip(t, 'listeners.obfsPacketSizeHint')}>
+                    <InputNumber min={1} precision={0} style={{ width: '100%' }} />
+                  </Form.Item>
+                  <Form.Item
+                    name="obfs-max-packet-size"
+                    label={t('listeners.obfsMaxPacketSize')}
+                    dependencies={['obfs-min-packet-size']}
+                    tooltip={fieldTip(t, 'listeners.obfsPacketSizeHint')}
+                    rules={[
+                      ({ getFieldValue }) => ({
+                        validator(_, value) {
+                          const min = Number(getFieldValue('obfs-min-packet-size'));
+                          if (!value || !min || Number(value) >= min) return Promise.resolve();
+                          return Promise.reject(new Error(t('listeners.obfsPacketRange')));
+                        },
+                      }),
+                    ]}
+                  >
+                    <InputNumber min={1} precision={0} style={{ width: '100%' }} />
+                  </Form.Item>
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {/* Mieru transport — TCP or UDP */}
+      {sec('stream') && protocol === 'mieru' && (
+        <>
+          <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
+          <Form.Item name="transport" label={t('listeners.transport')} initialValue="TCP" rules={[{ required: true }]} tooltip={fieldTip(t, 'listeners.transportHint')}>
+            <Select options={[{ value: 'TCP', label: 'TCP' }, { value: 'UDP', label: 'UDP' }]} />
+          </Form.Item>
+          <Alert
+            type="info"
+            showIcon
+            title={t('listeners.mieruTransportHint', 'Mieru 入站原生支持 TCP 或 UDP 传输（字段 transport），不支持 WebSocket / gRPC / XHTTP 传输层；切换后客户端订阅链接的 transport 参数同步更新。')}
+          />
         </>
       )}
 
@@ -1517,61 +1714,150 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           <Form.Item name="enable-pure-downlink" label={t('listeners.enablePureDownlink')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.enable_pure_downlinkHint')}>
             <Switch />
           </Form.Item>
-          <Form.Item name="fallback" label={t('listeners.sudokuFallback')} tooltip={fieldTip(t, 'listeners.sudokuFallback', 'When HTTPMask is on, forward non-tunnel HTTP-like requests to this address (host:port)')}>
-            <Input placeholder="127.0.0.1:80" />
-          </Form.Item>
-          <EnableSection name="httpmask_enabled" label={t('listeners.sectionHttpmask')} hint={t('listeners.sectionHttpmask') || 'HTTP tunnel masking for Sudoku'}>
+        </>
+      )}
+
+      {/* Sudoku HTTPMask — Transport tab */}
+      {sec('stream') && protocol === 'sudoku' && (
+        <>
+          <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={t('listeners.sudokuTransportHint', '面板 Sudoku 入站使用 key 单密钥（v1），默认基于 TCP 并开启 HTTPMask。不写出 httpmask 块时核心 v1 保持默认开启；也可显式配置 httpmask 块或禁用伪装。')}
+          />
+          <EnableSection name="httpmask_enabled" label={t('listeners.sectionHttpmask')} hint={t('listeners.httpmaskBlockHint', '开启开关表示在配置中写出 httpmask 块；关闭则不写出该字段（核心默认规则生效）。')}>
             <Form.Item name="httpmask_disable" label={t('listeners.httpmaskDisable')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.httpmask_disableHint')}>
               <Switch />
             </Form.Item>
-            <Form.Item name="httpmask_mode" label={t('listeners.httpmaskMode')} tooltip={fieldTip(t, 'listeners.httpmask_modeHint')}>
-              <Select
-                allowClear
-                options={['legacy', 'stream', 'poll', 'auto', 'ws'].map((v) => ({ value: v, label: v }))}
-              />
-            </Form.Item>
-            <Form.Item name="httpmask_path_root" label={t('listeners.httpmaskPathRoot')} tooltip={fieldTip(t, 'listeners.httpmask_path_rootHint')}>
-              <Input placeholder="aabbcc" />
-            </Form.Item>
+            {!httpmaskDisable && (
+              <>
+                <Form.Item name="httpmask_mode" label={t('listeners.httpmaskMode')} tooltip={fieldTip(t, 'listeners.httpmask_modeHint')}>
+                  <Select
+                    allowClear
+                    options={['legacy', 'stream', 'poll', 'auto', 'ws'].map((v) => ({ value: v, label: v }))}
+                    placeholder="legacy"
+                  />
+                </Form.Item>
+                {httpmaskMode && ['stream', 'poll', 'auto', 'ws'].includes(httpmaskMode) && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    title={t('listeners.httpmaskTunnelHint', 'stream / poll / auto / ws 属于 HTTP 隧道模式，支持经过 CDN 或反向代理；客户端订阅链接需同步使用该模式。')}
+                  />
+                )}
+                <Form.Item name="httpmask_path_root" label={t('listeners.httpmaskPathRoot')} tooltip={fieldTip(t, 'listeners.httpmask_path_rootHint')}>
+                  <Input placeholder="aabbcc" />
+                </Form.Item>
+              </>
+            )}
           </EnableSection>
-        </>
-      )}
-
-      {sec('protocol') && protocol === 'trusttunnel' && (
-        <>
-          <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
-          <Form.Item name="network" label={t('listeners.network')} tooltip={fieldTip(t, 'listeners.networkHint')}>
-            <Select mode="multiple" allowClear options={['tcp', 'udp'].map((v) => ({ value: v, label: v }))} placeholder="tcp, udp" />
-          </Form.Item>
-          <Form.Item name="congestion-controller" label={t('listeners.congestionController')} tooltip={fieldTip(t, 'listeners.congestion-controllerHint')}>
-            <Select allowClear options={['bbr', 'cubic', 'new_reno'].map((v) => ({ value: v, label: v }))} />
-          </Form.Item>
-          <Form.Item name="bbr-profile" label={t('listeners.bbrProfile')} tooltip={fieldTip(t, 'listeners.bbr-profileHint')}>
-            <Input />
+          <Form.Item name="fallback" label={t('listeners.sudokuFallback')} tooltip={fieldTip(t, 'listeners.sudokuFallback', 'When HTTPMask is on, forward non-tunnel HTTP-like requests to this address (host:port)')}>
+            <Input placeholder="127.0.0.1:80" />
           </Form.Item>
         </>
       )}
 
-      {sec('protocol') && protocol === 'naive' && (
+      {sec('protocol') && (protocol === 'trusttunnel' || protocol === 'naive') && (
+        <Alert
+          type="info"
+          showIcon
+          title={
+            protocol === 'trusttunnel'
+              ? t('listeners.trusttunnelProtocolHint', 'TrustTunnel 基于 TLS / QUIC：证书与私钥在「安全」页签配置（必需），network（HTTP/2 或 HTTP/3）与 QUIC 拥塞控制参数在「传输」页签配置。')
+              : t('listeners.naiveProtocolHint', 'Naive 的监听网络（tcp HTTPS / udp QUIC）及 QUIC 拥塞控制参数在「传输」页签配置；证书与私钥在「安全」页签配置（含 udp 时必需，留空自动生成自签）。')
+          }
+        />
+      )}
+
+      {/* TrustTunnel network + QUIC parameters — Transport tab */}
+      {sec('stream') && protocol === 'trusttunnel' && (
         <>
-          <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
-          <Form.Item
-            name="network"
-            label={t('listeners.network')}
-            initialValue={['tcp', 'udp']}
-            tooltip={fieldTip(t, 'listeners.naiveNetworkHint')}
-          >
+          <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
+          <Form.Item name="network" label={t('listeners.network')} initialValue={['tcp', 'udp']} tooltip={fieldTip(t, 'listeners.networkHint')}>
             <Select mode="multiple" allowClear options={['tcp', 'udp'].map((v) => ({ value: v, label: v }))} placeholder="tcp, udp" />
           </Form.Item>
-          <Form.Item name="congestion-controller" label={t('listeners.congestionController')} tooltip={fieldTip(t, 'listeners.naiveCongestionHint')}>
-            <Select allowClear options={['cubic', 'new_reno', 'bbr_meta_v1', 'bbr_meta_v2', 'bbr'].map((v) => ({ value: v, label: v }))} />
+          <Alert
+            type={networkHasUdp ? 'info' : 'warning'}
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={
+              networkHasUdp
+                ? t('listeners.ttNetworkBothHint', '当前 network 包含 udp：同时启用 HTTP/2（TCP）与 HTTP/3（QUIC），下方 QUIC 拥塞控制参数生效。')
+                : t('listeners.ttNetworkTcpHint', '当前 network 仅含 tcp（或为空）：核心只启用 HTTP/2 模式；勾选 udp 后启用 HTTP/3 (QUIC) 与拥塞控制参数。')
+            }
+          />
+          {networkHasUdp && (
+            <>
+              <Form.Item name="congestion-controller" label={t('listeners.congestionController')} tooltip={fieldTip(t, 'listeners.congestion-controllerHint')}>
+                <Select allowClear options={['bbr', 'cubic', 'new_reno'].map((v) => ({ value: v, label: v }))} placeholder="bbr" />
+              </Form.Item>
+              {(watchCc === 'bbr' || watchCc === 'bbr_meta_v2') && (
+                <Form.Item name="bbr-profile" label={t('listeners.bbrProfile')} tooltip={fieldTip(t, 'listeners.bbr-profileHint')}>
+                  <Select allowClear options={['standard', 'conservative', 'aggressive'].map((v) => ({ value: v, label: v }))} placeholder="standard" />
+                </Form.Item>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {/* Naive network + QUIC parameters — Transport tab */}
+      {sec('stream') && protocol === 'naive' && (
+        <>
+          <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
+          <Form.Item name="network" label={t('listeners.network')} initialValue={['tcp']} tooltip={fieldTip(t, 'listeners.naiveNetworkHint')}>
+            <Select mode="multiple" allowClear options={['tcp', 'udp'].map((v) => ({ value: v, label: v }))} placeholder="tcp" />
           </Form.Item>
-          <Form.Item name="cwnd" label={t('listeners.cwnd')} tooltip={fieldTip(t, 'listeners.naiveCwndHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="32" />
-          </Form.Item>
-          <Form.Item name="bbr-profile" label={t('listeners.bbrProfile')} tooltip={fieldTip(t, 'listeners.naiveBbrProfileHint')}>
-            <Select allowClear options={['standard', 'conservative', 'aggressive'].map((v) => ({ value: v, label: v }))} />
-          </Form.Item>
+          <Alert
+            type={networkHasUdp ? 'info' : 'warning'}
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={
+              networkHasUdp
+                ? t('listeners.naiveNetworkQuicHint', '已勾选 udp（QUIC / HTTP/3）：核心强制要求 certificate + private-key（在「安全」页签填写，留空保存时面板自动生成自签证书）。拥塞控制参数仅作用于 QUIC。')
+                : t('listeners.naiveNetworkTcpOnlyHint', '当前仅监听 tcp（HTTP/2、HTTP/1.1，核心默认也为仅 tcp）：未填证书时以明文 HTTP/1.1 运行（仅限可信网络/前置反代），填写证书后启用 HTTPS。勾选 udp 可开启 QUIC 与拥塞控制参数。')
+            }
+          />
+          {networkHasUdp && (
+            <>
+              <Form.Item name="congestion-controller" label={t('listeners.congestionController')} tooltip={fieldTip(t, 'listeners.naiveCongestionHint')}>
+                <Select allowClear options={['cubic', 'new_reno', 'bbr_meta_v1', 'bbr_meta_v2', 'bbr'].map((v) => ({ value: v, label: v }))} placeholder="bbr" />
+              </Form.Item>
+              <Form.Item name="cwnd" label={t('listeners.cwnd')} tooltip={fieldTip(t, 'listeners.naiveCwndHint')}>
+                <InputNumber min={0} style={{ width: '100%' }} placeholder="32" />
+              </Form.Item>
+              {(watchCc === 'bbr' || watchCc === 'bbr_meta_v2') && (
+                <Form.Item name="bbr-profile" label={t('listeners.bbrProfile')} tooltip={fieldTip(t, 'listeners.naiveBbrProfileHint')}>
+                  <Select allowClear options={['standard', 'conservative', 'aggressive'].map((v) => ({ value: v, label: v }))} placeholder="standard" />
+                </Form.Item>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {/* Protocols with a fixed native transport: explain instead of showing a blank tab */}
+      {sec('stream') && ['tuic', 'tuic-v4', 'tuic-v5', 'shadowquic', 'anytls', 'http', 'socks'].includes(protocol) && (
+        <>
+          <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
+          <Alert
+            type="info"
+            showIcon
+            title={
+              protocol === 'tuic' || protocol === 'tuic-v4' || protocol === 'tuic-v5'
+                ? t('listeners.fixedQuicTransportHint', 'TUIC 入站固定使用原生 QUIC（UDP）传输，不支持 WS / gRPC / XHTTP 等 TCP 传输层。拥塞控制算法、ALPN、空闲超时等参数在「协议」页签配置。')
+                : protocol === 'shadowquic'
+                  ? t('listeners.sqTransportHint', 'ShadowQUIC 入站固定基于 QUIC 传输（使用自身握手与 jls-upstream 伪装，无 TLS 证书字段），不支持 WS / gRPC / XHTTP。QUIC 版本、拥塞控制、ALPN 等在「协议」页签配置。')
+                  : protocol === 'anytls'
+                    ? t('listeners.anytlsTransportHint', 'AnyTLS 入站直接运行于 TLS 之上的自有流协议，不提供 WebSocket / gRPC / XHTTP 传输层切换。padding-scheme 在「协议」页签配置，TLS 证书与外层伪装在「安全」页签配置。')
+                    : protocol === 'http'
+                      ? t('listeners.httpTransportHint', 'HTTP 入站直接提供标准 HTTP 代理服务（TCP，可在「安全」页签配置证书升级为 HTTPS），不支持 WS / gRPC / XHTTP 隧道传输层。')
+                      : t('listeners.socksTransportHint', 'SOCKS 入站提供标准 SOCKS5 代理（TCP 连接代理；UDP associate 开关在「基础」页签），可选 TLS 证书在「安全」页签配置，不支持 WS / gRPC / XHTTP 隧道传输层。')
+            }
+          />
         </>
       )}
 
@@ -1755,13 +2041,43 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- simple-obfs (SS) ---- */}
-      {sec('protocol') && SIMPLE_OBFS_PROTOCOLS.has(protocol) && (
-        <EnableSection name="simple_obfs_enabled" label={t('listeners.sectionSimpleObfs')}>
+      {sec('stream') && SIMPLE_OBFS_PROTOCOLS.has(protocol) && (() => {
+        // Client export priority in converter/client.go: applySSPluginWrappers
+        // runs after simple-obfs and overrides p["plugin"] in order kcptun >
+        // shadow-tls > restls > jls; simple-obfs maps to plugin: obfs first.
+        const ssPlugins = [
+          kcpTunEnabled ? 'kcptun' : '',
+          shadowTlsOn ? 'shadow-tls' : '',
+          resTlsOn ? 'restls' : '',
+          jlsOn ? 'jls' : '',
+          ssSimpleObfsEnabled ? 'obfs' : '',
+        ].filter(Boolean);
+        return (
+        <>
+          <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={t('listeners.ssFixedTransportHint', 'Shadowsocks 原生基于 TCP（及可选 UDP）传输，不支持 WS / gRPC / XHTTP 传输层。此页配置 simple-obfs 混淆、KCP Tun 与 mux-option。')}
+          />
+          {ssPlugins.length > 1 && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              title={t('listeners.ssPluginConflictTitle', '同时开启了多个 SS 传输包装/混淆，客户端只会导出其中一个 plugin')}
+              description={t('listeners.ssPluginConflictDesc', '当前客户端订阅生效的 plugin 为') + ` ${ssPlugins[0]}，` + t('listeners.ssPluginConflictRest', '以下已开启项在客户端导出中被覆盖：') + `${ssPlugins.slice(1).join(', ')}。` + t('listeners.ssPluginConflictAdvice', '客户端与服务端插件不一致会导致无法连接，建议只开启一种传输包装。')}
+            />
+          )}
+          <EnableSection name="simple_obfs_enabled" label={t('listeners.sectionSimpleObfs')}>
           <Form.Item name="simple_obfs_mode" label={t('listeners.simpleObfsMode')} tooltip={fieldTip(t, 'listeners.simple_obfs_modeHint')}>
             <Select options={[{ value: 'http', label: 'http' }, { value: 'tls', label: 'tls' }]} />
           </Form.Item>
         </EnableSection>
-      )}
+        </>
+        );
+      })()}
 
       {/* ---- shadow-tls ---- */}
       {sec('security') && WRAPPER_TLS_PROTOCOLS.has(protocol) && (
@@ -1879,7 +2195,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* ---- mux-option ---- */}
-      {sec('protocol') && MUX_PROTOCOLS.has(protocol) && (
+      {sec('stream') && MUX_PROTOCOLS.has(protocol) && (
         <EnableSection name="mux_enabled" label={t('listeners.sectionMux')}>
           <Form.Item name="mux_padding" label={t('listeners.muxPadding')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.mux_paddingHint')}>
             <Switch />
@@ -1940,99 +2256,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         </EnableSection>
       )}
 
-      {/* ---- xhttp (VLESS) ---- */}
-      {/* XHTTP path/host/mode are under transport_layer === 'xhttp' */}
-
-      {/* ---- mkcp (VMess) ---- */}
-      {sec('stream') && MKCP_PROTOCOLS.has(protocol) && (
-        <EnableSection name="mkcp_enabled" label={t('listeners.sectionMkcp')} hint={t('listeners.mkcpExclusiveHint') || 'Requires TCP transport; exclusive with WS/gRPC/Mekya. Enabling clears other transports on save.'}>
-          <Form.Item name="mkcp_mtu" label="MTU" tooltip={fieldTip(t, 'listeners.mkcp_mtuHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="1350" />
-          </Form.Item>
-          <Form.Item name="mkcp_tti" label="TTI" tooltip={fieldTip(t, 'listeners.mkcp_ttiHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="50" />
-          </Form.Item>
-          <Form.Item name="mkcp_uplink" label={t('listeners.mkcpUplink')} tooltip={fieldTip(t, 'listeners.mkcp_uplinkHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="mkcp_downlink" label={t('listeners.mkcpDownlink')} tooltip={fieldTip(t, 'listeners.mkcp_downlinkHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="mkcp_congestion" label={t('listeners.mkcpCongestion')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.mkcp_congestionHint')}>
-            <Switch />
-          </Form.Item>
-          <Form.Item name="mkcp_write_buffer" label={t('listeners.mkcpWriteBuffer')} tooltip={fieldTip(t, 'listeners.mkcp_write_bufferHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="mkcp_read_buffer" label={t('listeners.mkcpReadBuffer')} tooltip={fieldTip(t, 'listeners.mkcp_read_bufferHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="mkcp_seed" label={t('listeners.mkcpSeed')} tooltip={fieldTip(t, 'listeners.mkcp_seedHint')}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="mkcp_header" label={t('listeners.mkcpHeader')} tooltip={fieldTip(t, 'listeners.mkcp_headerHint')}>
-            <Select
-              allowClear
-              options={['none', 'srtp', 'utp', 'wechat-video', 'dtls', 'wireguard'].map((v) => ({ value: v, label: v }))}
-            />
-          </Form.Item>
-        </EnableSection>
-      )}
-
-      {sec('stream') && MEKYA_PROTOCOLS.has(protocol) && (
-        <EnableSection name="mekya_enabled" label={t('listeners.sectionMekya')} hint={t('listeners.mekyaExclusiveHint') || 'Requires TCP transport; exclusive with WS/gRPC/mKCP. Enabling clears other transports on save.'}>
-          <Form.Item name="mekya_max_write_size" label={t('listeners.mekyaMaxWriteSize')} tooltip={fieldTip(t, 'listeners.mekyaMaxWriteSizeHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="10485760" />
-          </Form.Item>
-          <Form.Item name="mekya_max_write_duration_ms" label={t('listeners.mekyaMaxWriteDuration')} tooltip={fieldTip(t, 'listeners.mekyaMaxWriteDurationHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="5000" />
-          </Form.Item>
-          <Form.Item name="mekya_max_simultaneous_write_connection" label={t('listeners.mekyaMaxSimultaneous')} tooltip={fieldTip(t, 'listeners.mekyaMaxSimultaneousHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="128" />
-          </Form.Item>
-          <Form.Item name="mekya_packet_writing_buffer" label={t('listeners.mekyaPacketBuffer')} tooltip={fieldTip(t, 'listeners.mekyaPacketBufferHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="65536" />
-          </Form.Item>
-          {/* R-M3 client-metadata fields (vmess only) */}
-          <Form.Item name="mekya-polling-interval-initial" label={t('listeners.mekyaPollingInterval')} tooltip={fieldTip(t, 'listeners.mekya_polling_interval_initialHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="mekya-h2-pool-size" label={t('listeners.mekyaH2PoolSize')} tooltip={fieldTip(t, 'listeners.mekya_h2_pool_sizeHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-          <Divider titlePlacement="start" plain style={{ marginTop: 8 }}>{t('listeners.mekyaKcpSection')}</Divider>
-          <Form.Item name="mekya_kcp_mtu" label="MTU" tooltip={fieldTip(t, 'listeners.mekya_kcp_mtuHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="1350" />
-          </Form.Item>
-          <Form.Item name="mekya_kcp_tti" label="TTI" tooltip={fieldTip(t, 'listeners.mekya_kcp_ttiHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="15" />
-          </Form.Item>
-          <Form.Item name="mekya_kcp_uplink" label={t('listeners.mkcpUplink')} tooltip={fieldTip(t, 'listeners.mekya_kcp_uplinkHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="40" />
-          </Form.Item>
-          <Form.Item name="mekya_kcp_downlink" label={t('listeners.mkcpDownlink')} tooltip={fieldTip(t, 'listeners.mekya_kcp_downlinkHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="2000" />
-          </Form.Item>
-          <Form.Item name="mekya_kcp_congestion" label={t('listeners.mkcpCongestion')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.mekya_kcp_congestionHint')}>
-            <Switch />
-          </Form.Item>
-          <Form.Item name="mekya_kcp_write_buffer" label={t('listeners.mkcpWriteBuffer')} tooltip={fieldTip(t, 'listeners.mekya_kcp_write_bufferHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="67108864" />
-          </Form.Item>
-          <Form.Item name="mekya_kcp_read_buffer" label={t('listeners.mkcpReadBuffer')} tooltip={fieldTip(t, 'listeners.mekya_kcp_read_bufferHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} placeholder="67108864" />
-          </Form.Item>
-          <Form.Item name="mekya_kcp_seed" label={t('listeners.mkcpSeed')} tooltip={fieldTip(t, 'listeners.mekya_kcp_seedHint')}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="mekya_kcp_header" label={t('listeners.mkcpHeader')} tooltip={fieldTip(t, 'listeners.mekya_kcp_headerHint')}>
-            <Select
-              allowClear
-              options={['none', 'srtp', 'utp', 'wechat-video', 'dtls', 'wireguard'].map((v) => ({ value: v, label: v }))}
-            />
-          </Form.Item>
-        </EnableSection>
-      )}
+      {/* XHTTP, mKCP and Mekya fields render inside the unified transport_layer selector above. */}
 
       {/* ---- jls-upstream (ShadowQUIC) ---- */}
       {sec('security') && protocol === 'shadowquic' && (
