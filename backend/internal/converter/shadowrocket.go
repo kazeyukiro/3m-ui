@@ -52,7 +52,11 @@ func GenerateUserShadowrocketSubscription(db *gorm.DB, pu models.ProxyUser, req 
 	}
 	links, err := clientShareLinks(db, pu, req, gen)
 	if err != nil {
-		return nil, err
+		// Reached when every bound listener failed share-URI export — for
+		// example a user bound only to Naive (or HTTP/SOCKS) listeners. Those
+		// protocols intentionally have no share URI; explain that clearly
+		// instead of returning only the internal URI-export failure text.
+		return nil, fmt.Errorf("no exportable share links for Shadowrocket (%w); protocols without a share URI such as Naive are not included in Base64 link lists, use ?target=mihomo or ?target=singbox instead", err)
 	}
 	out, _, err := shadowrocketSubscriptionFromLinks(links)
 	return out, err
@@ -98,7 +102,7 @@ func GenerateAccessTokenShadowrocketSubscription(db *gorm.DB, token models.Acces
 		}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("no exportable share links for listener %q: %w", listener.Name, err)
+		return nil, fmt.Errorf("no exportable share links for listener %q: %w (protocols without a share URI such as Naive cannot be represented in a Shadowrocket Base64 list; use ?target=mihomo instead)", listener.Name, err)
 	}
 	out, _, err := shadowrocketSubscriptionFromLinks(uris)
 	return out, err
