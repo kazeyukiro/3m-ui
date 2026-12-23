@@ -159,3 +159,39 @@ func TestGenerateUserAndAccessTokenShadowrocketSubscription(t *testing.T) {
 		t.Fatalf("disabled user must not export a Shadowrocket subscription")
 	}
 }
+
+func TestShadowrocketSubscriptionNaiveSchemesFiltered(t *testing.T) {
+	links := []string{
+		"naive+https://alice:secret@naive.example.com:443#Naive-1",
+		"naive+quic://alice:secret@naive.example.com:443#Naive-2",
+		"https://alice:secret@naive.example.com:443#PlainHTTPS",
+		"vless://11111111-1111-1111-1111-111111111111@vless.example.com:443?type=tcp&security=tls#VLESS-1",
+	}
+	raw, skipped, err := shadowrocketSubscriptionFromLinks(links)
+	if err != nil {
+		t.Fatalf("unexpected error for mixed links: %v", err)
+	}
+	if skipped != 3 {
+		t.Fatalf("skipped = %d, want 3 (two naive+ URIs and one bare https:// URI)", skipped)
+	}
+	got := decodeB64Sub(t, raw)
+	if len(got) != 1 {
+		t.Fatalf("kept links = %v, want exactly 1", got)
+	}
+	body := got[0]
+	if strings.Contains(body, "naive") || strings.Contains(body, "alice") {
+		t.Fatalf("unverified Naive/https share URI leaked into Shadowrocket output:\n%s", body)
+	}
+	if !strings.HasPrefix(body, "vless://11111111-1111-1111-1111-111111111111@vless.example.com:443") {
+		t.Fatalf("vless link missing from Shadowrocket output:\n%s", body)
+	}
+
+	// When only Naive-style URIs are supplied, report a clear unsupported error
+	// rather than emitting an empty subscription.
+	_, _, err = shadowrocketSubscriptionFromLinks([]string{
+		"naive+https://alice:secret@naive.example.com:443#Naive-1",
+	})
+	if err == nil || !strings.Contains(err.Error(), "no Shadowrocket-compatible share links") {
+		t.Fatalf("expected unsupported-links error for Naive-only URIs, got %v", err)
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"github.com/kazeyukiro/3m-ui/backend/internal/mihomo"
 	"github.com/kazeyukiro/3m-ui/backend/internal/router"
+	"github.com/kazeyukiro/3m-ui/backend/internal/security"
 	"github.com/kazeyukiro/3m-ui/backend/internal/system"
 	"github.com/kazeyukiro/3m-ui/backend/internal/traffic"
 )
@@ -219,5 +220,127 @@ func TestShadowrocketSubscriptionRejectsOnlyUnsupportedProtocols(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("ShadowQUIC-only user: expected 422 for Shadowrocket, got %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestShadowrocketSubscriptionNaiveListenerHandling(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	dir := "/tmp/3m-ui-shadowrocket-naive-test"
+	_ = os.RemoveAll(dir)
+	defer os.RemoveAll(dir)
+	_ = os.MkdirAll(dir, 0o755)
+
+	cfg := &config.Config{}
+	cfg.Server.Mode = "debug"
+	cfg.Database.Path = dir + "/db.sqlite"
+	cfg.Mihomo.Binary = "/tmp/dummy-nonexistent"
+	cfg.Mihomo.Config = dir + "/config.yaml"
+	cfg.JWT.Secret = "test-secret-for-shadowrocket-naive"
+
+	db, err := database.InitDB(cfg.Database.Path)
+	if err != nil {
+		t.Fatalf("init db: %v", err)
+	}
+
+	security.InitCredentialKey("test-shadowrocket-naive-credential-key")
+	encPass, err := security.Encrypt("naive-pass-123")
+	if err != nil {
+		t.Fatalf("encrypt password: %v", err)
+	}
+	naiveCfg := `{"network":["tcp"],"users":{"nuser":"naive-pass-123"}}`
+	naiveL := models.Listener{
+		Name: "naive-in", Protocol: "naive", BindAddress: "0.0.0.0", Port: "10446",
+		Enabled: true, PublicHost: "naive.example.com", Config: naiveCfg,
+	}
+	vlessL := models.Listener{
+		Name: "vless-in", Protocol: "vless", BindAddress: "0.0.0.0", Port: "10447",
+		Enabled: true, PublicHost: "vless.example.com",
+		Config: `{"users":[{"username":"mixeduser","uuid":"33333333-3333-3333-3333-333333333333"}]}`,
+	}
+	for _, l := range []*models.Listener{&naiveL, &vlessL} {
+		if err := db.Create(l).Error; err != nil {
+			t.Fatalf("create listener: %v", err)
+		}
+	}
+
+	naiveOnly := models.ProxyUser{
+		Username: "nuser", UUID: "44444444-4444-4444-4444-444444444444",
+		SubToken: "naive-only-token", PasswordEncrypted: encPass, Enabled: true,
+	}
+	mixed := models.ProxyUser{
+		Username: "mixeduser", UUID: "33333333-3333-3333-3333-333333333333",
+		SubToken: "mixed-user-token", PasswordEncrypted: encPass, Enabled: true,
+	}
+	for _, u := range []*models.ProxyUser{&naiveOnly, &mixed} {
+		if err := db.Create(u).Error; err != nil {
+			t.Fatalf("create user: %v", err)
+		}
+	}
+	// Naive-only user bound solely to the Naive listener.
+	if err := db.Create(&models.ListenerUser{ListenerID: naiveL.ID, ProxyUserID: naiveOnly.ID}).Error; err != nil {
+		t.Fatalf("bind naive-only: %v", err)
+	}
+	// Mixed user bound to both VLESS and Naive (credentials for nuser exist on the Naive listener).
+	if err := db.Create(&models.ListenerUser{ListenerID: vlessL.ID, ProxyUserID: mixed.ID}).Error; err != nil {
+		t.Fatalf("bind mixed vless: %v", err)
+	}
+	if err := db.Create(&models.ListenerUser{ListenerID: naiveL.ID, ProxyUserID: mixed.ID}).Error; err != nil {
+		t.Fatalf("bind mixed naive: %v", err)
+	}
+
+	naiveAccess := models.AccessToken{
+		Name: "naive-access", Token: "naive-access-token", Enabled: true, ListenerID: naiveL.ID,
+	}
+	if err := db.Create(&naiveAccess).Error; err != nil {
+		t.Fatalf("create access token: %v", err)
+	}
+
+	r := router.SetupRouterWithDeps(router.Deps{
+		DB:      db,
+		Config:  cfg,
+		Mihomo:  mihomo.NewService(cfg),
+		System:  system.NewService(),
+		Traffic: traffic.NewService(),
+	})
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w
+	}
+
+	// 1. Mixed user still gets a valid Base64 list with the VLESS link and no fabricated Naive URI.
+	w := get("/api/v1/client/sub/" + mixed.SubToken + "?target=shadowrocket")
+	if w.Code != http.StatusOK {
+		t.Fatalf("mixed user shadowrocket status = %d body = %s", w.Code, w.Body.String())
+	}
+	dec, err := base64.StdEncoding.DecodeString(strings.TrimSpace(w.Body.String()))
+	if err != nil {
+		t.Fatalf("mixed user body is not base64: %v", err)
+	}
+	if !strings.Contains(string(dec), "vless://") || strings.Contains(string(dec), "naive.example.com") {
+		t.Fatalf("mixed user decoded links unexpected:\n%s", dec)
+	}
+
+	// 2. Naive-only user receives 422 with actionable guidance, while Mihomo YAML still serves type: naive.
+	w = get("/api/v1/client/sub/" + naiveOnly.SubToken + "?target=shadowrocket")
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("naive-only shadowrocket status = %d, want 422; body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "target=mihomo") {
+		t.Fatalf("naive-only 422 error should mention target=mihomo alternative, body=%s", w.Body.String())
+	}
+	yw := get("/api/v1/client/sub/" + naiveOnly.SubToken + "?target=mihomo")
+	if yw.Code != http.StatusOK || !strings.Contains(yw.Body.String(), "type: naive") {
+		t.Fatalf("naive-only mihomo YAML should contain type: naive, status=%d body=%.300s", yw.Code, yw.Body.String())
+	}
+
+	// 3. Access token on a Naive listener: shadowrocket target returns 422 with guidance; default YAML works.
+	w = get("/api/v1/client/sub/" + naiveAccess.Token + "?target=shadowrocket")
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "target=mihomo") {
+		t.Fatalf("naive access token shadowrocket expected 422 with guidance, got %d body=%s", w.Code, w.Body.String())
+	}
+	aw := get("/api/v1/client/sub/" + naiveAccess.Token + "?target=mihomo")
+	if aw.Code != http.StatusOK || !strings.Contains(aw.Body.String(), "type: naive") {
+		t.Fatalf("naive access token YAML expected type: naive, status=%d body=%.300s", aw.Code, aw.Body.String())
 	}
 }
