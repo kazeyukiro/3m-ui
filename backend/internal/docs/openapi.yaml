@@ -16,7 +16,7 @@ info:
     - Public subscription routes use path tokens (no JWT)
 
     Subscription URLs:
-    - Always available: `/api/v1/client/sub/{token}` (and `/client/clash|v2ray|json/{token}`)
+    - Always available: `/api/v1/client/sub/{token}` (and `/client/clash|v2ray|shadowrocket|json/{token}`)
     - Optional short path from config `server.sub_path` (e.g. `/sub/{token}`) on the same
       process; optional `server.sub_port` serves subscription routes on a second listener.
     - Generated links use `server.public_url` + `SubscriptionBasePath` (sub_path or legacy).
@@ -341,7 +341,7 @@ paths:
       summary: Export subscription URLs for all (or filtered) users
       description: |
         One-click ops export. Returns username, group, tags and subscription URLs
-        (default + clash/v2ray/singbox targets) for each user with a sub_token.
+        (default + clash/v2ray/shadowrocket/singbox targets) for each user with a sub_token.
       parameters:
         - in: query
           name: q
@@ -373,6 +373,7 @@ paths:
                         subscription: { type: string, format: uri }
                         subscription_clash: { type: string, format: uri }
                         subscription_v2ray: { type: string, format: uri }
+                        subscription_shadowrocket: { type: string, format: uri }
                         subscription_singbox: { type: string, format: uri }
 
   /users/batch:
@@ -882,7 +883,9 @@ paths:
       tags: [subscription]
       summary: User subscription (UA or ?target= selects format)
       description: |
-        Public (no JWT). Formats via User-Agent or `?target=clash|v2ray|singbox|html`.
+        Public (no JWT). Formats via User-Agent or `?target=clash|v2ray|shadowrocket|singbox|html`.
+        Shadowrocket UA and `?target=shadowrocket` return a Base64 share-link list filtered
+        for Shadowrocket (ShadowQUIC and legacy TUIC v4 links are skipped).
         When `server.sub_path` is set (e.g. `/sub`), the same handler is also mounted at
         `{sub_path}/{token}` on the panel port and, if configured, on `server.sub_port`.
       security: []
@@ -895,7 +898,7 @@ paths:
           name: target
           schema:
             type: string
-            enum: [mihomo, clash, meta, v2ray, base64, singbox, html]
+            enum: [mihomo, clash, meta, v2ray, base64, shadowrocket, singbox, html]
         - in: query
           name: html
           schema: { type: string, enum: ["1"] }
@@ -922,6 +925,20 @@ paths:
       tags: [subscription]
       security: []
       summary: Force v2ray Base64 URI list
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: text/plain base64
+
+  /client/shadowrocket/{token}:
+    get:
+      tags: [subscription]
+      security: []
+      summary: Force Shadowrocket Base64 URI list
       parameters:
         - in: path
           name: token

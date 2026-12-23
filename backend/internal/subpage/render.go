@@ -110,6 +110,10 @@ type ViewModel struct {
 	// URL pre-encoded (clash://install-config?url=…, sing-box://import-remote?url=…).
 	ClashDeepLink   template.URL
 	SingboxDeepLink template.URL
+	// SubShadowrocketURL / ShadowrocketDeepLink target Shadowrocket's native
+	// Base64 subscription and shadowrocket://add/{url} one-tap import.
+	SubShadowrocketURL   string
+	ShadowrocketDeepLink template.URL
 	// HistoryURL is the subscription-token-authenticated traffic history API
 	// endpoint (GET {HistoryURL}?range=24h&interval=auto) exposed for custom
 	// subscription templates and used by the built-in chart.
@@ -288,18 +292,20 @@ func RenderHTML(db *gorm.DB, pu models.ProxyUser, subBase string, links []string
 		URIItems:      uriItems,
 		SubQRDataURI:  localSubQRDataURI(base),
 		// Mobile-first redesign additions.
-		RemainBytesH:    remain,
-		IsUnlimited:     unlimited,
-		UploadBytesH:    formatBytes(pu.UploadBytes),
-		DownloadBytesH:  formatBytes(pu.DownloadBytes),
-		HasExpiry:       hasExpiry,
-		IsExpired:       isExpired,
-		DaysLeft:        daysLeft,
-		NodeCount:       len(links),
-		Notices:         notices,
-		ClashDeepLink:   template.URL("clash://install-config?url=" + url.QueryEscape(base+"?target=clash")),
-		SingboxDeepLink: template.URL("sing-box://import-remote?url=" + url.QueryEscape(base+"?target=singbox")),
-		HistoryURL:      base + "/traffic/history",
+		RemainBytesH:         remain,
+		IsUnlimited:          unlimited,
+		UploadBytesH:         formatBytes(pu.UploadBytes),
+		DownloadBytesH:       formatBytes(pu.DownloadBytes),
+		HasExpiry:            hasExpiry,
+		IsExpired:            isExpired,
+		DaysLeft:             daysLeft,
+		NodeCount:            len(links),
+		Notices:              notices,
+		ClashDeepLink:        template.URL("clash://install-config?url=" + url.QueryEscape(base+"?target=clash")),
+		SingboxDeepLink:      template.URL("sing-box://import-remote?url=" + url.QueryEscape(base+"?target=singbox")),
+		SubShadowrocketURL:   base + "?target=shadowrocket",
+		ShadowrocketDeepLink: template.URL("shadowrocket://add/" + url.QueryEscape(base+"?target=shadowrocket")),
+		HistoryURL:           base + "/traffic/history",
 	}
 
 	tpl, err := loadTemplate(page.ThemeDir)
@@ -1043,6 +1049,22 @@ const defaultHTML = `<!DOCTYPE html>
     <span class="go">&#8250;</span>
   </a>
 
+  <a class="import-btn" href="{{.ShadowrocketDeepLink}}" data-deeplink="Shadowrocket">
+    <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9z"/></svg></span>
+    <span class="tx">
+      <span data-i18n="importShadowrocket">一键导入 Shadowrocket（小火箭）</span>
+      <small><span data-i18n="importShadowrocketSub">Base64 订阅 · 自动唤起小火箭</span></small>
+    </span>
+    <span class="go">&#8250;</span>
+  </a>
+
+  <div class="mini-row" style="margin-top:8px">
+    <button type="button" class="mini-btn wide" id="copyShadowrocket" data-link="{{.SubShadowrocketURL}}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      <span data-i18n="copyShadowrocket">复制 Shadowrocket 订阅链接</span>
+    </button>
+  </div>
+
   <div class="mini-row">
     <button type="button" class="mini-btn wide" id="copyV2ray" data-link="{{.SubV2RayURL}}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
@@ -1147,8 +1169,12 @@ const defaultHTML = `<!DOCTYPE html>
       scanSupport: "支持 Mihomo / Clash / sing-box / Shadowrocket",
       importClash: "一键导入 Clash / Mihomo",
       importClashSub: "点击自动唤起客户端",
+      importShadowrocket: "一键导入 Shadowrocket（小火箭）",
+      importShadowrocketSub: "Base64 订阅 · 自动唤起小火箭",
       copySub: "复制链接",
       copyV2ray: "复制 V2Ray / Base64 链接",
+      copyShadowrocket: "复制 Shadowrocket 订阅链接",
+      shadowrocketCopied: "Shadowrocket 订阅链接已复制",
       nodes: "节点",
       nodeHint: "{n} 个 · 点击展开",
       copyAll: "全部复制",
@@ -1184,8 +1210,12 @@ const defaultHTML = `<!DOCTYPE html>
       scanSupport: "Mihomo / Clash / sing-box / Shadowrocket",
       importClash: "One-tap import Clash / Mihomo",
       importClashSub: "Opens your client automatically",
+      importShadowrocket: "One-tap import Shadowrocket",
+      importShadowrocketSub: "Base64 subscription · opens Shadowrocket",
       copySub: "Copy link",
       copyV2ray: "Copy V2Ray / Base64 link",
+      copyShadowrocket: "Copy Shadowrocket subscription link",
+      shadowrocketCopied: "Shadowrocket subscription link copied",
       nodes: "Nodes",
       nodeHint: "{n} nodes · tap to expand",
       copyAll: "Copy all",
@@ -1333,6 +1363,9 @@ const defaultHTML = `<!DOCTYPE html>
   });
   document.getElementById("copyV2ray").addEventListener("click", function () {
     copyText(this.getAttribute("data-link") || "", I18N[lang].v2rayCopied);
+  });
+  document.getElementById("copyShadowrocket").addEventListener("click", function () {
+    copyText(this.getAttribute("data-link") || "", I18N[lang].shadowrocketCopied);
   });
   document.getElementById("copyAll").addEventListener("click", function () {
     var uris = [];

@@ -924,6 +924,7 @@ export default {
     "subV2ray": "V2Ray / Base64 (v2rayNG / Hiddify)",
     "subSingbox": "Sing-box aboneliği",
     "subLoon": "Loon aboneliği",
+    "subShadowrocket": "Shadowrocket aboneliği",
     "subSurge": "Surge aboneliği",
     "subQuanx": "Quantumult X aboneliği",
     "qrHint": "QR = varsayılan (Mihomo). Klasik istemcilere V2Ray URL'sini yapıştırın.",

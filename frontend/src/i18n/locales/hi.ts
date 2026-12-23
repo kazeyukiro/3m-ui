@@ -924,6 +924,7 @@ export default {
     "subV2ray": "V2Ray / Base64 (v2rayNG / Hiddify)",
     "subSingbox": "Sing-box सब्सक्रिप्शन",
     "subLoon": "Loon सब्सक्रिप्शन",
+    "subShadowrocket": "Shadowrocket सदस्यता",
     "subSurge": "Surge सब्सक्रिप्शन",
     "subQuanx": "Quantumult X सब्सक्रिप्शन",
     "qrHint": "QR = डिफ़ॉल्ट (Mihomo)। क्लासिक क्लाइंट में V2Ray URL चिपकाएँ।",

@@ -924,6 +924,7 @@ export default {
     "subV2ray": "V2Ray / Base64 (v2rayNG / Hiddify)",
     "subSingbox": "สมาชิก Sing-box",
     "subLoon": "สมาชิก Loon",
+    "subShadowrocket": "การสมัครสมาชิก Shadowrocket",
     "subSurge": "สมาชิก Surge",
     "subQuanx": "สมาชิก Quantumult X",
     "qrHint": "QR = ค่าเริ่มต้น (Mihomo) ให้วาง URL V2Ray ในไคลเอนต์แบบคลาสสิก",

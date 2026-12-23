@@ -23,7 +23,7 @@
 |------|------|
 | **节点** | 协议注册表驱动的 Listener：VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC（v4 / v5）/ AnyTLS / Snell / ShadowQUIC / Mieru / Sudoku / TrustTunnel / HTTP / SOCKS 等；Reality（含目标探测）、TLS 自签、mTLS 客户端证书、一键批量证书、**流量倍率**、传输层字段互斥校验 |
 | **用户与流量** | **一键创建**（随机用户名/密码/UUID，可选绑定全部节点）、绑定节点、流量限额、**按节点分别计量**（计费 = 实际 × 节点倍率）、到期、IP/订阅拉取限制、首次使用起算、周期续期/重置、分组标签、外部订阅合并、批量操作、订阅 Token；**流量历史趋势图**、上传/下载实时速率、按用户或全局清理历史、可配置保留天数 |
-| **订阅** | UA 自动识别 Clash/Mihomo YAML、v2ray Base64（`?target=v2ray` 始终 Base64）、sing-box JSON；可选 `?target=`；HTML 订阅页（含流量趋势卡片）；TUIC/HY2 分享链含 SNI/`allow_insecure` 等客户端参数 |
+| **订阅** | UA 自动识别 Clash/Mihomo YAML、Shadowrocket / v2ray Base64（`?target=shadowrocket`、`?target=v2ray` 始终 Base64）、sing-box JSON；可选 `?target=`；HTML 订阅页（含流量趋势卡片与 Shadowrocket 一键导入）；TUIC/HY2 分享链含 SNI/`allow_insecure` 等客户端参数 |
 | **配置** | 生成 → 校验 → 应用 分离；失败回滚上一份 `config.yaml` |
 | **Telegram** | 告警与管理命令（需 Token + Chat ID） |
 | **多机** | 登记远程面板、健康检查、同步节点镜像、合并订阅；**按名称选择本机节点推送**到远程（默认禁用，可改名/端口）；远端 API Token 经凭据密钥加密存储 |

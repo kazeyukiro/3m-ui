@@ -924,6 +924,7 @@ export default {
     "subV2ray": "V2Ray / Base64 (v2rayNG / Hiddify)",
     "subSingbox": "Langganan Sing-box",
     "subLoon": "Langganan Loon",
+    "subShadowrocket": "Langganan Shadowrocket",
     "subSurge": "Langganan Surge",
     "subQuanx": "Langganan Quantumult X",
     "qrHint": "QR = default (Mihomo). Tempel URL V2Ray ke klien klasik.",

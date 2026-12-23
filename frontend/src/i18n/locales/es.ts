@@ -924,6 +924,7 @@ export default {
     "subV2ray": "V2Ray / Base64 (v2rayNG / Hiddify)",
     "subSingbox": "Suscripción Sing-box",
     "subLoon": "Suscripción Loon",
+    "subShadowrocket": "Suscripción de Shadowrocket",
     "subSurge": "Suscripción Surge",
     "subQuanx": "Suscripción Quantumult X",
     "qrHint": "QR = predeterminado (Mihomo). Pegue la URL V2Ray en clientes clásicos.",
