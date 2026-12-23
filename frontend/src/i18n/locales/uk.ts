@@ -924,6 +924,7 @@ export default {
     "subV2ray": "V2Ray / Base64 (v2rayNG / Hiddify)",
     "subSingbox": "Підписка Sing-box",
     "subLoon": "Підписка Loon",
+    "subShadowrocket": "Підписка Shadowrocket",
     "subSurge": "Підписка Surge",
     "subQuanx": "Підписка Quantumult X",
     "qrHint": "QR = типово (Mihomo). Вставте URL V2Ray у класичні клієнти.",

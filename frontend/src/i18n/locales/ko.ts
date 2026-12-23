@@ -924,6 +924,7 @@ export default {
     "subV2ray": "V2Ray / Base64 (v2rayNG / Hiddify)",
     "subSingbox": "Sing-box 구독",
     "subLoon": "Loon 구독",
+    "subShadowrocket": "Shadowrocket 구독",
     "subSurge": "Surge 구독",
     "subQuanx": "Quantumult X 구독",
     "qrHint": "QR = 기본(Mihomo). 클래식 클라이언트에는 V2Ray URL을 붙여넣으세요.",

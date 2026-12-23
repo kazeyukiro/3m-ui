@@ -63,7 +63,20 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 				c.JSON(http.StatusGone, gin.H{"error": "subscription expired"})
 				return
 			}
-			// Access-token path currently only has Mihomo YAML export.
+			// Access-token path defaults to Mihomo YAML, plus native Shadowrocket
+			// Base64 links (the access-token API already advertises shadowrocket_link).
+			if target == "shadowrocket" {
+				raw, err = converter.GenerateAccessTokenShadowrocketSubscription(db, access, c.Request, node.ClientURIsWithCredentials)
+				if err != nil {
+					log.Printf("subscription error: %v", err)
+					c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+					return
+				}
+				c.Header("Cache-Control", "no-store")
+				c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(access.Name)+`.txt"`)
+				c.Data(http.StatusOK, "text/plain; charset=utf-8", raw)
+				return
+			}
 			raw, err = converter.GenerateRawConfig(db, access, c.Request)
 		} else if errors.Is(err, gorm.ErrRecordNotFound) {
 			if err = db.Where("sub_token = ?", tok).First(&pu).Error; err != nil {
@@ -101,14 +114,18 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 			// v2rayNG / v2rayN / most classic clients require a Base64 body of
 			// share links. target=v2ray|base64 always returns Base64.
 			// target=uri|raw may return plaintext when encrypt=0.
-			if target == "v2ray" || target == "base64" || target == "raw" || target == "uri" {
-				raw, err = converter.GenerateUserBase64Subscription(db, pu, c.Request, node.ClientURIsWithCredentials)
+			if target == "v2ray" || target == "base64" || target == "raw" || target == "uri" || target == "shadowrocket" {
+				if target == "shadowrocket" {
+					raw, err = converter.GenerateUserShadowrocketSubscription(db, pu, c.Request, node.ClientURIsWithCredentials)
+				} else {
+					raw, err = converter.GenerateUserBase64Subscription(db, pu, c.Request, node.ClientURIsWithCredentials)
+				}
 				if err != nil {
 					log.Printf("subscription error: %v", err)
 					c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 					return
 				}
-				forceBase64 := target == "v2ray" || target == "base64"
+				forceBase64 := target == "v2ray" || target == "base64" || target == "shadowrocket"
 				page := subpage.LoadPageSettings(db)
 				encrypt := page.Encrypt
 				if q := strings.ToLower(c.Query("encrypt")); q == "0" || q == "false" {
@@ -308,6 +325,8 @@ func RegisterPublicSubscriptionRoutes(api *gin.RouterGroup, db *gorm.DB, cfg *co
 	api.GET("/client/clash/:token/", forcedTargetHandler(db, cfg, "clash"))
 	api.GET("/client/v2ray/:token", forcedTargetHandler(db, cfg, "v2ray"))
 	api.GET("/client/v2ray/:token/", forcedTargetHandler(db, cfg, "v2ray"))
+	api.GET("/client/shadowrocket/:token", forcedTargetHandler(db, cfg, "shadowrocket"))
+	api.GET("/client/shadowrocket/:token/", forcedTargetHandler(db, cfg, "shadowrocket"))
 	// Root-level short paths (clients hardcode /v2ray/<token>) live on the
 	// root engine — see RegisterLegacySubscriptionRoutes. Registering them on
 	// the /api/v1 group would expose them at /api/v1/v2ray/:token instead and
@@ -357,6 +376,8 @@ func RegisterLegacySubscriptionRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Co
 	// it the request falls through to the SPA HTML (P2-6).
 	r.GET("/v2ray/:token", forcedTargetHandler(db, cfg, "v2ray"))
 	r.GET("/v2ray/:token/", forcedTargetHandler(db, cfg, "v2ray"))
+	r.GET("/shadowrocket/:token", forcedTargetHandler(db, cfg, "shadowrocket"))
+	r.GET("/shadowrocket/:token/", forcedTargetHandler(db, cfg, "shadowrocket"))
 	r.GET("/api/client/sub/:token", handler)
 	r.GET("/api/client/sub/:token/", handler)
 	historyHandler := subscriptionHistoryHandler(db)
@@ -438,17 +459,18 @@ func writeSubInfo(c *gin.Context, db *gorm.DB, tok string) {
 			"expire_time":    expire,
 			"ip_limit":       pu.IPLimit,
 			"links": gin.H{
-				"mihomo":     base,
-				"clash":      base + "?target=clash",
-				"v2ray":      base + "?target=v2ray",
-				"singbox":    base + "?target=singbox",
-				"loon":       base + "?target=loon",
-				"surge":      base + "?target=surge",
-				"quanx":      base + "?target=quanx",
-				"json":       subRootURL(c) + "json/" + url.PathEscape(tok),
-				"clash_path": subRootURL(c) + "clash/" + url.PathEscape(tok),
-				"html":       base + "?html=1",
-				"info":       base + "?format=info",
+				"mihomo":       base,
+				"clash":        base + "?target=clash",
+				"v2ray":        base + "?target=v2ray",
+				"shadowrocket": base + "?target=shadowrocket",
+				"singbox":      base + "?target=singbox",
+				"loon":         base + "?target=loon",
+				"surge":        base + "?target=surge",
+				"quanx":        base + "?target=quanx",
+				"json":         subRootURL(c) + "json/" + url.PathEscape(tok),
+				"clash_path":   subRootURL(c) + "clash/" + url.PathEscape(tok),
+				"html":         base + "?html=1",
+				"info":         base + "?format=info",
 			},
 		})
 		return
@@ -501,7 +523,9 @@ func detectSubTarget(ua string) string {
 	case strings.Contains(u, "loon"):
 		return "loon"
 	case strings.Contains(u, "shadowrocket"):
-		return "mihomo"
+		// Shadowrocket's Subscribe type natively parses a Base64 share-link
+		// list; Mihomo YAML loses/drops fields on import.
+		return "shadowrocket"
 	case strings.Contains(u, "sing-box") || strings.Contains(u, "sfa") || strings.Contains(u, "sfm") ||
 		strings.Contains(u, "sfi") || strings.Contains(u, "singbox"):
 		return "singbox"

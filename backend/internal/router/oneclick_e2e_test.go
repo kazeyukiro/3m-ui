@@ -91,8 +91,8 @@ func TestOneClickNodeEndToEnd(t *testing.T) {
 			if created.Username == "" || created.UUID == "" || created.Password == "" {
 				t.Fatalf("account secrets missing: %#v", created)
 			}
-			if len(created.Links) != 7 {
-				t.Fatalf("expected 7 client links, got %v", created.Links)
+			if len(created.Links) != 8 || created.Links["shadowrocket"] == "" {
+				t.Fatalf("expected 8 client links including shadowrocket, got %v", created.Links)
 			}
 
 			sub, err := url.Parse(created.Subscription)

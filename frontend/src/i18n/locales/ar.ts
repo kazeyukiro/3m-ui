@@ -924,6 +924,7 @@ export default {
     "subV2ray": "V2Ray / Base64 (v2rayNG / Hiddify)",
     "subSingbox": "اشتراك Sing-box",
     "subLoon": "اشتراك Loon",
+    "subShadowrocket": "اشتراك Shadowrocket",
     "subSurge": "اشتراك Surge",
     "subQuanx": "اشتراك Quantumult X",
     "qrHint": "QR = الافتراضي (Mihomo). الصق URL الخاص بـ V2Ray في العملاء الكلاسيكيين.",

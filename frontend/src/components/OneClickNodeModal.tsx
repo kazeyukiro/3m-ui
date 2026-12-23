@@ -85,6 +85,7 @@ export default function OneClickNodeModal({ open, onClose, onCreated }: Props) {
     { value: 'clash', label: 'Clash' },
     { value: 'singbox', label: 'sing-box' },
     { value: 'v2ray', label: 'v2rayN / v2rayNG' },
+    { value: 'shadowrocket', label: 'Shadowrocket' },
     { value: 'loon', label: 'Loon' },
     { value: 'surge', label: 'Surge' },
     { value: 'quanx', label: 'Quantumult X' },
@@ -93,7 +94,7 @@ export default function OneClickNodeModal({ open, onClose, onCreated }: Props) {
   // beginner never copies a subscription that turns out to be empty.
   const supportedClients: Record<string, string[]> = {
     vless: allClients.map((item) => item.value),
-    hysteria2: ['mihomo', 'clash', 'singbox', 'v2ray', 'loon', 'surge'],
+    hysteria2: ['mihomo', 'clash', 'singbox', 'v2ray', 'shadowrocket', 'loon', 'surge'],
     anytls: allClients.map((item) => item.value),
     shadowquic: ['mihomo', 'clash'],
   };

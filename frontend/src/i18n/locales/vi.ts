@@ -924,6 +924,7 @@ export default {
     "subV2ray": "V2Ray / Base64 (v2rayNG / Hiddify)",
     "subSingbox": "Subscribe Sing-box",
     "subLoon": "Subscribe Loon",
+    "subShadowrocket": "Gói đăng ký Shadowrocket",
     "subSurge": "Subscribe Surge",
     "subQuanx": "Subscribe Quantumult X",
     "qrHint": "QR = mặc định (Mihomo). Dán URL V2Ray vào client cổ điển.",

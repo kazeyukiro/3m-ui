@@ -35,6 +35,7 @@ func (h *Handler) ExportLinks(c *gin.Context) {
 			item["subscription"] = config.GetSubscriptionURL(cfg, c.Request, tok, "")
 			item["subscription_clash"] = config.GetSubscriptionURL(cfg, c.Request, tok, "clash")
 			item["subscription_v2ray"] = config.GetSubscriptionURL(cfg, c.Request, tok, "v2ray")
+			item["subscription_shadowrocket"] = config.GetSubscriptionURL(cfg, c.Request, tok, "shadowrocket")
 			item["subscription_singbox"] = config.GetSubscriptionURL(cfg, c.Request, tok, "singbox")
 			item["sub_token"] = tok
 		}

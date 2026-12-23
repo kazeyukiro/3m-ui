@@ -1490,8 +1490,7 @@ const Settings: React.FC = () => {
                 style={{ marginBottom: 12 }}
                 title={t('settings.subscriptionFormatHint') || 'Subscription auto-format'}
                 description={
-                  t('settings.subscriptionFormatHintDesc') ||
-                  'Clients are detected via User-Agent. Force format with ?target=clash|v2ray|singbox|html.'
+                  t('settings.subscriptionFormatHintDesc', 'Format follows User-Agent (Clash/Mihomo YAML, Shadowrocket Base64, sing-box JSON, v2ray Base64). Override with ?target=clash|v2ray|shadowrocket|singbox|html. Traffic/expiry via Subscription-Userinfo headers.')
                 }
               />
               <Form
