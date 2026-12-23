@@ -257,9 +257,14 @@ func (TrustTunnelCompiler) Compile(in CompileInput) (map[string]interface{}, err
 		m["users"] = users
 	}
 	// Mihomo expects network as a slice (e.g. ["tcp", "udp"]).
-	// Legacy configs may store it as a string; convert to slice.
-	if net, ok := m["network"].(string); ok {
-		m["network"] = []string{net}
+	// copyConfigPassthrough drops "network" via clientOnlyListenerKey (client
+	// transport field on stream protocols), so read it from in.Config here just
+	// like NaiveCompiler — previously m["network"] was always nil and TrustTunnel
+	// silently fell back to tcp-only HTTP/2 even when udp (HTTP/3) was selected.
+	if raw, ok := in.Config["network"]; ok && raw != nil {
+		if nets := naiveNetworkList(raw); len(nets) > 0 {
+			m["network"] = nets
+		}
 	}
 	return m, nil
 }

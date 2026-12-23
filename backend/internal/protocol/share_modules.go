@@ -632,6 +632,13 @@ func (g GenericCompiler) BuildShare(in ShareInput) (Share, error) {
 		} else {
 			extra["version"] = 4
 		}
+		// Snell v6 traffic-shaping mode must match on the client; mihomo
+		// rejects `mode` on any non-v6 proxy entry.
+		if isSnellVersion6(cfg["version"]) {
+			if mode := strFrom(cfg, "mode"); mode != "" {
+				extra["mode"] = mode
+			}
+		}
 		// Snell carries its obfs / wrapper as obfs-opts; the URI builder already
 		// exports obfs=mode + obfs-host, so the YAML must not drop them.
 		if opts := snellObfsOpts(cfg, in.User.Username); len(opts) > 0 {
@@ -1343,6 +1350,20 @@ func applyShadowTLSClientYAML(proxy map[string]interface{}, wrapper *ShadowTLSCl
 	if proxy["client-fingerprint"] == nil {
 		proxy["client-fingerprint"] = "chrome"
 	}
+}
+
+func isSnellVersion6(v interface{}) bool {
+	switch n := v.(type) {
+	case int:
+		return n == 6
+	case int64:
+		return n == 6
+	case float64:
+		return n == 6
+	case string:
+		return strings.TrimSpace(n) == "6"
+	}
+	return false
 }
 
 // snellObfsOpts maps the listener obfs / wrapper blocks onto the Snell client

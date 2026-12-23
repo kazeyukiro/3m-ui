@@ -144,14 +144,19 @@ const Listeners: React.FC = () => {
   const openEdit = (record: Listener) => { setSubmitError(''); setEditing(record); setFormTab('basics'); form.resetFields(); form.setFieldsValue({ name: record.name, protocol: record.protocol, port: record.port, bind_address: record.bind_address || '0.0.0.0', enabled: record.enabled, udp: record.udp, public_host: (record as any).public_host || '', public_port: (record as any).public_port || '', access_sni: (record as any).access_sni || '', client_fingerprint: (record as any).client_fingerprint || 'chrome', access_alpn: (record as any).access_alpn || '', traffic_multiplier: (record as any).traffic_multiplier != null ? Number((record as any).traffic_multiplier) : 1, diag_client_cert: (record as any).diag_client_cert || '', diag_client_key: (record as any).diag_client_key || '', ...configToFormValues(record.config) }); setModalOpen(true); };
   // Validation failures inside a hidden tab are invisible: jump to the tab that
   // owns the first failing field so the red message is actually on screen.
-  const tabForField = (name: string) => {
+  const tabForField = (name: string, proto?: string) => {
     if (name === 'client_fingerprint' || name.startsWith('public_') || name.startsWith('access_')) return 'advanced';
     if (name === 'name' || name === 'protocol' || name === 'port' || name === 'bind_address'
       || name === 'enabled' || name === 'traffic_multiplier' || name === 'udp') return 'basics';
     if (name === 'transport_layer' || name === 'ws-path' || name === 'ws_host' || name === 'grpc-service-name'
-      || name.startsWith('xhttp_') || name.startsWith('mkcp_') || name.startsWith('mekya_') || name.startsWith('kcp_tun_')
+      || name.startsWith('xhttp_') || name.startsWith('mkcp_') || name.startsWith('mekya_') || name.startsWith('mekya-') || name.startsWith('kcp_tun_')
       || name === 'grpc-user-agent' || name === 'ping-interval' || name === 'max-connections'
-      || name === 'min-streams' || name === 'max-streams') return 'stream';
+      || name === 'min-streams' || name === 'max-streams'
+      || name === 'snell_mode' || name.startsWith('obfs_opts_') || name === 'httpmask_mode' || name === 'httpmask_path_root'
+      || name === 'obfs' || name === 'obfs-password' || name === 'obfs-min-packet-size' || name === 'obfs-max-packet-size'
+      || name === 'network' || name === 'transport') return 'stream';
+    if ((name === 'congestion-controller' || name === 'bbr-profile' || name === 'cwnd')
+      && (proto === 'naive' || proto === 'trusttunnel')) return 'stream';
     if (name === 'security_layer' || name === 'certificate' || name === 'private-key' || name === 'allow-insecure'
       || name.startsWith('reality_') || name.startsWith('shadow_tls_') || name.startsWith('res_tls_')
       || name.startsWith('jls_') || name.startsWith('tlsmirror_') || name.startsWith('realm_')
@@ -488,7 +493,7 @@ const columns = [
         <Form.Item name="name" label={t('listeners.name')} rules={[{ required: true }]} tooltip={t('listeners.nameHint')}><Input size={isMobile ? 'large' : 'middle'} maxLength={64} placeholder="my-node" /></Form.Item>
       </Form>
     </Modal>
-    <Modal confirmLoading={submitting} closable={!submitting} mask={{ closable: !submitting }} keyboard={!submitting} cancelText={t('common.close')} cancelButtonProps={{ disabled: submitting }} okText={submitting ? runtimeText.saving : (editing ? t('common.save') : t('listeners.create'))} open={modalOpen} title={editing ? t('listeners.edit') : t('listeners.create')} onCancel={() => { setModalOpen(false); setEditing(null); form.resetFields(); }} onOk={() => { form.validateFields().then((vals) => onSubmit(vals)).catch((e: any) => { const first = e?.errorFields?.[0]?.name?.[0]; if (first) setFormTab(tabForField(String(first))); }); }} width={isMobile ? '100%' : 820} style={isMobile ? { top: 8, maxWidth: '100vw', margin: 0, padding: 0 } : undefined} className={isMobile ? 'mobile-full-modal' : undefined} destroyOnHidden styles={{ body: { maxHeight: '70vh', overflowY: 'auto' } }}>
+    <Modal confirmLoading={submitting} closable={!submitting} mask={{ closable: !submitting }} keyboard={!submitting} cancelText={t('common.close')} cancelButtonProps={{ disabled: submitting }} okText={submitting ? runtimeText.saving : (editing ? t('common.save') : t('listeners.create'))} open={modalOpen} title={editing ? t('listeners.edit') : t('listeners.create')} onCancel={() => { setModalOpen(false); setEditing(null); form.resetFields(); }} onOk={() => { form.validateFields().then((vals) => onSubmit(vals)).catch((e: any) => { const first = e?.errorFields?.[0]?.name?.[0]; if (first) setFormTab(tabForField(String(first), String(form.getFieldValue('protocol') || ''))); }); }} width={isMobile ? '100%' : 820} style={isMobile ? { top: 8, maxWidth: '100vw', margin: 0, padding: 0 } : undefined} className={isMobile ? 'mobile-full-modal' : undefined} destroyOnHidden styles={{ body: { maxHeight: '70vh', overflowY: 'auto' } }}>
       {submitError && <Alert type="error" showIcon title={runtimeText.failed} description={<><div>{submitError}</div><div>{runtimeText.failedHint}</div></>} style={{ marginBottom: 16 }} />}
       <Form disabled={submitting} form={form} layout="vertical" onFinish={onSubmit} scrollToFirstError={{ block: 'center', focus: true }} preserve>
         <Tabs
@@ -514,6 +519,13 @@ const columns = [
                     const keep = form.getFieldsValue(['name', 'port', 'bind_address', 'enabled', 'udp', 'traffic_multiplier', 'public_host', 'public_port', 'access_sni', 'client_fingerprint', 'access_alpn']);
                     form.resetFields();
                     const layerDefaults: Record<string, any> = { transport_layer: 'raw', security_layer: 'none' };
+                    // Naive (default tcp only) and TrustTunnel (default tcp+udp) share
+                    // the `network` field name under <Form preserve>: without an
+                    // explicit per-protocol reset, whichever mounted first leaks
+                    // its default/selection into the other protocol.
+                    if (nextProto === 'naive') layerDefaults.network = ['tcp'];
+                    else if (nextProto === 'trusttunnel') layerDefaults.network = ['tcp', 'udp'];
+                    else layerDefaults.network = undefined;
                     if (nextProto === 'vless') {
                       layerDefaults.security_layer = 'reality';
                       // resetFields cleared the REALITY target that openCreate seeds;

@@ -331,6 +331,11 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 		}
 		copyOption(p, opts, "version")
 		copyOption(p, opts, "udp")
+		// Snell v6 `mode` (default / unshaped / unsafe-raw) must match the
+		// listener's v6 mode on the client; mihomo rejects `mode` on v1-v5.
+		if toInt(opts["version"]) == 6 {
+			copyOption(p, opts, "mode")
+		}
 		if value, ok := opts["obfs-opts"]; ok {
 			p["obfs-opts"] = value
 		}
@@ -721,6 +726,19 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			naiveProto = "http"
 		}
 		naiveSNI := export.BuildProfileFromConfig(l, server, opts).SNI
+		if naiveHasTLS {
+			// Naive uses Chromium's net stack, which always verifies the
+			// certificate hostname against `sni` (it has no skip-cert-verify
+			// option). BuildProfileFromConfig falls back to the bare connect IP
+			// when the cert identity is "localhost" or an SNI was not pinned;
+			// pair that IP `sni` with the certificate's own SAN identity so a
+			// `ca`-pinned self-signed certificate actually matches its SAN.
+			if net.ParseIP(naiveSNI) != nil || strings.TrimSpace(naiveSNI) == "" {
+				if certSNI := certutil.PreferredSNIFromCert(naiveCertPEM); certSNI != "" {
+					naiveSNI = certSNI
+				}
+			}
+		}
 		naiveSelfSigned := naiveHasTLS && certutil.InspectChainPEM([]byte(naiveCertPEM)).SelfSigned
 		for i, cred := range credentials {
 			username := strings.TrimSpace(cred.Username)
