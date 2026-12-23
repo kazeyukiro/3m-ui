@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kazeyukiro/3m-ui/backend/internal/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/telegram"
 )
 
@@ -34,13 +35,26 @@ func (h *Handler) requestOrigin(c *gin.Context) string {
 	return proto + "://" + host
 }
 
+// redirectBase resolves the public origin for OAuth callbacks and login
+// redirects. A configured public_url is normalized (scheme / missing port
+// inherited from the current request) so legacy domain-only values still
+// produce reachable URLs.
+func (h *Handler) redirectBase(c *gin.Context) string {
+	if raw := h.publicURL(); raw != "" {
+		if normalized, err := config.NormalizePublicURL(raw, c.Request); err == nil && normalized != "" {
+			return normalized
+		}
+	}
+	return strings.TrimRight(h.requestOrigin(c), "/")
+}
+
 func (h *Handler) oauthRedirectURI(c *gin.Context) string {
-	base := resolveOAuthRedirectBase(h.requestOrigin(c), h.publicURL())
+	base := h.redirectBase(c)
 	return base + "/api/v1/auth/oauth/github/callback"
 }
 
 func (h *Handler) frontendLoginURL(c *gin.Context) string {
-	base := resolveOAuthRedirectBase(h.requestOrigin(c), h.publicURL())
+	base := h.redirectBase(c)
 	// Prefer SPA origin: strip nothing — panel is same host as API for native install.
 	return strings.TrimRight(base, "/") + "/login"
 }

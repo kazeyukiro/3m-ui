@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/tls"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 )
@@ -124,5 +126,95 @@ func TestRandomPanelPathIsRandomAndWellFormed(t *testing.T) {
 			t.Fatalf("collision, randomPanelPath() is not random: %q", p)
 		}
 		seen[p] = true
+	}
+}
+
+func TestPublicBaseURLHandlesDomainAndPort(t *testing.T) {
+	t.Setenv("PUBLIC_URL", "")
+	newReq := func(host, proto string, useTLS bool) *http.Request {
+		req := httptest.NewRequest("GET", "http://"+host+"/share?user=1", nil)
+		req.Host = host
+		if proto != "" {
+			req.Header.Set("X-Forwarded-Proto", proto)
+		}
+		if useTLS {
+			req.TLS = &tls.ConnectionState{}
+		}
+		return req
+	}
+	cases := []struct {
+		name      string
+		publicURL string
+		req       *http.Request
+		want      string
+	}{
+		{
+			name:      "bare domain inherits request scheme and port",
+			publicURL: "hkbn.example.com",
+			req:       newReq("hkbn.example.com:25555", "", false),
+			want:      "http://hkbn.example.com:25555",
+		},
+		{
+			name:      "bare domain with port keeps port and infers scheme",
+			publicURL: "hkbn.example.com:25555",
+			req:       newReq("hkbn.example.com:25555", "https", false),
+			want:      "https://hkbn.example.com:25555",
+		},
+		{
+			name:      "explicit https without port inherits non-default request port",
+			publicURL: "https://hkbn.example.com",
+			req:       newReq("hkbn.example.com:25555", "https", false),
+			want:      "https://hkbn.example.com:25555",
+		},
+		{
+			name:      "different public host does not inherit internal request port",
+			publicURL: "https://panel.example.com",
+			req:       newReq("127.0.0.1:8080", "", false),
+			want:      "https://panel.example.com",
+		},
+		{
+			name:      "explicit public url with port is preserved",
+			publicURL: "https://panel.example.com:8443/",
+			req:       newReq("127.0.0.1:8080", "", false),
+			want:      "https://panel.example.com:8443",
+		},
+		{
+			name:      "no public url falls back to request host including port",
+			publicURL: "",
+			req:       newReq("hkbn.example.com:25555", "https", false),
+			want:      "https://hkbn.example.com:25555",
+		},
+		{
+			name:      "ipv6 host with port",
+			publicURL: "[2001:db8::1]:8443",
+			req:       newReq("127.0.0.1:8080", "", false),
+			want:      "http://[2001:db8::1]:8443",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &Config{Server: ServerConfig{PublicURL: tc.publicURL}}
+			if got := PublicBaseURL(cfg, tc.req); got != tc.want {
+				t.Fatalf("PublicBaseURL = %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	cfg := &Config{Server: ServerConfig{PublicURL: "hkbn.example.com"}}
+	req := newReq("hkbn.example.com:25555", "", false)
+	if got := GetSubscriptionURL(cfg, req, "tok", "clash"); got != "http://hkbn.example.com:25555/api/v1/client/sub/tok?target=clash" {
+		t.Fatalf("GetSubscriptionURL = %q", got)
+	}
+}
+
+func TestNormalizePublicURLRejectsMalformedInput(t *testing.T) {
+	req := httptest.NewRequest("GET", "http://panel.example.com:25555/", nil)
+	for _, raw := range []string{"https://", "http://exa mple.com", "ftp://panel.example.com", "https://panel.example.com:99999"} {
+		if got, err := NormalizePublicURL(raw, req); err == nil {
+			t.Errorf("NormalizePublicURL(%q) accepted as %q", raw, got)
+		}
+	}
+	if got, err := NormalizePublicURL("  ", req); err != nil || got != "" {
+		t.Errorf("empty public_url should clear: got=%q err=%v", got, err)
 	}
 }
