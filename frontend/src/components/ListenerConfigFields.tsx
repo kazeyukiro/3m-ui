@@ -1773,7 +1773,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
               : t('listeners.sudokuKeyHint')}
             rules={[{ required: true, message: t('listeners.sudokuKeyRequired') }]}
           >
-            <Input.Password addonAfter={<Button size="small" onClick={() => { void genSudokuServerKey(); }}>{t('common.generate') || '生成'}</Button>} />
+            <Input.Password addonAfter={<Button type="link" size="small" onClick={() => { void genSudokuServerKey(); }}>{t('common.generate') || 'Generate'}</Button>} />
           </Form.Item>
           {sudokuVersion === 'v2' ? (
             <Form.List
