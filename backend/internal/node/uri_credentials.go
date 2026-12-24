@@ -84,22 +84,14 @@ func ClientURIsWithCredentials(listener models.Listener, host string, credential
 			}
 			// If neither produced anything, leave Config users untouched.
 
-		case "shadowsocks", "snell", "sudoku":
+		case "shadowsocks", "snell":
 			// Single-secret protocols: mirror the runtime compiler and the
-			// client-YAML exporter (P1-1):
-			//   config secret present → keep it (the live inbound authenticates
-			//                          with exactly this secret)
-			//   config secret absent  → fall back to the subscriber's own secret
-			// This keeps the share link, the Mihomo YAML and the live listener
-			// in agreement about the password. Resolution must not depend on
-			// how many users are bound: the export path only ever sees the
-			// subscribing user, while the runtime sees them all.
+			// client-YAML exporter (P1-1): config secret wins, otherwise fall
+			// back to the subscriber's own secret. Sudoku is not handled here:
+			// v1 uses its config key and v2 selects users by username (`_export-user`).
 			field := "password"
-			switch proto {
-			case "snell":
+			if proto == "snell" {
 				field = "psk"
-			case "sudoku":
-				field = "key"
 			}
 			if proto == "shadowsocks" {
 				if _, ok := protocol.SSConfigUsers(cfg); ok {

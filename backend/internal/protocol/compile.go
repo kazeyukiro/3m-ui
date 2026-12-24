@@ -68,7 +68,7 @@ func DefaultCompileRegistry() Registry {
 		GenericCompiler{kind: "snell"},
 		AnyTLSCompiler{},
 		MieruCompiler{},
-		GenericCompiler{kind: "sudoku"},
+		SudokuCompiler{},
 		TrustTunnelCompiler{},
 		NaiveCompiler{},
 		HTTPCompiler{},

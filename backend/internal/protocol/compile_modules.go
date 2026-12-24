@@ -28,14 +28,9 @@ func (g GenericCompiler) Compile(in CompileInput) (map[string]interface{}, error
 	// password stand in. The URI and client-YAML exporters resolve the same
 	// way (they see the same config map), so exports never disagree with the
 	// running listener, and a multi-user bind never takes the listener offline.
-	switch g.kind {
-	case "snell", "sudoku":
-		field := "psk"
-		if g.kind == "sudoku" {
-			field = "key"
-		}
-		if secret, ok := resolveSingleSecret(m, in.Users, field); ok {
-			m[field] = secret
+	if g.kind == "snell" {
+		if secret, ok := resolveSingleSecret(m, in.Users, "psk"); ok {
+			m["psk"] = secret
 		}
 	}
 	return m, nil

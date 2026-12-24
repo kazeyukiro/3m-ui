@@ -128,6 +128,12 @@ func DecodeNodeModel(l models.Listener, users []UserCred) (NodeModel, error) {
 				UUID:     strMap(row, "uuid"),
 				Flow:     strMap(row, "flow"),
 			}
+			if n.Protocol == "sudoku" {
+				// Sudoku v2 rows are {key, alias}; `key` is never a password to
+				// overwrite server config, and `alias` identifies the user.
+				u.Username = strMap(row, "alias")
+				u.Password = strMap(row, "key")
+			}
 			// TUIC v5 / Hysteria-style map is {UUID: password}; normalize puts UUID in username.
 			if u.UUID == "" && u.Username != "" && looksLikeUUID(u.Username) {
 				u.UUID = u.Username

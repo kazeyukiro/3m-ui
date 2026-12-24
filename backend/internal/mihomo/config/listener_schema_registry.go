@@ -235,8 +235,8 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 	},
 	"sudoku": {
 		Protocol:     "sudoku",
-		Fields:       listenerFields("key", "aead-method", "padding-min", "padding-max", "table-type", "custom-table", "custom-tables", "handshake-timeout", "enable-pure-downlink", "httpmask", "fallback", "disable-http-mask", "http-mask-mode", "path-root", "mux-option"),
-		NestedFields: listenerNested("httpmask.disable", "httpmask.mode", "httpmask.path-root", "mux-option.padding", "mux-option.brutal", "mux-option.brutal.enabled", "mux-option.brutal.up", "mux-option.brutal.down"),
+		Fields:       listenerFields("key", "aead-method", "padding-min", "padding-max", "padding-rate", "table-type", "custom-table", "custom-tables", "handshake-timeout", "enable-pure-downlink", "httpmask", "fallback", "disable-http-mask", "http-mask-mode", "path-root", "mux-option", "users", "udp-mode"),
+		NestedFields: listenerNested("users.key", "users.alias", "httpmask.disable", "httpmask.mode", "httpmask.path-root", "mux-option.padding", "mux-option.brutal", "mux-option.brutal.enabled", "mux-option.brutal.up", "mux-option.brutal.down"),
 	},
 	"trusttunnel": {
 		Protocol: "trusttunnel",
