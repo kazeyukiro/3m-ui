@@ -187,7 +187,7 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 		case len(credentials) > 1:
 			credentials = credentials[:1]
 		}
-	case "snell", "sudoku":
+	case "snell":
 		switch {
 		case len(cfgCreds) > 0:
 			credentials = cfgCreds
@@ -669,20 +669,26 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			result = append(result, p)
 		}
 	case "sudoku":
-		p := makeProxy("")
-		for _, key := range []string{
-			"key", "aead-method", "padding-min", "padding-max", "table-type",
-			"custom-table", "custom-tables", "handshake-timeout",
-			"enable-pure-downlink", "httpmask",
-		} {
-			copyOption(p, opts, key)
+		uname := ""
+		if len(credentials) > 0 {
+			uname = credentials[0].Username
 		}
-		// Single-secret resolution (mirrors runtime + URI export): one bound
-		// user's password overrides the config key.
-		if len(credentials) >= 1 && credentials[0].Password != "" {
-			p["key"] = credentials[0].Password
+		extras, err := protocolutil.SudokuClientProxyExtras(opts, uname)
+		if err != nil {
+			return nil, err
 		}
-		result = append(result, p)
+		for i, extra := range extras {
+			suffix := ""
+			if len(extras) > 1 {
+				suffix = fmt.Sprintf("%d", i+1)
+			}
+			p := makeProxy(suffix)
+			p["udp"] = true
+			for k, v := range extra {
+				p[k] = v
+			}
+			result = append(result, p)
+		}
 	case "trusttunnel":
 		if len(credentials) == 0 {
 			return nil, fmt.Errorf("listener %q requires at least one active user for TrustTunnel client export", l.Name)

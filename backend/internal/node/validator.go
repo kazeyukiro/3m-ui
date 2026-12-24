@@ -32,6 +32,9 @@ func ValidateNode(l *models.Listener) error {
 	if !isValidPortString(l.Port) {
 		return fmt.Errorf("port must be a valid port number, range (e.g. 8080-8090), or comma-separated list")
 	}
+	if proto == "sudoku" && strings.ContainsAny(strings.TrimSpace(l.Port), ",-") {
+		return fmt.Errorf("sudoku listener port must be a single port")
+	}
 
 	l.BindAddress = strings.TrimSpace(l.BindAddress)
 	if l.BindAddress == "" {
@@ -338,40 +341,7 @@ func validateProtocolSpecific(proto string, cfg map[string]interface{}) error {
 			}
 		}
 	case "sudoku":
-		if aead, ok := cfg["aead-method"].(string); ok && aead != "" {
-			switch aead {
-			case "chacha20-poly1305", "aes-128-gcm", "none":
-			default:
-				return fmt.Errorf("sudoku aead-method must be chacha20-poly1305, aes-128-gcm, or none")
-			}
-		}
-		if table, ok := cfg["table-type"].(string); ok && table != "" {
-			switch table {
-			case "prefer_ascii", "prefer_entropy", "up_ascii_down_entropy", "up_entropy_down_ascii":
-			default:
-				return fmt.Errorf("sudoku table-type is invalid")
-			}
-		}
-		min, minOK := numeric(cfg["padding-min"])
-		max, maxOK := numeric(cfg["padding-max"])
-		if minOK && (min < 0 || min > 100) {
-			return fmt.Errorf("sudoku padding-min must be between 0 and 100")
-		}
-		if maxOK && (max < 0 || max > 100) {
-			return fmt.Errorf("sudoku padding-max must be between 0 and 100")
-		}
-		if minOK && maxOK && max < min {
-			return fmt.Errorf("sudoku padding-max must be greater than or equal to padding-min")
-		}
-		if mode, ok := cfg["httpmask"].(map[string]interface{}); ok {
-			if v, ok := mode["mode"].(string); ok && v != "" {
-				switch v {
-				case "legacy", "stream", "poll", "auto", "ws":
-				default:
-					return fmt.Errorf("sudoku httpmask mode is invalid")
-				}
-			}
-		}
+		return mihomoConfig.ValidateSudokuListenerValues(cfg)
 	case "trusttunnel":
 		if !hasCertificatePair(cfg) {
 			return fmt.Errorf("trusttunnel listener requires certificate and private-key")

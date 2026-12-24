@@ -351,9 +351,14 @@ export function configToFormValues(raw: string | undefined | null): Record<strin
     values.realm_alpn = asStringList(r.alpn);
   }
 
-  // sudoku extras
-  if (cfg['padding-min'] != null) values['padding-min'] = cfg['padding-min'];
-  if (cfg['padding-max'] != null) values['padding-max'] = cfg['padding-max'];
+  // sudoku: non-empty users selects v2 upstream (no version field).
+  const sudokuUserRows = Array.isArray(cfg.users) ? cfg.users : [];
+  values.sudoku_version = sudokuUserRows.length > 0 ? 'v2' : 'v1';
+  if (sudokuUserRows.length > 0) {
+    values.sudoku_users = sudokuUserRows.map((u: any) => ({ alias: u?.alias || '', key: u?.key || '' }));
+  }
+  if (cfg['padding-rate'] != null) values['padding-rate'] = cfg['padding-rate'];
+  if (cfg['udp-mode']) values['udp-mode'] = cfg['udp-mode'];
   if (cfg['table-type']) values['table-type'] = cfg['table-type'];
   if (cfg['custom-table']) values['custom-table'] = cfg['custom-table'];
   if (cfg['custom-tables']) values['custom-tables'] = asStringList(cfg['custom-tables']);
@@ -455,7 +460,7 @@ const FORM_OWNED_KEYS = new Set([
   'up', 'down', 'ignore-client-bandwidth', 'obfs', 'obfs-password', 'obfs-min-packet-size', 'obfs-max-packet-size',
   'masquerade', 'alpn', 'max-idle-time', 'handshake-timeout', 'token', 'congestion-controller',
   'authentication-timeout', 'max-udp-relay-packet-size', 'zero-rtt', 'padding-scheme', 'transport',
-  'key', 'aead-method', 'padding-min', 'padding-max', 'table-type', 'enable-pure-downlink',
+  'key', 'aead-method', 'padding-min', 'padding-max', 'padding-rate', 'udp-mode', 'table-type', 'enable-pure-downlink',
   'custom-table', 'custom-tables', 'fallback', 'httpmask',
   'certificate', 'private-key', 'client-auth-type', 'client-auth-cert', 'ech-key', 'allow-insecure',
   'reality-config', 'users', 'simple-obfs', 'shadow-tls', 'res-tls', 'jls-config', 'tlsmirror-config', 'mux-option',
@@ -668,35 +673,48 @@ export function formValuesToConfig(
       set('traffic-pattern', values['traffic-pattern']);
       if (values['user-hint-is-mandatory'] === true) cfg['user-hint-is-mandatory'] = true;
       break;
-    case 'sudoku':
+    case 'sudoku': {
       set('key', values.key);
-      set('aead-method', values['aead-method']);
-      set('padding-min', values['padding-min']);
-      set('padding-max', values['padding-max']);
-      set('table-type', values['table-type']);
-      set('custom-table', values['custom-table']);
-      const customTables = typeof values['custom-tables'] === 'string'
-        ? values['custom-tables'].split(/[\\n,]+/).map((v: string) => v.trim()).filter(Boolean)
-        : values['custom-tables'];
-      if (Array.isArray(customTables) && customTables.length > 0) set('custom-tables', customTables);
-      set('fallback', values['fallback']);
-      set('handshake-timeout', values['handshake-timeout']);
-      if (values['enable-pure-downlink'] === true) cfg['enable-pure-downlink'] = true;
-      if (values.httpmask_enabled) {
-        // Write an explicit disable flag whenever the block is present. In Mihomo
-        // SudokuOption v1 defaults to httpmask on, v2 defaults to httpmask off unless
-        // the block is given; omitting mode/path-root when disable=true avoids
-        // writing ignored settings.
-        const disabled = values.httpmask_disable === true;
-        cfg['httpmask'] = {
-          disable: disabled,
-          ...(disabled ? {} : cleanObj({
-            mode: values.httpmask_mode,
-            'path-root': values.httpmask_path_root,
-          }) || {}),
-        };
+      set('padding-rate', toNum(values['padding-rate']));
+      if (values.sudoku_version === 'v2') {
+        // v2: users present selects v2; only httpmask.disable and udp-mode apply.
+        const rows = Array.isArray(values.sudoku_users) ? values.sudoku_users : [];
+        const users = rows
+          .map((r: any) => {
+            const k = String(r?.key ?? '').trim();
+            const a = String(r?.alias ?? '').trim();
+            return k ? { key: k, ...(a ? { alias: a } : {}) } : null;
+          })
+          .filter(Boolean);
+        if (users.length > 0) set('users', users);
+        set('udp-mode', values['udp-mode'] || 'on');
+        if (values.httpmask_enabled) {
+          cfg['httpmask'] = { disable: values.httpmask_disable === true };
+        }
+      } else {
+        set('aead-method', values['aead-method']);
+        set('table-type', values['table-type']);
+        set('custom-table', values['custom-table']);
+        const customTables = typeof values['custom-tables'] === 'string'
+          ? values['custom-tables'].split(/[\n,]+/).map((v: string) => v.trim()).filter(Boolean)
+          : values['custom-tables'];
+        if (Array.isArray(customTables) && customTables.length > 0) set('custom-tables', customTables);
+        set('handshake-timeout', values['handshake-timeout']);
+        if (typeof values['enable-pure-downlink'] === 'boolean') cfg['enable-pure-downlink'] = values['enable-pure-downlink'];
+        if (values.httpmask_enabled) {
+          const disabled = values.httpmask_disable === true;
+          cfg['httpmask'] = {
+            disable: disabled,
+            ...(disabled ? {} : cleanObj({
+              mode: values.httpmask_mode,
+              'path-root': values.httpmask_path_root,
+            }) || {}),
+          };
+        }
       }
+      set('fallback', values['fallback']);
       break;
+    }
     case 'trusttunnel': {
       const nets = Array.isArray(values.network) ? values.network : [];
       if (nets.length > 0) set('network', nets);
@@ -1060,6 +1078,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
   // so the WS/gRPC/XHTTP fields never appeared. A watcher is order-independent.
   const transportLayer = Form.useWatch('transport_layer', form) || 'raw';
   const snellVersion = Form.useWatch('version', form) ?? 4;
+  const sudokuVersion = Form.useWatch('sudoku_version', form) || 'v1';
   const watchNetwork = Form.useWatch('network', form);
   const watchCc = Form.useWatch('congestion-controller', form);
   const httpmaskDisable = Form.useWatch('httpmask_disable', form);
@@ -1089,6 +1108,53 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       message.success(t('common.generated') || 'Generated');
     } catch (e: any) {
       message.error(e?.message || t('listeners.generateFailed'));
+    }
+  };
+  const genSudokuServerKey = async () => {
+    try {
+      if (sudokuVersion === 'v2') {
+        const data = await generateMaterial({ kind: 'sudoku-v2-keypair' });
+        if (data.private_key) form.setFieldsValue({ key: data.private_key });
+      } else {
+        const data = await generateMaterial({ kind: 'password' });
+        if (data.password) form.setFieldsValue({ key: data.password });
+      }
+      message.success(t('common.generated') || 'Generated');
+    } catch (e: any) {
+      message.error(e?.message || t('listeners.generateFailed'));
+    }
+  };
+  const changeSudokuVersion = async (next: string) => {
+    if (next === 'v2') {
+      const patch: Record<string, any> = {
+        sudoku_version: 'v2',
+        'udp-mode': form.getFieldValue('udp-mode') || 'on',
+      };
+      try {
+        const key = String(form.getFieldValue('key') || '').trim();
+        if (!/^[A-Za-z0-9_-]{43}$/.test(key)) {
+          const kp = await generateMaterial({ kind: 'sudoku-v2-keypair' });
+          if (kp.private_key) patch.key = kp.private_key;
+        }
+        const users = form.getFieldValue('sudoku_users');
+        if (!Array.isArray(users) || users.length === 0 || !users.some((u: any) => String(u?.key || '').trim())) {
+          const u = await generateMaterial({ kind: 'sudoku-v2-user' });
+          patch.sudoku_users = [{ alias: '', key: u.key || '' }];
+        }
+      } catch (e: any) {
+        message.error(e?.message || t('listeners.generateFailed'));
+      }
+      form.setFieldsValue(patch);
+    } else {
+      form.setFieldsValue({ sudoku_version: 'v1', 'udp-mode': undefined });
+    }
+  };
+  const addSudokuUser = async (add: (row?: any) => void) => {
+    try {
+      const data = await generateMaterial({ kind: 'sudoku-v2-user' });
+      add({ alias: '', key: data.key || '' });
+    } catch {
+      add({ alias: '', key: '' });
     }
   };
   if (!protocol) {
@@ -1684,40 +1750,110 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       {sec('protocol') && protocol === 'sudoku' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
-          <Form.Item name="key" label={t('listeners.sudokuKey')} tooltip={t('listeners.sudokuKeyHint')}>
-            <Input.Password />
-          </Form.Item>
-          <Form.Item name="aead-method" label={t('listeners.aeadMethod')} tooltip={fieldTip(t, 'listeners.aead-methodHint')}>
-            <Select
-              allowClear
-              options={['chacha20-poly1305', 'aes-128-gcm', 'none'].map((v) => ({ value: v, label: v }))}
+          <Form.Item
+            name="sudoku_version"
+            label={t('listeners.sudokuVersion')}
+            tooltip={t('listeners.sudokuVersionHint')}
+          >
+            <Radio.Group
+              optionType="button"
+              buttonStyle="solid"
+              onChange={(e) => { void changeSudokuVersion(e.target.value); }}
+              options={[
+                { value: 'v1', label: 'v1' },
+                { value: 'v2', label: t('listeners.sudokuV2Label') },
+              ]}
             />
           </Form.Item>
-          <Form.Item name="padding-min" label={t('listeners.paddingMin')} tooltip={fieldTip(t, 'listeners.padding-minHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} />
+          <Form.Item
+            name="key"
+            label={t('listeners.sudokuKey', 'Sudoku 密钥')}
+            tooltip={sudokuVersion === 'v2'
+              ? t('listeners.sudokuV2ServerKeyHint')
+              : t('listeners.sudokuKeyHint')}
+            rules={[{ required: true, message: t('listeners.sudokuKeyRequired') }]}
+          >
+            <Input.Password addonAfter={<Button size="small" onClick={() => { void genSudokuServerKey(); }}>{t('common.generate') || '生成'}</Button>} />
           </Form.Item>
-          <Form.Item name="padding-max" label={t('listeners.paddingMax')} tooltip={fieldTip(t, 'listeners.padding-maxHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} />
+          {sudokuVersion === 'v2' ? (
+            <Form.List
+              name="sudoku_users"
+              rules={[{
+                validator: async (_, value) => {
+                  if (!Array.isArray(value) || value.length === 0 || !value.some((r: any) => String(r?.key || '').trim())) {
+                    return Promise.reject(new Error(t('listeners.sudokuUsersRequired')));
+                  }
+                  return Promise.resolve();
+                },
+              }]}
+            >
+              {(fields, { add, remove }, { errors }) => (
+                <>
+                  <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+                    {t('listeners.sudokuV2UsersHint')}
+                  </Text>
+                  {fields.map((field) => (
+                    <Space key={field.key} align="baseline" style={{ display: 'flex', marginBottom: 8 }}>
+                      <Form.Item {...field} name={[field.name, 'alias']}>
+                        <Input placeholder={t('listeners.sudokuUserAlias')} style={{ width: 220 }} />
+                      </Form.Item>
+                      <Form.Item
+                        {...field}
+                        name={[field.name, 'key']}
+                        rules={[{ required: true, message: t('listeners.sudokuUserKeyRequired') }]}
+                      >
+                        <Input.Password placeholder={t('listeners.sudokuUserKey')} style={{ width: 320 }} />
+                      </Form.Item>
+                      <IconRemoveField onClick={() => remove(field.name)} />
+                    </Space>
+                  ))}
+                  <Form.Item>
+                    <Button type="dashed" onClick={() => { void addSudokuUser(add); }} block icon={<IconAddField />}>
+                      {t('listeners.sudokuAddUser')}
+                    </Button>
+                  </Form.Item>
+                  <Form.ErrorList errors={errors} />
+                </>
+              )}
+            </Form.List>
+          ) : null}
+          <Form.Item name="padding-rate" label={t('listeners.sudokuPaddingRate')} tooltip={t('listeners.sudokuPaddingRateHint')}>
+            <InputNumber min={0} max={1} step={0.05} style={{ width: '100%' }} placeholder="0" />
           </Form.Item>
-          <Form.Item name="table-type" label={t('listeners.tableType')} tooltip={fieldTip(t, 'listeners.table_typeHint')}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="custom-table" label={t('listeners.customTable')} tooltip={fieldTip(t, 'listeners.customTable', 'Custom byte layout (must contain 2x, 2p, 4v); entropy direction only')}>
-            <Input placeholder="xpxvvpvv" />
-          </Form.Item>
-          <Form.Item name="custom-tables" label={t('listeners.customTables')} tooltip={fieldTip(t, 'listeners.customTables', 'Custom byte layout list for multi-table rotation; overrides custom-table when non-empty')}>
-            <Input.TextArea rows={2} placeholder="xpxvvpvv\nvxpvxvvp" />
-          </Form.Item>
-          <Form.Item name="handshake-timeout" label={t('listeners.handshakeTimeout')} tooltip={fieldTip(t, 'listeners.handshake-timeoutHint')}>
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="enable-pure-downlink" label={t('listeners.enablePureDownlink')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.enable_pure_downlinkHint')}>
-            <Switch />
-          </Form.Item>
+          {sudokuVersion !== 'v2' && (
+            <>
+              <Form.Item name="aead-method" label={t('listeners.aeadMethod')} tooltip={fieldTip(t, 'listeners.aead-methodHint')}>
+                <Select
+                  allowClear
+                  placeholder="chacha20-poly1305"
+                  options={['chacha20-poly1305', 'aes-128-gcm', 'none'].map((v) => ({ value: v, label: v }))}
+                />
+              </Form.Item>
+              <Form.Item name="table-type" label={t('listeners.tableType')} tooltip={t('listeners.sudokuTableTypeHint')}>
+                <Select
+                  allowClear
+                  placeholder="prefer_entropy"
+                  options={['prefer_ascii', 'prefer_entropy', 'up_ascii_down_entropy', 'up_entropy_down_ascii'].map((v) => ({ value: v, label: v }))}
+                />
+              </Form.Item>
+              <Form.Item name="custom-table" label={t('listeners.customTable')} tooltip={t('listeners.sudokuCustomTableHint')}>
+                <Input placeholder="xpxvvpvv" />
+              </Form.Item>
+              <Form.Item name="custom-tables" label={t('listeners.customTables')} tooltip={t('listeners.sudokuCustomTablesHint')}>
+                <Input.TextArea rows={2} placeholder="xpxvvpvv\nvxpvxvvp" />
+              </Form.Item>
+              <Form.Item name="handshake-timeout" label={t('listeners.handshakeTimeout')} tooltip={fieldTip(t, 'listeners.handshake-timeoutHint')}>
+                <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+              </Form.Item>
+              <Form.Item name="enable-pure-downlink" label={t('listeners.enablePureDownlink')} valuePropName="checked" tooltip={t('listeners.sudokuPureDownlinkHint')}>
+                <Switch />
+              </Form.Item>
+            </>
+          )}
         </>
       )}
 
-      {/* Sudoku HTTPMask — Transport tab */}
+      {/* Sudoku network / HTTPMask — Transport tab */}
       {sec('stream') && protocol === 'sudoku' && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
@@ -1725,13 +1861,27 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
             type="info"
             showIcon
             style={{ marginBottom: 12 }}
-            title={t('listeners.sudokuTransportHint', '面板 Sudoku 入站使用 key 单密钥（v1），默认基于 TCP 并开启 HTTPMask。不写出 httpmask 块时核心 v1 保持默认开启；也可显式配置 httpmask 块或禁用伪装。')}
+            title={sudokuVersion === 'v2'
+              ? t('listeners.sudokuV2TransportHint')
+              : t('listeners.sudokuTransportHint')}
           />
-          <EnableSection name="httpmask_enabled" label={t('listeners.sectionHttpmask')} hint={t('listeners.httpmaskBlockHint', '开启开关表示在配置中写出 httpmask 块；关闭则不写出该字段（核心默认规则生效）。')}>
+          {sudokuVersion === 'v2' && (
+            <Form.Item
+              name="udp-mode"
+              label={t('listeners.sudokuUdpMode')}
+              initialValue="on"
+              tooltip={t('listeners.sudokuUdpModeHint')}
+            >
+              <Select options={['on', 'off', 'force'].map((v) => ({ value: v, label: v }))} />
+            </Form.Item>
+          )}
+          <EnableSection name="httpmask_enabled" label={t('listeners.sectionHttpmask')} hint={sudokuVersion === 'v2'
+            ? t('listeners.sudokuV2HttpmaskBlockHint')
+            : t('listeners.httpmaskBlockHint')}>
             <Form.Item name="httpmask_disable" label={t('listeners.httpmaskDisable')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.httpmask_disableHint')}>
               <Switch />
             </Form.Item>
-            {!httpmaskDisable && (
+            {sudokuVersion !== 'v2' && !httpmaskDisable && (
               <>
                 <Form.Item name="httpmask_mode" label={t('listeners.httpmaskMode')} tooltip={fieldTip(t, 'listeners.httpmask_modeHint')}>
                   <Select
@@ -1754,7 +1904,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
               </>
             )}
           </EnableSection>
-          <Form.Item name="fallback" label={t('listeners.sudokuFallback')} tooltip={fieldTip(t, 'listeners.sudokuFallback', 'When HTTPMask is on, forward non-tunnel HTTP-like requests to this address (host:port)')}>
+          <Form.Item name="fallback" label={t('listeners.sudokuFallback')} tooltip={t('listeners.sudokuFallbackHint')}>
             <Input placeholder="127.0.0.1:80" />
           </Form.Item>
         </>

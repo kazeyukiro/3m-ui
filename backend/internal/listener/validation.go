@@ -38,6 +38,9 @@ func ValidateModel(l *models.Listener) error {
 	if !validPort(l.Port) {
 		return fmt.Errorf("listener %q has invalid port %q", l.Name, l.Port)
 	}
+	if protocol == "sudoku" && strings.ContainsAny(strings.TrimSpace(l.Port), ",-") {
+		return fmt.Errorf("listener %q: sudoku port must be a single port", l.Name)
+	}
 	if address := strings.TrimSpace(firstNonEmpty(l.BindAddress, l.Listen)); address != "" {
 		if net.ParseIP(address) == nil {
 			return fmt.Errorf("listener %q has invalid bind address %q; use an IPv4 or IPv6 address", l.Name, address)
@@ -200,6 +203,11 @@ func sanitizeListenerConfigJSON(l *models.Listener) error {
 	delete(cfg, "security_layer")
 	delete(cfg, "transport_layer")
 	delete(cfg, "access_profile")
+	if strings.ToLower(strings.TrimSpace(l.Protocol)) == "sudoku" {
+		// Removed legacy placeholders: upstream SudokuOption only has padding-rate.
+		delete(cfg, "padding-min")
+		delete(cfg, "padding-max")
+	}
 	if raw, ok := cfg["reality-config"].(map[string]interface{}); ok && raw != nil {
 		delete(raw, "public-key")
 		delete(raw, "public_key")

@@ -16,6 +16,8 @@ func validateListenerSemantics(protocol string, values map[string]interface{}) e
 		return validateSnellListener(values)
 	case "naive":
 		return ValidateNaiveListenerConfig(values)
+	case "sudoku":
+		return ValidateSudokuListenerConfig(values)
 	default:
 		return nil
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/credentials"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	dbconfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
+	"github.com/kazeyukiro/3m-ui/backend/internal/sudokukey"
 	"golang.org/x/crypto/curve25519"
 )
 
@@ -92,14 +93,37 @@ func AutofillListenerDefaults(l *models.Listener) error {
 			cfg["version"] = 4
 		}
 	case "sudoku":
-		// Sudoku uses top-level `key` for authentication (no `users`).
-		if k, _ := cfg["key"].(string); strings.TrimSpace(k) == "" {
-			b := make([]byte, 32)
-			_, _ = rand.Read(b)
-			cfg["key"] = base64.StdEncoding.EncodeToString(b)
-		}
-		if m, _ := cfg["aead-method"].(string); strings.TrimSpace(m) == "" {
-			cfg["aead-method"] = "chacha20-poly1305"
+		// Non-empty `users` selects v2 (key = server X25519 private key);
+		// without users v1 uses the shared key string. See upstream SudokuOption.
+		users, _ := cfg["users"].([]interface{})
+		if len(users) > 0 {
+			if k, _ := cfg["key"].(string); strings.TrimSpace(k) == "" {
+				priv, _, err := sudokukey.GenerateKey()
+				if err != nil {
+					return err
+				}
+				cfg["key"] = priv
+			}
+			for _, item := range users {
+				if row, ok := item.(map[string]interface{}); ok {
+					if uk, _ := row["key"].(string); strings.TrimSpace(uk) == "" {
+						upriv, _, err := sudokukey.GenerateKey()
+						if err != nil {
+							return err
+						}
+						row["key"] = upriv
+					}
+				}
+			}
+		} else {
+			if k, _ := cfg["key"].(string); strings.TrimSpace(k) == "" {
+				b := make([]byte, 32)
+				_, _ = rand.Read(b)
+				cfg["key"] = base64.StdEncoding.EncodeToString(b)
+			}
+			if m, _ := cfg["aead-method"].(string); strings.TrimSpace(m) == "" {
+				cfg["aead-method"] = "chacha20-poly1305"
+			}
 		}
 	}
 
@@ -519,6 +543,22 @@ func GenerateMaterial(kind, cipher string) (map[string]string, error) {
 			"public_key":  pub,
 			"short_id":    randomHex(8),
 		}, nil
+	case "sudoku-v2-keypair":
+		priv, pub, err := sudokukey.GenerateKey()
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"private_key": priv, "public_key": pub}, nil
+	case "sudoku-v2-user":
+		priv, _, err := sudokukey.GenerateKey()
+		if err != nil {
+			return nil, err
+		}
+		cred, err := sudokukey.Credential(priv)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"key": priv, "credential": cred}, nil
 	default:
 		return nil, fmt.Errorf("unknown generate kind %q", kind)
 	}

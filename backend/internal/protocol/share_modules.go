@@ -650,22 +650,7 @@ func (g GenericCompiler) BuildShare(in ShareInput) (Share, error) {
 		}
 		return Share{ClientYAML: yamlOut}, nil
 	case "sudoku":
-		key := strings.TrimSpace(in.User.Password)
-		if key == "" {
-			key = strFrom(cfg, "key")
-		}
-		if key == "" {
-			return Share{}, fmt.Errorf("sudoku share requires key")
-		}
-		extra := map[string]interface{}{"key": key}
-		if m := strFrom(cfg, "aead-method"); m != "" {
-			extra["aead-method"] = m
-		}
-		yamlOut, err := clientYAMLProxy("sudoku", host, port, in, extra)
-		if err != nil {
-			return Share{}, err
-		}
-		return Share{ClientYAML: yamlOut}, nil
+		return sudokuBuildShare(in)
 	default:
 		return Share{}, fmt.Errorf("protocol %q does not implement share export", kind)
 	}
