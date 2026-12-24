@@ -28,6 +28,15 @@ func setupCookieAuthTest(t *testing.T) (*gorm.DB, *models.User, string) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
+	// SQLite ":memory:" creates a separate database per connection. Pin the
+	// pool to one connection so a later request cannot land on a fresh empty
+	// database and fail with "no such table: users" under CI load.
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err := db.AutoMigrate(&models.User{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
