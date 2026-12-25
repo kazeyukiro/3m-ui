@@ -18,7 +18,7 @@ import useIsMobile from '../hooks/useIsMobile';
 import { copyText } from '../utils/clipboard';
 import { randomListenerPort } from '../utils/listenerPort';
 import { suggestListenerName, nextListenerNameAfterConflict } from '../utils/listenerName';
-import ListenerConfigFields, { configToFormValues, formValuesToConfig, protocolSupportsUDP } from '../components/ListenerConfigFields';
+import ListenerConfigFields, { configToFormValues, formValuesToConfig, protocolSupportsUDP, hasListenerSectionContent } from '../components/ListenerConfigFields';
 import CapabilityFormFields, { capabilityFormToConfig } from '../components/CapabilityFormFields';
 import OneClickNodeModal from '../components/OneClickNodeModal';
 import { fetchCapabilities, protocolCapability, CapabilityManifest } from '../api/capabilities';
@@ -164,6 +164,24 @@ const Listeners: React.FC = () => {
     return 'protocol';
   };
 
+  // Tabs are derived from the exact section guards in ListenerConfigFields, so
+  // a protocol never opens a blank tab (e.g. Sudoku/Mieru have no security fields).
+  // "Sniffing" has no per-inbound fields in mihomo — its note lives in Advanced.
+  const visibleTabKeys = useMemo(() => {
+    const proto = String(protocol || '');
+    const keys = ['basics'];
+    if (hasListenerSectionContent(proto, 'protocol')) keys.push('protocol');
+    if (hasListenerSectionContent(proto, 'stream')) keys.push('stream');
+    if (hasListenerSectionContent(proto, 'security')) keys.push('security');
+    keys.push('advanced');
+    return keys;
+  }, [protocol]);
+  const activeFormTab = visibleTabKeys.includes(formTab) ? formTab : visibleTabKeys[0];
+  const jumpToFieldTab = (name: string, proto?: string) => {
+    const target = tabForField(name, proto);
+    setFormTab(visibleTabKeys.includes(target) ? target : 'basics');
+  };
+
   const onSubmit = async (rawValues?: any) => {
     // useRef lock: React state updates are async, so double-click / double onOk
     // used to fire two creates — first succeeds, second returns "already exists"
@@ -190,7 +208,7 @@ const Listeners: React.FC = () => {
       // relevant switches are on screen instead of failing on apply.
       const wrappers = ['shadow-tls', 'res-tls', 'jls-config'].filter((key) => (config as any)[key]?.enable === true);
       if (wrappers.length > 1) {
-        setFormTab('security');
+        if (visibleTabKeys.includes('security')) setFormTab('security');
         message.error(t('listeners.wrappersExclusive') || 'shadow-tls, res-tls and jls-config are mutually exclusive');
         return;
       }
@@ -493,13 +511,13 @@ const columns = [
         <Form.Item name="name" label={t('listeners.name')} rules={[{ required: true }]} tooltip={t('listeners.nameHint')}><Input size={isMobile ? 'large' : 'middle'} maxLength={64} placeholder="my-node" /></Form.Item>
       </Form>
     </Modal>
-    <Modal confirmLoading={submitting} closable={!submitting} mask={{ closable: !submitting }} keyboard={!submitting} cancelText={t('common.close')} cancelButtonProps={{ disabled: submitting }} okText={submitting ? runtimeText.saving : (editing ? t('common.save') : t('listeners.create'))} open={modalOpen} title={editing ? t('listeners.edit') : t('listeners.create')} onCancel={() => { setModalOpen(false); setEditing(null); form.resetFields(); }} onOk={() => { form.validateFields().then((vals) => onSubmit(vals)).catch((e: any) => { const first = e?.errorFields?.[0]?.name?.[0]; if (first) setFormTab(tabForField(String(first), String(form.getFieldValue('protocol') || ''))); }); }} width={isMobile ? '100%' : 820} style={isMobile ? { top: 8, maxWidth: '100vw', margin: 0, padding: 0 } : undefined} className={isMobile ? 'mobile-full-modal' : undefined} destroyOnHidden styles={{ body: { maxHeight: '70vh', overflowY: 'auto' } }}>
+    <Modal confirmLoading={submitting} closable={!submitting} mask={{ closable: !submitting }} keyboard={!submitting} cancelText={t('common.close')} cancelButtonProps={{ disabled: submitting }} okText={submitting ? runtimeText.saving : (editing ? t('common.save') : t('listeners.create'))} open={modalOpen} title={editing ? t('listeners.edit') : t('listeners.create')} onCancel={() => { setModalOpen(false); setEditing(null); form.resetFields(); }} onOk={() => { form.validateFields().then((vals) => onSubmit(vals)).catch((e: any) => { const first = e?.errorFields?.[0]?.name?.[0]; if (first) jumpToFieldTab(String(first), String(form.getFieldValue('protocol') || '')); }); }} width={isMobile ? '100%' : 820} style={isMobile ? { top: 8, maxWidth: '100vw', margin: 0, padding: 0 } : undefined} className={isMobile ? 'mobile-full-modal' : undefined} destroyOnHidden styles={{ body: { maxHeight: '70vh', overflowY: 'auto' } }}>
       {submitError && <Alert type="error" showIcon title={runtimeText.failed} description={<><div>{submitError}</div><div>{runtimeText.failedHint}</div></>} style={{ marginBottom: 16 }} />}
       <Form disabled={submitting} form={form} layout="vertical" onFinish={onSubmit} scrollToFirstError={{ block: 'center', focus: true }} preserve>
         <Tabs
-          activeKey={formTab}
+          activeKey={activeFormTab}
           onChange={setFormTab}
-          items={[
+          items={([
             {
               key: 'basics',
               label: t('listeners.tabBasics', 'Basics'),
@@ -575,19 +593,6 @@ const columns = [
               children: <ListenerConfigFields protocol={protocol} autoSelectReality={modalOpen && !editing} section="security" />,
             },
             {
-              key: 'sniffing',
-              label: t('listeners.tabSniffing', 'Sniffing'),
-              forceRender: true,
-              children: (
-                <Alert
-                  type="info"
-                  showIcon
-                  title={t('listeners.sniffingTitle', 'Sniffing is configured globally')}
-                  description={t('listeners.sniffingNone', 'mihomo inbound listeners have no per-node sniffing fields. Domain sniffing is handled by the panel-wide sniffer configuration (written automatically when routing needs it), so there is nothing to set on a single inbound.')}
-                />
-              ),
-            },
-            {
               key: 'advanced',
               label: t('listeners.tabAdvanced', 'Advanced'),
               forceRender: true,
@@ -603,10 +608,17 @@ const columns = [
                       <Form.Item name="access_alpn" label={t('listeners.alpn')} tooltip={t('listeners.access_alpnHint')}><Input placeholder="h2,http/1.1" /></Form.Item>
                     </>
                   )}
+                  {/* mihomo inbounds have no per-node sniffing fields: keep the global-config note here instead of an empty tab. */}
+                  <Alert
+                    type="info"
+                    showIcon
+                    title={t('listeners.sniffingTitle', 'Sniffing is configured globally')}
+                    description={t('listeners.sniffingNone', 'mihomo inbound listeners have no per-node sniffing fields. Domain sniffing is handled by the panel-wide sniffer configuration (written automatically when routing needs it), so there is nothing to set on a single inbound.')}
+                  />
                 </>
               ),
             },
-          ]}
+          ]).filter((item) => visibleTabKeys.includes(item.key))}
         />
       </Form>
     </Modal>

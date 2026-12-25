@@ -107,6 +107,53 @@ function transportFieldsToClear(targetLayer: string, protocol: string): Record<s
 const TLSMIRROR_PROTOCOLS = new Set(['vmess']);
 /** Protocols that support allow-insecure (plain TLS offload behind nginx/caddy). */
 const ALLOW_INSECURE_PROTOCOLS = new Set(['vmess', 'vless', 'trojan', 'anytls']);
+/** Protocols with a fixed native transport that show an explanatory hint instead of transport toggles. */
+const FIXED_TRANSPORT_HINT_PROTOCOLS = new Set(['tuic', 'tuic-v4', 'tuic-v5', 'shadowquic', 'anytls', 'http', 'socks']);
+
+/**
+ * Single source of truth for which inbound form tabs have real content for a
+ * protocol. Derived strictly from the same capability sets that guard the
+ * `sec(...)` blocks in this component — never invent fields to fill a tab.
+ * The caller hides empty tabs so the create/edit dialog never shows a blank page.
+ */
+export function hasListenerSectionContent(
+  protocol: string,
+  section: 'protocol' | 'stream' | 'security',
+): boolean {
+  switch (section) {
+    case 'protocol':
+      // The users hint renders for every protocol, plus protocol core fields.
+      return true;
+    case 'stream':
+      return (
+        TRANSPORT_PROTOCOLS.has(protocol) ||
+        FIXED_TRANSPORT_HINT_PROTOCOLS.has(protocol) ||
+        SIMPLE_OBFS_PROTOCOLS.has(protocol) ||
+        MUX_PROTOCOLS.has(protocol) ||
+        KCP_TUN_PROTOCOLS.has(protocol) ||
+        protocol === 'snell' ||
+        protocol === 'hysteria2' ||
+        protocol === 'mieru' ||
+        protocol === 'sudoku' ||
+        protocol === 'trusttunnel' ||
+        protocol === 'naive'
+      );
+    case 'security':
+      return (
+        OPTIONAL_SECURITY_PROTOCOLS.has(protocol) ||
+        ALWAYS_TLS_PROTOCOLS.has(protocol) ||
+        NAIVE_PROTOCOLS.has(protocol) ||
+        REALITY_PROTOCOLS.has(protocol) ||
+        TLSMIRROR_PROTOCOLS.has(protocol) ||
+        WRAPPER_TLS_PROTOCOLS.has(protocol) ||
+        protocol === 'anytls' ||
+        protocol === 'shadowquic' ||
+        protocol === 'hysteria2'
+      );
+    default:
+      return true;
+  }
+}
 
 export function protocolSupportsUDP(protocol: string): boolean {
   return UDP_PROTOCOLS.has(protocol);
@@ -1990,7 +2037,7 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
       )}
 
       {/* Protocols with a fixed native transport: explain instead of showing a blank tab */}
-      {sec('stream') && ['tuic', 'tuic-v4', 'tuic-v5', 'shadowquic', 'anytls', 'http', 'socks'].includes(protocol) && (
+      {sec('stream') && FIXED_TRANSPORT_HINT_PROTOCOLS.has(protocol) && (
         <>
           <Divider titlePlacement="start" plain>{t('listeners.sectionTransport')}</Divider>
           <Alert
