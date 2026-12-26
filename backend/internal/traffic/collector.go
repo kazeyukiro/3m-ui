@@ -15,7 +15,7 @@ import (
 )
 
 // Collector periodically polls Mihomo's external controller API
-// (/traffic and /connections) and turns the result into:
+// (/connections) and turns the result into:
 //   - a global traffic Snapshot (traffic.Service)
 //   - TrafficRecord history + ProxyUser counters (traffic.UserService)
 //   - an in-memory, API-exposable view of current connections
@@ -34,23 +34,51 @@ type Collector struct {
 	prevConn         map[string]connSample
 	lastConnections  []ConnectionView
 	lastListenerName map[uint]string // listener ID -> name, cached for API consumers
-	// consecutiveMihomoFailures tracks failed CollectOnce cycles. After several
-	// failures we clear online flags so the UI does not show stale "online"
-	// users while the core is unreachable.
+	// baselineEstablished is set after the first successful /connections
+	// snapshot. Connections present in that snapshot may have been opened
+	// before the panel started (adopted live Mihomo process), so their
+	// lifetime counters are not billable. Once the baseline exists, a
+	// connection ID that was not sampled before must have started afterwards
+	// and its current counters are credited on first sight.
+	baselineEstablished bool
+	// pending* accumulate billable deltas between FlushPending calls so
+	// connection sampling can run faster than database writes/enforcement.
+	pendingUser   map[uint]userDelta
+	pendingNodes  map[nodeKey]nodeDeltaAccum
+	pendingActive map[uint]struct{}
+	// consecutiveMihomoFailures tracks failed collection cycles. After the
+	// core has been unreachable for a while we clear online flags so the UI
+	// does not show stale "online" users.
 	consecutiveMihomoFailures int
+	firstMihomoFailureAt      time.Time
+	mihomoDownCleared         bool
 
-	// lastCollectAt measures the real elapsed time between successful ticks so
-	// per-user deltas convert to bytes/second without assuming tick duration.
-	lastCollectAt time.Time
 	// lastUserRates holds each active user's real-time rate from the most
-	// recent successful tick; userRatesAt bounds how long it stays valid.
+	// recent rate refresh; userRatesAt bounds how long it stays valid.
 	lastUserRates map[uint]UserRate
 	userRatesAt   time.Time
+	// rateUser/rateActive accumulate samples until the next ~1s rate refresh
+	// so fast connection sampling does not make the dashboard rates jumpy.
+	rateUser     map[uint]userDelta
+	rateActive   map[uint]struct{}
+	lastRateAt   time.Time
+	lastGlobalAt time.Time
+
+	// Traffic activity drives the scheduler's sampling cadence: fast while
+	// bytes are moving, slower while idle.
+	prevUploadTotal   int64
+	prevDownloadTotal int64
+	totalsInitialized bool
+	lastTrafficAt     time.Time
 }
 
 // UserRateStaleAfter is how long a last-collected per-user rate stays valid.
 // Idle users fall back to 0 once the collector stops observing them.
 const UserRateStaleAfter = 30 * time.Second
+
+// mihomoOfflineAfter is how long the controller must stay unreachable before
+// online markers are cleared. Kept independent of the sampling interval.
+const mihomoOfflineAfter = 15 * time.Second
 
 type connSample struct {
 	upload   int64
@@ -62,16 +90,28 @@ type userDelta struct {
 	up, down int64
 }
 
+type nodeKey struct {
+	uid, lid uint
+}
+
+type nodeDeltaAccum struct {
+	up, down int64
+	mult     float64
+}
+
 // NewCollector builds a Collector. baseURL/secret should point at Mihomo's
 // external-controller (see mihomo/config.GetDefaultTemplate for the
 // defaults 3m-ui writes into the generated Mihomo config).
 func NewCollector(db *gorm.DB, baseURL, secret string, svc *Service, userSvc *UserService) *Collector {
 	return &Collector{
-		db:       db,
-		client:   api.NewClient(baseURL, secret),
-		svc:      svc,
-		userSvc:  userSvc,
-		prevConn: make(map[string]connSample),
+		db:            db,
+		client:        api.NewClient(baseURL, secret),
+		svc:           svc,
+		userSvc:       userSvc,
+		prevConn:      make(map[string]connSample),
+		pendingUser:   make(map[uint]userDelta),
+		pendingNodes:  make(map[nodeKey]nodeDeltaAccum),
+		pendingActive: make(map[uint]struct{}),
 	}
 }
 
@@ -85,44 +125,56 @@ func NewCollectorFromDefaults(db *gorm.DB, svc *Service, userSvc *UserService) *
 	return NewCollector(db, "http://"+tmpl.ExternalController, tmpl.Secret, svc, userSvc)
 }
 
-// CollectOnce performs a single collection cycle: fetch, map, and persist.
-// Errors talking to Mihomo (e.g. core not running) are returned but are
-// expected to be non-fatal to the caller (the scheduler logs and retries
-// on the next tick).
+// CollectOnce performs a single sample and immediately flushes the pending
+// per-user deltas to the database. The scheduler calls SampleOnce and
+// FlushPending separately so connection sampling can run faster than the
+// database/billing cycle.
 func (c *Collector) CollectOnce() error {
+	if err := c.SampleOnce(); err != nil {
+		return err
+	}
+	return c.FlushPending()
+}
+
+// SampleOnce fetches one /connections snapshot, attributes connection byte
+// growth to proxy users and accumulates it in memory. It does not write to
+// the database; FlushPending persists accumulated deltas.
+func (c *Collector) SampleOnce() error {
 	tickStart := time.Now()
 	connResp, connErr := c.client.Connections()
 	if connErr != nil {
+		clearOnline := false
 		c.mu.Lock()
 		c.consecutiveMihomoFailures++
-		fails := c.consecutiveMihomoFailures
+		if c.firstMihomoFailureAt.IsZero() {
+			c.firstMihomoFailureAt = tickStart
+		}
+		if !c.mihomoDownCleared && tickStart.Sub(c.firstMihomoFailureAt) >= mihomoOfflineAfter {
+			clearOnline = true
+		}
 		c.lastUserRates = nil
 		c.userRatesAt = time.Time{}
 		c.mu.Unlock()
-		// After repeated failures, drop online markers so the dashboard does
-		// not keep showing users as online while the core is down.
-		if fails >= 3 && c.userSvc != nil {
+		// Once the core has been unreachable for a while, drop online markers
+		// so the dashboard does not keep showing users as online.
+		if clearOnline && c.userSvc != nil {
 			if err := c.userSvc.MarkOfflineImmediate(nil); err != nil {
 				log.Printf("traffic: clear online after mihomo failures: %v", err)
+			} else {
+				c.mu.Lock()
+				c.mihomoDownCleared = true
+				c.mu.Unlock()
 			}
 		}
 		return fmt.Errorf("fetch mihomo connections: %w", connErr)
 	}
 	c.mu.Lock()
 	c.consecutiveMihomoFailures = 0
+	c.firstMihomoFailureAt = time.Time{}
+	c.mihomoDownCleared = false
+	prevConn := c.prevConn
+	baselineEstablished := c.baselineEstablished
 	c.mu.Unlock()
-
-	// /traffic gives an instantaneous up/down rate sample (bytes in the
-	// last second) directly from Mihomo, which is more accurate than
-	// deriving a rate from two /connections polls 10s apart. It's treated
-	// as optional: if unavailable, the global snapshot just omits the rate
-	// refinement and callers fall back to Service's own delta calculation.
-	var upRate, downRate int64
-	trafficAvailable := false
-	if t, err := c.client.Traffic(); err == nil {
-		upRate, downRate = t.Up, t.Down
-		trafficAvailable = true
-	}
 
 	listenerNameToID, listenerIDToName, listenerMultMap, err := c.loadListeners()
 	if err != nil {
@@ -138,24 +190,12 @@ func (c *Collector) CollectOnce() error {
 		return fmt.Errorf("load proxy user identities: %w", err)
 	}
 
-	c.mu.Lock()
-	prevConn := c.prevConn
-	prevCollectAt := c.lastCollectAt
-	c.mu.Unlock()
-
-	elapsed := tickStart.Sub(prevCollectAt)
-	if prevCollectAt.IsZero() || elapsed <= 0 {
-		elapsed = DefaultInterval
-	}
-
 	nextPrev := make(map[string]connSample, len(connResp.Connections))
 	views := make([]ConnectionView, 0, len(connResp.Connections))
 
-	type nodeKey struct {
-		uid, lid uint
-	}
 	userDeltas := make(map[uint]userDelta)
-	nodeDeltas := make(map[nodeKey]struct{ up, down int64 })
+	tickNodes := make(map[nodeKey]nodeDeltaAccum)
+	tickActive := make(map[uint]struct{})
 	listenerMult := listenerMultMap
 	if listenerMult == nil {
 		listenerMult = make(map[uint]float64)
@@ -166,7 +206,8 @@ func (c *Collector) CollectOnce() error {
 	for _, conn := range connResp.Connections {
 		prev, known := prevConn[conn.ID]
 		var deltaUp, deltaDown int64
-		if known {
+		switch {
+		case known:
 			deltaUp = conn.Upload - prev.upload
 			deltaDown = conn.Download - prev.download
 			if deltaUp < 0 {
@@ -175,13 +216,20 @@ func (c *Collector) CollectOnce() error {
 			if deltaDown < 0 {
 				deltaDown = conn.Download
 			}
+		case baselineEstablished:
+			// A connection ID not present in the previous snapshot started
+			// after observation began, so its counters began at zero. Credit
+			// the full current value; this is what captures short-lived
+			// connections that are seen only once before they close.
+			deltaUp = conn.Upload
+			deltaDown = conn.Download
+		default:
+			// First successful snapshot: these connections may predate the
+			// panel (adopted live Mihomo process). Their Upload/Download are
+			// lifetime totals that were already billed before the restart —
+			// charging them again spiked users over quota. Subsequent ticks
+			// bill only growth (or new connections).
 		}
-		// A connection we have not sampled before contributes 0. It may have
-		// been running for a while (the panel restarted and adopted the live
-		// Mihomo process), and its Upload/Download are lifetime totals that
-		// were already billed before the restart — charging them again spiked
-		// users over quota. The at-most-one-interval of traffic that a brand
-		// new connection carries before its first sample is not worth that.
 		nextPrev[conn.ID] = connSample{upload: conn.Upload, download: conn.Download}
 
 		view := ConnectionView{
@@ -260,15 +308,17 @@ func (c *Collector) CollectOnce() error {
 					mult = m
 				}
 				nk := nodeKey{uid: *proxyUserID, lid: *listenerID}
-				nd := nodeDeltas[nk]
+				nd := tickNodes[nk]
 				nd.up += deltaUp
 				nd.down += deltaDown
-				nodeDeltas[nk] = nd
+				nd.mult = mult
+				tickNodes[nk] = nd
 			}
 			d := userDeltas[*proxyUserID]
 			d.up += billable(deltaUp, mult)
 			d.down += billable(deltaDown, mult)
 			userDeltas[*proxyUserID] = d
+			tickActive[*proxyUserID] = struct{}{}
 			if !seenUser[*proxyUserID] {
 				seenUser[*proxyUserID] = true
 				activeUserIDs = append(activeUserIDs, *proxyUserID)
@@ -278,63 +328,208 @@ func (c *Collector) CollectOnce() error {
 		views = append(views, view)
 	}
 
-	// Group node deltas by user for detailed samples.
+	// Global dashboard counters come from Mihomo's cumulative totals. Refresh
+	// at most once per second so the rate shown in the UI is a ~1s sample
+	// rather than a noisy 100ms slice, and skipping the /traffic request
+	// avoids its one-second blocking wait on every tick.
+	c.mu.Lock()
+	globalDue := c.lastGlobalAt.IsZero() || tickStart.Sub(c.lastGlobalAt) >= time.Second
+	if globalDue {
+		c.lastGlobalAt = tickStart
+	}
+	c.mu.Unlock()
+	if globalDue && c.svc != nil {
+		c.svc.Update(connResp.UploadTotal, connResp.DownloadTotal, len(connResp.Connections))
+	}
+
+	c.mu.Lock()
+	c.prevConn = nextPrev
+	c.lastConnections = views
+	c.lastListenerName = listenerIDToName
+	c.baselineEstablished = true
+	if c.pendingUser == nil {
+		c.pendingUser = make(map[uint]userDelta)
+	}
+	if c.pendingNodes == nil {
+		c.pendingNodes = make(map[nodeKey]nodeDeltaAccum)
+	}
+	if c.pendingActive == nil {
+		c.pendingActive = make(map[uint]struct{})
+	}
+	if c.rateUser == nil {
+		c.rateUser = make(map[uint]userDelta)
+	}
+	if c.rateActive == nil {
+		c.rateActive = make(map[uint]struct{})
+	}
+	for uid, d := range userDeltas {
+		cur := c.pendingUser[uid]
+		cur.up += d.up
+		cur.down += d.down
+		c.pendingUser[uid] = cur
+
+		rc := c.rateUser[uid]
+		rc.up += d.up
+		rc.down += d.down
+		c.rateUser[uid] = rc
+	}
+	for _, uid := range activeUserIDs {
+		c.rateActive[uid] = struct{}{}
+	}
+	for nk, nd := range tickNodes {
+		cur := c.pendingNodes[nk]
+		cur.up += nd.up
+		cur.down += nd.down
+		cur.mult = nd.mult
+		c.pendingNodes[nk] = cur
+	}
+	for uid := range tickActive {
+		c.pendingActive[uid] = struct{}{}
+	}
+	if c.totalsInitialized && (connResp.UploadTotal > c.prevUploadTotal || connResp.DownloadTotal > c.prevDownloadTotal) {
+		c.lastTrafficAt = tickStart
+	}
+	c.prevUploadTotal = connResp.UploadTotal
+	c.prevDownloadTotal = connResp.DownloadTotal
+	c.totalsInitialized = true
+	if c.lastRateAt.IsZero() || tickStart.Sub(c.lastRateAt) >= time.Second {
+		elapsedRate := tickStart.Sub(c.lastRateAt)
+		if c.lastRateAt.IsZero() || elapsedRate <= 0 {
+			elapsedRate = time.Second
+		}
+		rateActiveIDs := make([]uint, 0, len(c.rateActive))
+		for uid := range c.rateActive {
+			rateActiveIDs = append(rateActiveIDs, uid)
+		}
+		c.lastUserRates = computeUserRates(rateActiveIDs, c.rateUser, elapsedRate)
+		c.userRatesAt = time.Now()
+		c.rateUser = make(map[uint]userDelta)
+		c.rateActive = make(map[uint]struct{})
+		c.lastRateAt = tickStart
+	}
+	c.mu.Unlock()
+
+	return nil
+}
+
+// FlushPending persists accumulated per-user and per-node deltas, updates
+// online markers and clears the pending buffers. Deltas whose database write
+// fails are kept for the next flush instead of being dropped.
+func (c *Collector) FlushPending() error {
+	if c == nil || c.userSvc == nil {
+		return nil
+	}
+	c.mu.Lock()
+	pendingUser := c.pendingUser
+	pendingNodes := c.pendingNodes
+	pendingActive := c.pendingActive
+	c.pendingUser = make(map[uint]userDelta)
+	c.pendingNodes = make(map[nodeKey]nodeDeltaAccum)
+	c.pendingActive = make(map[uint]struct{})
+	c.mu.Unlock()
+
 	nodesByUser := make(map[uint][]NodeDelta)
-	for nk, nd := range nodeDeltas {
+	for nk, nd := range pendingNodes {
 		if nd.up == 0 && nd.down == 0 {
 			continue
 		}
 		mult := 1.0
-		if m, ok := listenerMult[nk.lid]; ok {
-			mult = m
+		if nd.mult > 0 {
+			mult = nd.mult
 		}
 		nodesByUser[nk.uid] = append(nodesByUser[nk.uid], NodeDelta{
 			ListenerID: nk.lid, Up: nd.up, Down: nd.down, Multiplier: mult,
 		})
 	}
-	// Persist per-user deltas when traffic moved this tick.
-	for uid, d := range userDeltas {
+
+	for uid, d := range pendingUser {
 		parts := nodesByUser[uid]
+		delete(nodesByUser, uid)
 		if d.up == 0 && d.down == 0 && len(parts) == 0 {
 			continue
 		}
 		if err := c.userSvc.AddSampleDetailed(uid, d.up, d.down, parts, true); err != nil {
 			log.Printf("traffic: record sample for user %d failed: %v", uid, err)
-			continue
+			c.requeueUser(uid, d, parts)
 		}
 	}
+	// Defensive: node parts normally share a user entry above, but flush any
+	// leftover keys so no raw byte growth is silently dropped.
+	for uid, parts := range nodesByUser {
+		if err := c.userSvc.AddSampleDetailed(uid, 0, 0, parts, true); err != nil {
+			log.Printf("traffic: record node sample for user %d failed: %v", uid, err)
+			c.requeueUser(uid, userDelta{}, parts)
+		}
+	}
+
+	activeUserIDs := make([]uint, 0, len(pendingActive))
+	for uid := range pendingActive {
+		activeUserIDs = append(activeUserIDs, uid)
+	}
 	// Mark every user with an attributed connection online, including idle
-	// connections with zero byte delta this tick (keep-alive / no traffic yet).
+	// connections with zero byte delta (keep-alive / no traffic yet).
 	if err := c.userSvc.MarkOnline(activeUserIDs); err != nil {
 		log.Printf("traffic: mark online failed: %v", err)
 	}
-	for _, uid := range activeUserIDs {
-		user.TouchFirstUse(c.db, uid)
+	if c.db != nil {
+		for _, uid := range activeUserIDs {
+			user.TouchFirstUse(c.db, uid)
+		}
 	}
 	if err := c.userSvc.MarkOffline(activeUserIDs); err != nil {
 		return fmt.Errorf("update online status: %w", err)
 	}
-
-	if trafficAvailable {
-		c.svc.ApplySample(connResp.UploadTotal, connResp.DownloadTotal, len(connResp.Connections), upRate, downRate)
-	} else {
-		// Mihomo's /traffic endpoint is optional/unavailable on some setups.
-		// Fall back to the cumulative counters so the dashboard still gets a
-		// useful rate instead of being stuck at 0 B/s.
-		c.svc.Update(connResp.UploadTotal, connResp.DownloadTotal, len(connResp.Connections))
-	}
-
-	rates := computeUserRates(activeUserIDs, userDeltas, elapsed)
-	c.mu.Lock()
-	c.prevConn = nextPrev
-	c.lastConnections = views
-	c.lastListenerName = listenerIDToName
-	c.lastCollectAt = tickStart
-	c.lastUserRates = rates
-	c.userRatesAt = time.Now()
-	c.mu.Unlock()
-
 	return nil
+}
+
+func (c *Collector) requeueUser(uid uint, d userDelta, parts []NodeDelta) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pendingUser == nil {
+		c.pendingUser = make(map[uint]userDelta)
+	}
+	if c.pendingNodes == nil {
+		c.pendingNodes = make(map[nodeKey]nodeDeltaAccum)
+	}
+	cur := c.pendingUser[uid]
+	cur.up += d.up
+	cur.down += d.down
+	c.pendingUser[uid] = cur
+	for _, p := range parts {
+		if p.ListenerID == 0 {
+			continue
+		}
+		nk := nodeKey{uid: uid, lid: p.ListenerID}
+		nd := c.pendingNodes[nk]
+		nd.up += p.Up
+		nd.down += p.Down
+		nd.mult = p.Multiplier
+		c.pendingNodes[nk] = nd
+	}
+}
+
+// NextSampleInterval chooses the delay before the next /connections poll.
+// While bytes are moving it samples fast enough that the tail a closed
+// connection moves between polls is negligible; when traffic is idle it backs
+// off so an idle panel does not hammer the controller. Very large connection
+// tables slow down to keep snapshot encoding bounded.
+func (c *Collector) NextSampleInterval() time.Duration {
+	if c == nil {
+		return idleSampleInterval
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.lastTrafficAt.IsZero() || time.Since(c.lastTrafficAt) > 2*time.Second {
+		return idleSampleInterval
+	}
+	switch n := len(c.lastConnections); {
+	case n <= 200:
+		return activeSampleInterval
+	case n <= 1000:
+		return 100 * time.Millisecond
+	default:
+		return 250 * time.Millisecond
+	}
 }
 
 // computeUserRates converts this tick's billable per-user deltas into
@@ -342,7 +537,7 @@ func (c *Collector) CollectOnce() error {
 func computeUserRates(activeUserIDs []uint, deltas map[uint]userDelta, elapsed time.Duration) map[uint]UserRate {
 	secs := elapsed.Seconds()
 	if secs <= 0 {
-		secs = DefaultInterval.Seconds()
+		secs = 1
 	}
 	rates := make(map[uint]UserRate, len(activeUserIDs))
 	add := func(uid uint, d userDelta) {
