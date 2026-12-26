@@ -39,8 +39,35 @@ export const listListenerVersions = (id: number) => client.get<ListenerVersion[]
 export const diffListenerVersion = (id: number, version: number) => client.get<string>(`/nodes/${id}/versions/${version}/diff`, { responseType: 'text' }).then(r => r.data);
 export const rollbackListenerVersion = (id: number, version: number) => client.post(`/nodes/${id}/versions/${version}/rollback`).then(r => r.data);
 
-export const generateMaterial = (payload: { kind: string; cipher?: string }) =>
-  client.post('/listeners/generate', payload).then((r) => r.data as Record<string, string>);
+export interface MaterialOptions {
+  kind: string;
+  cipher?: string;
+  primary?: string;
+  hosts?: string[];
+  days?: number;
+  certificate?: string;
+}
+
+export interface CertificateInfo {
+  valid: boolean;
+  panel_self_signed: boolean;
+  self_signed: boolean;
+  common_name: string;
+  dns_names: string[];
+  ip_addresses: string[];
+  not_before: string;
+  not_after: string;
+  validity_days: number;
+  error?: string;
+}
+
+export interface GeneratedCertificate extends CertificateInfo {
+  certificate: string;
+  'private-key': string;
+}
+
+export const generateMaterial = (payload: MaterialOptions): Promise<any> =>
+  client.post('/listeners/generate', payload).then((r) => r.data);
 
 export interface RealityTarget {
   target: string;

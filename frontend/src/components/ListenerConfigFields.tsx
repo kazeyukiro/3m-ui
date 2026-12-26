@@ -1,8 +1,8 @@
 import React from 'react';
 import { message,
-  Form, Input, InputNumber, Select, Switch, Divider, Alert, Space, Typography, Button, Card, Radio,
+  Form, Input, InputNumber, Select, Switch, Divider, Alert, Space, Typography, Button, Card, Radio, Modal,
 } from 'antd';
-import { generateMaterial } from '../api/listeners';
+import { generateMaterial, CertificateInfo, GeneratedCertificate } from '../api/listeners';
 import { IconRemoveField, IconAddField } from '../icons';
 import { useI18n, fieldTip, tStatic } from '../i18n';
 import RealityTargetFields from './RealityTargetFields';
@@ -995,6 +995,11 @@ export function formValuesToConfig(
     }) || { enable: true };
   }
 
+  // Panel-only one-shot flag consumed by AutofillListenerDefaults on save.
+  if (values._clear_self_signed_cert === true) {
+    cfg['_clear_self_signed_cert'] = true;
+  }
+
   // xhttp-config — VLESS only, emitted when XHTTP is the selected transport.
   if (XHTTP_PROTOCOLS.has(protocol) && transportLayer === 'xhttp') {
     const xhttp = cleanObj({
@@ -1137,6 +1142,83 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
   const jlsOn = Form.useWatch('jls_enabled', form);
   const networkList: string[] = Array.isArray(watchNetwork) ? watchNetwork : [];
   const networkHasUdp = networkList.includes('udp');
+
+  // Custom self-signed certificate generation and clearing.
+  const [certInfo, setCertInfo] = React.useState<CertificateInfo | null>(null);
+  const [certModalOpen, setCertModalOpen] = React.useState(false);
+  const [certPrimary, setCertPrimary] = React.useState('');
+  const [certHosts, setCertHosts] = React.useState('');
+  const [certDays, setCertDays] = React.useState<number>(365);
+  const [certBusy, setCertBusy] = React.useState(false);
+  const watchCert = Form.useWatch('certificate', form);
+
+  React.useEffect(() => {
+    const pem = typeof watchCert === 'string' ? watchCert.trim() : '';
+    let alive = true;
+    const inspect = async () => {
+      if (!pem.includes('BEGIN CERTIFICATE')) {
+        await Promise.resolve();
+        if (alive) setCertInfo(null);
+        return;
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+      if (!alive) return;
+      try {
+        const info: CertificateInfo = await generateMaterial({ kind: 'inspect-certificate', certificate: pem });
+        if (alive) setCertInfo(info?.valid ? info : null);
+      } catch {
+        if (alive) setCertInfo(null);
+      }
+    };
+    void inspect();
+    return () => { alive = false; };
+  }, [watchCert]);
+
+  const clearSelfSignedCert = () => {
+    form.setFieldsValue({ certificate: '', 'private-key': '', _clear_self_signed_cert: true });
+    setCertInfo(null);
+    message.success(t('listeners.certCleared') || 'Cleared panel self-signed certificate');
+  };
+
+  const submitCustomCert = async () => {
+    if (certDays < 1 || certDays > 398) {
+      message.error(t('listeners.customCertDaysInvalid') || 'Validity must be between 1 and 398 days');
+      return;
+    }
+    const hosts = String(certHosts || '').split(/[,;\s\n]+/).map((s) => s.trim()).filter(Boolean);
+    setCertBusy(true);
+    try {
+      const data: GeneratedCertificate = await generateMaterial({
+        kind: 'self-signed-cert',
+        primary: String(certPrimary || '').trim() || undefined,
+        hosts,
+        days: certDays,
+      });
+      form.setFieldsValue({
+        certificate: data.certificate,
+        'private-key': data['private-key'],
+        _clear_self_signed_cert: false,
+      });
+      setCertInfo({
+        valid: true,
+        panel_self_signed: true,
+        self_signed: true,
+        common_name: data.common_name,
+        dns_names: data.dns_names,
+        ip_addresses: data.ip_addresses,
+        not_before: data.not_before,
+        not_after: data.not_after,
+        validity_days: data.validity_days,
+      });
+      setCertModalOpen(false);
+      message.success(`${t('listeners.customCertGenerated') || 'Generated self-signed cert'}: ${data.common_name} (${data.validity_days}d)`);
+    } catch (e: any) {
+      message.error(e?.message || t('listeners.generateFailed'));
+    } finally {
+      setCertBusy(false);
+    }
+  };
+
   const gen = async (kind: string, cipher?: string) => {
     try {
       const data = await generateMaterial({ kind, cipher });
@@ -2071,6 +2153,34 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           return (
             <>
               <Divider titlePlacement="start" plain>{t('listeners.sectionTLS')}</Divider>
+              <Space wrap style={{ marginBottom: 8 }}>
+                <Button
+                  size="small"
+                  type="link"
+                  disabled={!certInfo?.panel_self_signed}
+                  title={t('listeners.clearSelfSignedHint')}
+                  onClick={clearSelfSignedCert}
+                >
+                  {t('listeners.clearSelfSignedCert') || 'Clear self-signed cert'}
+                </Button>
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() => {
+                    setCertPrimary(String(form.getFieldValue('sni') || form.getFieldValue('public_host') || ''));
+                    setCertModalOpen(true);
+                  }}
+                >
+                  {t('listeners.genCustomSelfSigned') || 'Generate custom self-signed cert'}
+                </Button>
+              </Space>
+              {certInfo?.valid && (
+                <Text type="secondary" style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>
+                  {certInfo.common_name || '-'} · {certInfo.validity_days}d · {certInfo.panel_self_signed ? '3m-ui' : (certInfo.self_signed ? 'self-signed' : 'CA')}
+                  {certInfo.dns_names?.length ? ` · SAN: ${certInfo.dns_names.join(', ')}` : ''}
+                  {certInfo.ip_addresses?.length ? ` · IP: ${certInfo.ip_addresses.join(', ')}` : ''}
+                </Text>
+              )}
               <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
                 {NAIVE_PROTOCOLS.has(protocol)
                   ? t('listeners.naiveTlsHint')
@@ -2514,6 +2624,48 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           </Form.Item>
         </EnableSection>
       )}
+      <Modal
+        title={t('listeners.genCustomSelfSigned') || 'Generate custom self-signed cert'}
+        open={certModalOpen}
+        onCancel={() => setCertModalOpen(false)}
+        onOk={() => { void submitCustomCert(); }}
+        confirmLoading={certBusy}
+        destroyOnClose
+      >
+        <Space orientation="vertical" style={{ width: '100%' }} size={12}>
+          <Alert type="info" showIcon message={t('listeners.customCertHint')} />
+          <div>
+            <Text>{t('listeners.customCertCN') || 'Primary domain (CN)'}</Text>
+            <Input
+              value={certPrimary}
+              onChange={(e) => setCertPrimary(e.target.value)}
+              placeholder="example.com"
+            />
+          </div>
+          <div>
+            <Text>{t('listeners.customCertSAN') || 'Additional SANs (domains or IPs, comma-separated)'}</Text>
+            <Input.TextArea
+              rows={2}
+              value={certHosts}
+              onChange={(e) => setCertHosts(e.target.value)}
+              placeholder="alt.example.com, 1.2.3.4"
+            />
+          </div>
+          <div>
+            <Text>{t('listeners.customCertDays') || 'Validity (days)'}</Text>
+            <InputNumber
+              min={1}
+              max={398}
+              value={certDays}
+              onChange={(v) => setCertDays(Number(v) || 365)}
+              style={{ width: '100%' }}
+            />
+            <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+              {t('listeners.customCertDaysHint')}
+            </Text>
+          </div>
+        </Space>
+      </Modal>
     </Space>
   );
 };

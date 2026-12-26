@@ -362,9 +362,23 @@ func (h *Handler) GenerateMaterial(c *gin.Context) {
 	var body struct {
 		Kind   string `json:"kind"`
 		Cipher string `json:"cipher"`
+		MaterialOptions
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	switch strings.ToLower(strings.TrimSpace(body.Kind)) {
+	case "self-signed-cert":
+		out, err := GenerateCertificateMaterial(body.MaterialOptions)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, out)
+		return
+	case "inspect-certificate":
+		c.JSON(http.StatusOK, InspectCertificateMaterial(body.Certificate))
 		return
 	}
 	out, err := GenerateMaterial(body.Kind, body.Cipher)

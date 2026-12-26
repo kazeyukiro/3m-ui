@@ -1,6 +1,7 @@
 package listener
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kazeyukiro/3m-ui/backend/internal/certstore"
+	"github.com/kazeyukiro/3m-ui/backend/internal/certutil"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	dbconfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"gorm.io/gorm"
@@ -200,6 +203,23 @@ func (s *Service) Update(l *models.Listener) error {
 	}
 	if strings.TrimSpace(l.Config) == "" {
 		l.Config = previous.Config
+	}
+	// Guard the "clear self-signed certificate" action: only panel-issued certs
+	// may be cleared, even if the request body omits the old certificate PEM.
+	if strings.Contains(l.Config, "_clear_self_signed_cert") {
+		var reqCfg map[string]interface{}
+		_ = json.Unmarshal([]byte(l.Config), &reqCfg)
+		if clear, _ := reqCfg["_clear_self_signed_cert"].(bool); clear {
+			var prevCfg map[string]interface{}
+			_ = json.Unmarshal([]byte(previous.Config), &prevCfg)
+			prevCert, _ := prevCfg["certificate"].(string)
+			if diskCert, _, ok := certstore.Load(previous.ID); ok {
+				prevCert = diskCert
+			}
+			if strings.TrimSpace(prevCert) != "" && !certutil.IsPanelSelfSignedPEM(prevCert) {
+				return fmt.Errorf("refusing to clear certificate: current certificate is not panel-generated self-signed")
+			}
+		}
 	}
 	if l.TrafficMultiplier <= 0 {
 		l.TrafficMultiplier = previous.TrafficMultiplier

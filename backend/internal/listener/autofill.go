@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/kazeyukiro/3m-ui/backend/internal/certstore"
@@ -158,7 +159,24 @@ func AutofillListenerDefaults(l *models.Listener) error {
 	if key0 == "" {
 		key0, _ = cfg["private_key"].(string)
 	}
-	if (strings.TrimSpace(cert0) == "" || strings.TrimSpace(key0) == "") && l.ID != 0 && protocolNeedsServerCertificate(proto, cfg) {
+	// Panel-only flag emitted by the "Clear self-signed certificate" action.
+	// Deletes the durable PEM mirror first, otherwise the certstore.Load below
+	// would immediately restore the cleared certificate on the next save/apply.
+	clearSelfSigned, _ := cfg["_clear_self_signed_cert"].(bool)
+	delete(cfg, "_clear_self_signed_cert")
+	if clearSelfSigned && l.ID != 0 {
+		certToCheck := cert0
+		if diskCert, _, ok := certstore.Load(l.ID); ok {
+			certToCheck = diskCert
+		}
+		if strings.TrimSpace(certToCheck) != "" && !certutil.IsPanelSelfSignedPEM(certToCheck) {
+			return fmt.Errorf("refusing to clear certificate: current certificate is not panel-generated self-signed")
+		}
+		if err := certstore.Delete(l.ID); err != nil {
+			return fmt.Errorf("clear stored self-signed certificate: %w", err)
+		}
+	}
+	if !clearSelfSigned && (strings.TrimSpace(cert0) == "" || strings.TrimSpace(key0) == "") && l.ID != 0 && protocolNeedsServerCertificate(proto, cfg) {
 		if c, k, ok := certstore.Load(l.ID); ok {
 			cfg["certificate"] = c
 			cfg["private-key"] = k
@@ -214,6 +232,7 @@ func sanitizeServerConfig(cfg map[string]interface{}) {
 	delete(cfg, "security_layer")
 	delete(cfg, "transport_layer")
 	delete(cfg, "access_profile")
+	delete(cfg, "_clear_self_signed_cert")
 	delete(cfg, "sni") // client/export hint; server uses reality dest / cert SNI separately
 	if raw, ok := cfg["reality-config"].(map[string]interface{}); ok && raw != nil {
 		delete(raw, "public-key")
@@ -562,6 +581,65 @@ func GenerateMaterial(kind, cipher string) (map[string]string, error) {
 	default:
 		return nil, fmt.Errorf("unknown generate kind %q", kind)
 	}
+}
+
+// MaterialOptions carries parameters for custom certificate generation and
+// inspection via the /generate endpoint.
+type MaterialOptions struct {
+	Primary     string   `json:"primary"`
+	Hosts       []string `json:"hosts"`
+	Days        int      `json:"days"`
+	Certificate string   `json:"certificate"`
+}
+
+// GenerateCertificateMaterial mints a panel-tagged self-signed certificate with
+// caller-chosen CN/SAN/validity. Validity is capped at 398 days (Chromium/Cronet
+// naive client limit); default is 365 days when omitted.
+func GenerateCertificateMaterial(opts MaterialOptions) (map[string]interface{}, error) {
+	days := opts.Days
+	if days == 0 {
+		days = int(certutil.SelfSignedValidity.Hours() / 24)
+	}
+	if days < 1 || days > certutil.MaxSelfSignedValidityDays {
+		return nil, fmt.Errorf("validity days must be between 1 and %d", certutil.MaxSelfSignedValidityDays)
+	}
+	hosts := make([]string, 0, len(opts.Hosts))
+	for _, h := range opts.Hosts {
+		for _, piece := range strings.FieldsFunc(h, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == ' ' || r == '\t' }) {
+			piece = strings.TrimSpace(piece)
+			if piece != "" {
+				hosts = append(hosts, piece)
+			}
+		}
+	}
+	primary := strings.TrimSpace(opts.Primary)
+	if primary == "" && len(hosts) > 0 {
+		primary = hosts[0]
+		hosts = hosts[1:]
+	}
+	certPEM, keyPEM, err := certutil.GenerateSelfSignedWithValidity(
+		primary, time.Duration(days)*24*time.Hour, hosts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	info := certutil.InspectCertPEM(certPEM)
+	return map[string]interface{}{
+		"certificate":   certPEM,
+		"private-key":   keyPEM,
+		"common_name":   info.CommonName,
+		"dns_names":     info.DNSNames,
+		"ip_addresses":  info.IPAddresses,
+		"not_before":    info.NotBefore,
+		"not_after":     info.NotAfter,
+		"validity_days": info.ValidityDays,
+		"panel_self_signed": info.PanelSelfSigned,
+	}, nil
+}
+
+// InspectCertificateMaterial returns verified X.509 metadata for a PEM.
+func InspectCertificateMaterial(certPEM string) certutil.CertInfo {
+	return certutil.InspectCertPEM(certPEM)
 }
 
 func resolveRealityKeys(privateKey, publicKey string) (priv, pub string, err error) {

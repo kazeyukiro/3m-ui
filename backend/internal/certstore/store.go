@@ -79,3 +79,20 @@ func Save(listenerID uint, certPEM, keyPEM string) error {
 	}
 	return nil
 }
+
+// Delete removes the durable PEM pair for a listener so a subsequent save does
+// not restore a cleared/replaced certificate from disk.
+func Delete(listenerID uint) error {
+	if listenerID == 0 {
+		return nil
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	cp, kp := paths(listenerID)
+	for _, p := range []string{cp, kp} {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}

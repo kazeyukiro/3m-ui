@@ -175,7 +175,10 @@ func isSelfSignedCert(cert *x509.Certificate) bool {
 	if cert == nil {
 		return false
 	}
-	return cert.CheckSignatureFrom(cert) == nil
+	// CheckSignatureFrom requires KeyUsageCertSign on the issuer, which panel
+	// leaf certs (ECDSA P-256, ServerAuth only) do not set. Verify the self
+	// signature directly instead.
+	return cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) == nil
 }
 
 func normalizeVerifyHost(host string) string {

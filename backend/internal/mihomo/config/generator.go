@@ -277,6 +277,8 @@ func generateListeners(db *gorm.DB, listeners []models.Listener, creds map[uint]
 			skipped = append(skipped, fmt.Sprintf("%s: %v", l.Name, err))
 			continue
 		}
+		// Panel-only clear flag must never reach Mihomo's strict listener schema.
+		delete(configMap, "_clear_self_signed_cert")
 		// Drop half-filled wrappers first so TLS cert ensure is not skipped.
 		sanitizeIncompleteTLSWrappers(configMap)
 		ensureShadowQUICJLSUpstream(configMap, protocolName)

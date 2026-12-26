@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -21,13 +22,61 @@ import (
 // limit while still avoiding overly frequent rotation.
 const SelfSignedValidity = 365 * 24 * time.Hour
 
+// MaxSelfSignedValidityDays is the upper bound for custom self-signed certs.
+// Chromium/Cronet (naive proxy) rejects certificates valid for >398 days.
+const MaxSelfSignedValidityDays = 398
+
+var dnsLabelRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+
+// ValidCertHost reports whether h is a valid DNS name or IP literal (optional host:port
+// and IPv6 brackets are accepted). Wildcards are rejected to avoid ambiguous SANs.
+func ValidCertHost(h string) bool {
+	h = strings.TrimSpace(h)
+	if h == "" {
+		return false
+	}
+	h = strings.Trim(h, "[]")
+	if ip := net.ParseIP(h); ip != nil {
+		return true
+	}
+	if host, _, err := net.SplitHostPort(h); err == nil {
+		h = strings.Trim(host, "[]")
+		if ip := net.ParseIP(h); ip != nil {
+			return true
+		}
+	}
+	if len(h) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(strings.TrimSuffix(h, "."), ".") {
+		if !dnsLabelRe.MatchString(label) {
+			return false
+		}
+	}
+	return true
+}
+
 // GenerateSelfSigned creates a panel-tagged ECDSA P-256 self-signed certificate.
 // primary is used as CN (default localhost). extraHosts may include DNS names
 // and IP addresses (e.g. SNI, PublicHost, listen IP).
 func GenerateSelfSigned(primary string, extraHosts ...string) (certPEM, keyPEM string, err error) {
+	return GenerateSelfSignedWithValidity(primary, SelfSignedValidity, extraHosts...)
+}
+
+// GenerateSelfSignedWithValidity creates a panel-tagged self-signed certificate
+// with a caller-specified validity. Validity must be between 1 hour and 398 days
+// so Chromium-based naive clients do not reject it as "cert validity too long".
+// Invalid hosts are rejected explicitly rather than silently dropped.
+func GenerateSelfSignedWithValidity(primary string, validity time.Duration, extraHosts ...string) (certPEM, keyPEM string, err error) {
+	if validity < time.Hour || validity > MaxSelfSignedValidityDays*24*time.Hour {
+		return "", "", fmt.Errorf("certificate validity must be between 1 hour and %d days", MaxSelfSignedValidityDays)
+	}
 	primary = strings.TrimSpace(primary)
 	if primary == "" {
 		primary = "localhost"
+	}
+	if !ValidCertHost(primary) {
+		return "", "", fmt.Errorf("invalid certificate host %q", primary)
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -40,16 +89,19 @@ func GenerateSelfSigned(primary string, extraHosts ...string) (certPEM, keyPEM s
 
 	dns := map[string]struct{}{}
 	ips := map[string]struct{}{}
-	addHost := func(h string) {
+	addHost := func(h string) error {
 		h = strings.TrimSpace(h)
 		if h == "" {
-			return
+			return nil
+		}
+		if !ValidCertHost(h) {
+			return fmt.Errorf("invalid certificate host %q", h)
 		}
 		// strip brackets from IPv6 literals
 		h = strings.Trim(h, "[]")
 		if ip := net.ParseIP(h); ip != nil {
 			ips[ip.String()] = struct{}{}
-			return
+			return nil
 		}
 		// host:port → host
 		if host, _, err := net.SplitHostPort(h); err == nil {
@@ -58,14 +110,21 @@ func GenerateSelfSigned(primary string, extraHosts ...string) (certPEM, keyPEM s
 		h = strings.Trim(h, "[]")
 		if ip := net.ParseIP(h); ip != nil {
 			ips[ip.String()] = struct{}{}
-			return
+			return nil
 		}
-		dns[strings.ToLower(h)] = struct{}{}
+		dns[strings.ToLower(strings.TrimSuffix(h, "."))] = struct{}{}
+		return nil
 	}
-	addHost(primary)
-	addHost("localhost")
+	if err := addHost(primary); err != nil {
+		return "", "", err
+	}
+	if err := addHost("localhost"); err != nil {
+		return "", "", err
+	}
 	for _, h := range extraHosts {
-		addHost(h)
+		if err := addHost(h); err != nil {
+			return "", "", err
+		}
 	}
 
 	dnsNames := make([]string, 0, len(dns))
@@ -79,14 +138,15 @@ func GenerateSelfSigned(primary string, extraHosts ...string) (certPEM, keyPEM s
 		}
 	}
 
+	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber: serial,
 		Subject: pkix.Name{
 			CommonName:   primary,
 			Organization: []string{PanelSelfSignedOrg},
 		},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(SelfSignedValidity),
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(validity),
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
