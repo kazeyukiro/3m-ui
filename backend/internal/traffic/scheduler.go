@@ -6,7 +6,19 @@ import (
 	"time"
 )
 
+// DefaultInterval is the database flush / enforcement cycle. Connection
+// snapshots are sampled more often (see NextSampleInterval) and accumulated
+// in memory, because a 5s poll misses short-lived connections.
 const DefaultInterval = 5 * time.Second
+
+// Sampling cadence: fast while traffic is flowing so the bytes a connection
+// moves after its last snapshot are small, slower while idle to avoid
+// needless controller polls. Database writes and enforcement remain on
+// DefaultInterval.
+const (
+	activeSampleInterval = 50 * time.Millisecond
+	idleSampleInterval   = 500 * time.Millisecond
+)
 
 // historyCleanupInterval bounds how often the traffic history retention policy
 // runs. The first tick after startup runs immediately.
@@ -19,6 +31,8 @@ type Scheduler struct {
 	interval  time.Duration
 
 	lastHistoryCleanup time.Time
+	sampleFailing      bool
+	sampleErrLoggedAt  time.Time
 
 	stopCh chan struct{}
 	wg     sync.WaitGroup
@@ -55,13 +69,19 @@ func (s *Scheduler) Start() {
 		s.wg.Add(1)
 		go func() {
 			defer s.wg.Done()
-			ticker := time.NewTicker(s.interval)
-			defer ticker.Stop()
-			s.tick()
+			flushTicker := time.NewTicker(s.interval)
+			defer flushTicker.Stop()
+			s.sample()
+			s.flush()
+			timer := time.NewTimer(s.nextSampleInterval())
+			defer timer.Stop()
 			for {
 				select {
-				case <-ticker.C:
-					s.tick()
+				case <-timer.C:
+					s.sample()
+					timer.Reset(s.nextSampleInterval())
+				case <-flushTicker.C:
+					s.flush()
 				case <-s.stopCh:
 					return
 				}
@@ -70,7 +90,37 @@ func (s *Scheduler) Start() {
 	})
 }
 
-func (s *Scheduler) tick() {
+func (s *Scheduler) nextSampleInterval() time.Duration {
+	if s.collector == nil {
+		return idleSampleInterval
+	}
+	return s.collector.NextSampleInterval()
+}
+
+// sample polls /connections and accumulates per-user deltas in memory.
+func (s *Scheduler) sample() {
+	if s.collector == nil {
+		return
+	}
+	if err := s.collector.SampleOnce(); err != nil {
+		// Sampling can run many times per second; avoid flooding the log while
+		// the controller is down.
+		now := time.Now()
+		if !s.sampleFailing || now.Sub(s.sampleErrLoggedAt) >= time.Minute {
+			log.Printf("traffic: collection skipped: %v", err)
+			s.sampleErrLoggedAt = now
+		}
+		s.sampleFailing = true
+		return
+	}
+	if s.sampleFailing {
+		log.Printf("traffic: collection recovered")
+		s.sampleFailing = false
+	}
+}
+
+// flush persists accumulated deltas and runs enforcement/notifications.
+func (s *Scheduler) flush() {
 	if s.collector != nil && s.collector.db != nil &&
 		(s.lastHistoryCleanup.IsZero() || time.Since(s.lastHistoryCleanup) >= historyCleanupInterval) {
 		s.lastHistoryCleanup = time.Now()
@@ -78,11 +128,11 @@ func (s *Scheduler) tick() {
 			log.Printf("traffic: retention cleanup: %v", err)
 		}
 	}
-	if err := s.collector.CollectOnce(); err != nil {
-		log.Printf("traffic: collection skipped: %v", err)
-		return
-	}
 	if s.collector != nil {
+		if err := s.collector.FlushPending(); err != nil {
+			log.Printf("traffic: flush failed: %v", err)
+			return
+		}
 		s.collector.EnforceIPLimits()
 		if s.collector.db != nil {
 			MaybeResetMonthlyTraffic(s.collector.db)
