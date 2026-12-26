@@ -625,14 +625,14 @@ func GenerateCertificateMaterial(opts MaterialOptions) (map[string]interface{}, 
 	}
 	info := certutil.InspectCertPEM(certPEM)
 	return map[string]interface{}{
-		"certificate":   certPEM,
-		"private-key":   keyPEM,
-		"common_name":   info.CommonName,
-		"dns_names":     info.DNSNames,
-		"ip_addresses":  info.IPAddresses,
-		"not_before":    info.NotBefore,
-		"not_after":     info.NotAfter,
-		"validity_days": info.ValidityDays,
+		"certificate":       certPEM,
+		"private-key":       keyPEM,
+		"common_name":       info.CommonName,
+		"dns_names":         info.DNSNames,
+		"ip_addresses":      info.IPAddresses,
+		"not_before":        info.NotBefore,
+		"not_after":         info.NotAfter,
+		"validity_days":     info.ValidityDays,
 		"panel_self_signed": info.PanelSelfSigned,
 	}, nil
 }
