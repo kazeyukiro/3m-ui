@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "Segarkan daftar CSV",
     "importSelected": "Impor yang dipilih",
     "imported": "Outbound VPNGate yang diimpor",
-    "lightweightHint": "Mode ringan: konfigurasi OpenVPN VPNGate dikonversi langsung menjadi outbound openvpn native Mihomo. Tidak ada daemon SoftEther/OpenVPN, antarmuka TUN, atau rute sistem yang dipasang. Ketersediaan node relawan berubah-ubah; impor beberapa lalu uji koneksi setelah klik Terapkan.",
+    "lightweightHint": "Ketersediaan node relawan berubah-ubah; impor beberapa lalu uji koneksi setelah klik Terapkan.",
     "countryPlaceholder": "Negara (mis. JP / KR / US)",
     "ispPlaceholder": "ISP (SoftBank / NTT / KDDI…)",
     "keywordPlaceholder": "Kata kunci (IP / host / operator)",

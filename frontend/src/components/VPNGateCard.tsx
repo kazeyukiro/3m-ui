@@ -87,7 +87,7 @@ export default function VPNGateCard({ onImported }: Props) {
         type="info"
         showIcon
         style={{ marginBottom: 12 }}
-        title={t('vpnGate.lightweightHint', 'Lightweight mode: VPNGate OpenVPN configs are converted directly into native Mihomo openvpn outbounds. No SoftEther/OpenVPN daemon, TUN interface or system routing is installed. Volunteer nodes vary in uptime; import a few and run connection checks after Apply.')}
+        title={t('vpnGate.lightweightHint', 'Volunteer nodes vary in uptime; import a few and run connection checks after Apply.')}
       />
       {ispError && (
         <Alert type="warning" showIcon style={{ marginBottom: 12 }} title={`ISP lookup: ${ispError}`} />

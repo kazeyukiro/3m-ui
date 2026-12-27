@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "Atualizar lista CSV",
     "importSelected": "Importar selecionados",
     "imported": "Saídas VPNGate importadas",
-    "lightweightHint": "Modo leve: as configurações OpenVPN do VPNGate são convertidas diretamente em saídas openvpn nativas do Mihomo. Nenhum daemon SoftEther/OpenVPN, interface TUN ou rota de sistema é instalado. A disponibilidade dos nós voluntários varia; importe alguns e teste a conexão após Aplicar.",
+    "lightweightHint": "A disponibilidade dos nós voluntários varia; importe alguns e teste a conexão após Aplicar.",
     "countryPlaceholder": "País (ex. JP / KR / US)",
     "ispPlaceholder": "ISP (SoftBank / NTT / KDDI…)",
     "keywordPlaceholder": "Palavra-chave (IP / host / operador)",

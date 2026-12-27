@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "รีเฟรชรายการ CSV",
     "importSelected": "นำเข้ารายการที่เลือก",
     "imported": "เอาต์บาวด์ VPNGate ที่นำเข้า",
-    "lightweightHint": "โหมดเบา: แปลงค่าตั้ง OpenVPN ของ VPNGate เป็นเอาต์บาวด์ openvpn ดั้งเดิมของ Mihomo โดยตรง ไม่ติดตั้ง daemon SoftEther/OpenVPN ไม่สร้างอินเทอร์เฟซ TUN และไม่แก้ไขเส้นทางระบบ ความพร้อมของโหนดอาสาสมัครเปลี่ยนแปลงตลอดเวลา ควรนำเข้าหลายตัวและทดสอบการเชื่อมต่อหลังกดใช้งาน",
+    "lightweightHint": "ความพร้อมของโหนดอาสาสมัครเปลี่ยนแปลงตลอดเวลา ควรนำเข้าหลายตัวและทดสอบการเชื่อมต่อหลังกดใช้งาน",
     "countryPlaceholder": "ประเทศ (เช่น JP / KR / US)",
     "ispPlaceholder": "ISP (SoftBank / NTT / KDDI…)",
     "keywordPlaceholder": "คำค้นหา (IP / โฮสต์ / ผู้ดูแล)",

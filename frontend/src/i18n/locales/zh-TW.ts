@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "刷新 VPNGate 列表",
     "importSelected": "匯入所選節點",
     "imported": "已匯入 VPNGate 出站",
-    "lightweightHint": "輕量模式：直接將 VPNGate 的 OpenVPN 設定轉為 Mihomo 原生 openvpn 出站，不安裝 SoftEther/OpenVPN 常駐程式、不建立 TUN 網卡、不改系統路由。公益節點線上狀況會變動，建議匯入幾個節點並在「套用」後使用連線測試挑選可用節點。",
+    "lightweightHint": "公益節點線上狀況會變動，建議匯入幾個節點並在「套用」後使用連線測試挑選可用節點。",
     "countryPlaceholder": "國家/地區（如 JP / KR / US）",
     "ispPlaceholder": "ISP 營運商（SoftBank / NTT / KDDI…）",
     "keywordPlaceholder": "關鍵詞（IP / 主機名稱 / 營運者）",

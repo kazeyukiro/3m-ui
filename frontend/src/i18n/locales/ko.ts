@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "CSV 목록 새로고침",
     "importSelected": "선택 노드 가져오기",
     "imported": "가져온 VPNGate 아웃바운드",
-    "lightweightHint": "경량 모드: VPNGate OpenVPN 설정을 Mihomo 기본 openvpn 아웃바운드로 직접 변환합니다. SoftEther/OpenVPN 데몬, TUN 인터페이스, OS 라우팅 변경이 전혀 없습니다. 자원봉사 노드의 가동 상태는 달라지므로 여러 개를 가져온 뒤 적용 후 연결 테스트를 수행하세요.",
+    "lightweightHint": "자원봉사 노드의 가동 상태는 달라지므로 여러 개를 가져온 뒤 적용 후 연결 테스트를 수행하세요.",
     "countryPlaceholder": "국가(예: JP / KR / US)",
     "ispPlaceholder": "ISP (SoftBank / NTT / KDDI…)",
     "keywordPlaceholder": "키워드(IP / 호스트 / 운영자)",

@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "CSV सूची रीफ़्रेश करें",
     "importSelected": "चयनित आयात करें",
     "imported": "आयात किए गए VPNGate आउटबाउंड",
-    "lightweightHint": "हल्का मोड: VPNGate के OpenVPN कॉन्फ़िग सीधे Mihomo के मूल openvpn आउटबाउंड में बदल दिए जाते हैं। कोई SoftEther/OpenVPN डेमन, TUN इंटरफ़ेस या सिस्टम रूटिंग नहीं लगाया जाता। स्वयंसेवी नोडों की उपलब्धता बदलती रहती है; कुछ नोड आयात करें और लागू करने के बाद कनेक्शन परीक्षण चलाएँ।",
+    "lightweightHint": "स्वयंसेवी नोडों की उपलब्धता बदलती रहती है; कुछ नोड आयात करें और लागू करने के बाद कनेक्शन परीक्षण चलाएँ।",
     "countryPlaceholder": "देश (जैसे JP / KR / US)",
     "ispPlaceholder": "ISP (SoftBank / NTT / KDDI…)",
     "keywordPlaceholder": "कीवर्ड (IP / होस्ट / ऑपरेटर)",

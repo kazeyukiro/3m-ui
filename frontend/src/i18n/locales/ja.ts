@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "CSV 一覧を更新",
     "importSelected": "選択ノードをインポート",
     "imported": "インポートした VPNGate アウトバウンド",
-    "lightweightHint": "軽量モード: VPNGate の OpenVPN 設定を Mihomo ネイティブの openvpn プロキシへ直接変換します。SoftEther/OpenVPN デーモン、TUN インターフェース、OS ルーティングの変更は一切行いません。ボランティアノードの稼働状況は変動するため、複数インポートして適用後に接続テストしてください。",
+    "lightweightHint": "ボランティアノードの稼働状況は変動するため、複数インポートして適用後に接続テストしてください。",
     "countryPlaceholder": "国（例: JP / KR / US）",
     "ispPlaceholder": "ISP（SoftBank / NTT / KDDI…）",
     "keywordPlaceholder": "キーワード（IP / ホスト名 / 運営者）",

@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "Làm mới danh sách CSV",
     "importSelected": "Nhập các nút đã chọn",
     "imported": "Đã nhập outbound VPNGate",
-    "lightweightHint": "Chế độ nhẹ: cấu hình OpenVPN của VPNGate được chuyển trực tiếp thành outbound openvpn gốc của Mihomo. Không cài daemon SoftEther/OpenVPN, không tạo card mạng TUN và không sửa định tuyến hệ thống. Trạng thái nút tình nguyện luôn thay đổi; hãy nhập vài nút và kiểm tra kết nối sau khi bấm Áp dụng.",
+    "lightweightHint": "Trạng thái nút tình nguyện luôn thay đổi; hãy nhập vài nút và kiểm tra kết nối sau khi bấm Áp dụng.",
     "countryPlaceholder": "Quốc gia (VD: JP / KR / US)",
     "ispPlaceholder": "ISP (SoftBank / NTT / KDDI…)",
     "keywordPlaceholder": "Từ khóa (IP / tên máy chủ / người vận hành)",

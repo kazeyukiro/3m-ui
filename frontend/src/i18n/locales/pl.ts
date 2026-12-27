@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "Odśwież listę CSV",
     "importSelected": "Importuj wybrane",
     "imported": "Zaimportowane wyjścia VPNGate",
-    "lightweightHint": "Tryb lekki: konfiguracje OpenVPN VPNGate są bezpośrednio przekształcane w natywne wyjścia openvpn Mihomo. Bez demonów SoftEther/OpenVPN, interfejsów TUN i zmian tras systemowych. Dostępność węzłów wolontariuszy się zmienia; zaimportuj kilka i wykonaj test połączenia po kliknięciu Zastosuj.",
+    "lightweightHint": "Dostępność węzłów wolontariuszy się zmienia; zaimportuj kilka i wykonaj test połączenia po kliknięciu Zastosuj.",
     "countryPlaceholder": "Kraj (np. JP / KR / US)",
     "ispPlaceholder": "ISP (SoftBank / NTT / KDDI…)",
     "keywordPlaceholder": "Słowo kluczowe (IP / host / operator)",

@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "CSV listesini yenile",
     "importSelected": "Seçilenleri içe aktar",
     "imported": "İçe aktarılan VPNGate çıkışları",
-    "lightweightHint": "Hafif mod: VPNGate OpenVPN yapılandırmaları doğrudan yerel Mihomo openvpn çıkışlarına dönüştürülür. SoftEther/OpenVPN arka plan süreci, TUN arayüzü veya sistem yönlendirmesi kurulmaz. Gönüllü düğümlerin çevrimiçi durumu değişkendir; birkaç düğüm içe aktarıp Uygula sonrasında bağlantı testi çalıştırın.",
+    "lightweightHint": "Gönüllü düğümlerin çevrimiçi durumu değişkendir; birkaç düğüm içe aktarıp Uygula sonrasında bağlantı testi çalıştırın.",
     "countryPlaceholder": "Ülke (ör. JP / KR / US)",
     "ispPlaceholder": "ISS (SoftBank / NTT / KDDI…)",
     "keywordPlaceholder": "Anahtar kelime (IP / ana makine / operatör)",

@@ -1615,7 +1615,7 @@ export default {
     "refreshList": "تحديث قائمة CSV",
     "importSelected": "استيراد المحدد",
     "imported": "مخارج VPNGate المستوردة",
-    "lightweightHint": "الوضع الخفيف: تُحوَّل ملفات OpenVPN الخاصة بـ VPNGate مباشرة إلى مخارج openvpn أصلية في Mihomo. لا يُثبَّت أي خدمة SoftEther/OpenVPN أو واجهة TUN أو تغيير في توجيه النظام. يتغير توفر عُقد المتطوعين؛ استورد عدة عُقد وأجرِ اختبار الاتصال بعد الضغط على تطبيق.",
+    "lightweightHint": "تتغير حالة توفر عُقد المتطوعين؛ استورد عدة عُقد وأجرِ اختبار الاتصال بعد الضغط على تطبيق.",
     "countryPlaceholder": "الدولة (مثل JP / KR / US)",
     "ispPlaceholder": "مزوّد الإنترنت (SoftBank / NTT / KDDI…)",
     "keywordPlaceholder": "كلمة مفتاحية (IP / المضيف / المشغّل)",
