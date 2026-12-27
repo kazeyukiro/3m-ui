@@ -1611,24 +1611,6 @@ export default {
     "yamlLabel": "Kerangka profil YAML Mihomo",
     "nodeGroups": "grup node"
   },
-  "serverProv": {
-    "title": "Sumber langganan outbound (Mihomo proxy-providers)",
-    "saved": "Disimpan ke server-routing (klik Terapkan untuk mengirim ke Mihomo)",
-    "hint": "Mihomo mengunduh dan memperbarui node langganan sendiri. Simpan sumber dan grup, lalu klik Terapkan sebelum mengambil atau mengganti node. Grup yang memakai sumber memakai empty-fallback: REJECT agar daftar kosong tidak jatuh ke lalu lintas DIRECT.",
-    "add": "Tambah sumber",
-    "intervalLabel": "Interval",
-    "updated": "Provider diperbarui melalui API inti",
-    "fetchNow": "Ambil sekarang",
-    "deleteConfirm": "Hapus provider ini dari konfigurasi tersimpan? (Klik Terapkan setelahnya untuk menyinkronkan inti)",
-    "empty": "Belum ada sumber langganan outbound",
-    "groupsTitle": "Grup kebijakan server & pergantian node saat berjalan",
-    "addGroup": "Grup baru memakai sumber",
-    "switchLabel": "Node saat ini / ganti",
-    "loadRuntime": "Muat status inti",
-    "autoGroupNote": "Grup otomatis (non-select) node saat ini",
-    "intervalHours": "Interval penyegaran (jam)",
-    "downloadProxy": "Outbound untuk mengunduh (default DIRECT)"
-  },
   "vpnGate": {
     "refreshList": "Segarkan daftar CSV",
     "importSelected": "Impor yang dipilih",

@@ -1611,24 +1611,6 @@ export default {
     "yamlLabel": "Esqueleto del perfil YAML de Mihomo",
     "nodeGroups": "grupos de nodos"
   },
-  "serverProv": {
-    "title": "Fuentes de suscripción de salida (proxy-providers de Mihomo)",
-    "saved": "Guardado en server-routing (pulse Aplicar para enviarlo a Mihomo)",
-    "hint": "Mihomo descarga y actualiza los nodos por sí mismo. Guarde fuentes y grupos y pulse Aplicar antes de actualizar o cambiar de nodo. Los grupos con fuentes usan empty-fallback: REJECT para no volver a tráfico directo cuando están vacíos.",
-    "add": "Añadir fuente",
-    "intervalLabel": "Intervalo",
-    "updated": "Proveedor actualizado mediante la API del núcleo",
-    "fetchNow": "Obtener ahora",
-    "deleteConfirm": "¿Quitar este proveedor de la configuración guardada? (aplique después para sincronizar)",
-    "empty": "Aún no hay fuentes de suscripción de salida",
-    "groupsTitle": "Grupos de políticas del servidor y cambio de nodo en ejecución",
-    "addGroup": "Nuevo grupo que usa fuentes",
-    "switchLabel": "Nodo actual / cambiar",
-    "loadRuntime": "Cargar estado del núcleo",
-    "autoGroupNote": "Grupo automático (no select) nodo actual",
-    "intervalHours": "Intervalo de actualización (horas)",
-    "downloadProxy": "Saliente para descargar (predeterminado DIRECT)"
-  },
   "vpnGate": {
     "refreshList": "Actualizar lista CSV",
     "importSelected": "Importar seleccionados",

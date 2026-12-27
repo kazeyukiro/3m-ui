@@ -1611,24 +1611,6 @@ export default {
     "yamlLabel": "Mihomo YAML 프로필 뼈대",
     "nodeGroups": "노드 그룹 수"
   },
-  "serverProv": {
-    "title": "아웃바운드 구독 소스 (Mihomo proxy-providers)",
-    "saved": "server-routing에 저장되었습니다 (적용을 눌러 Mihomo에 반영)",
-    "hint": "구독 노드 다운로드와 주기적 갱신은 Mihomo가 직접 처리합니다. 소스와 그룹을 저장한 뒤 적용을 누르고 가져오기/전환을 실행하세요. 소스를 참조하는 그룹은 empty-fallback: REJECT를 사용해 빈 상태에서도 DIRECT로 빠지지 않습니다.",
-    "add": "소스 추가",
-    "intervalLabel": "갱신 간격",
-    "updated": "코어 API로 프로바이더를 갱신했습니다",
-    "fetchNow": "지금 가져오기",
-    "deleteConfirm": "저장된 설정에서 이 프로바이더를 삭제하시겠습니까? (이후 적용 필요)",
-    "empty": "구독 소스가 없습니다",
-    "groupsTitle": "서버 정책 그룹 및 런타임 노드 전환",
-    "addGroup": "소스를 참조하는 그룹 만들기",
-    "switchLabel": "현재 노드 / 전환",
-    "loadRuntime": "코어 상태 불러오기",
-    "autoGroupNote": "자동 그룹(수동 전환 불가) 현재 노드",
-    "intervalHours": "갱신 간격(시간)",
-    "downloadProxy": "다운로드 경로(기본 DIRECT)"
-  },
   "vpnGate": {
     "refreshList": "CSV 목록 새로고침",
     "importSelected": "선택 노드 가져오기",

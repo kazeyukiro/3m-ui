@@ -1612,24 +1612,6 @@ export default {
     "yamlLabel": "Mihomo YAML 配置骨架",
     "nodeGroups": "节点分组数"
   },
-  "serverProv": {
-    "title": "出站订阅源（Mihomo proxy-providers）",
-    "saved": "已写入 server-routing（点击应用后下发到 Mihomo）",
-    "hint": "由 Mihomo 内核自行下载与定时刷新订阅节点。请先保存订阅源与引用它的策略组，再点击“应用”下发，然后执行立即拉取或面板切节点。引用订阅源的组设置 empty-fallback: REJECT，避免订阅拉取失败时回退直连。",
-    "add": "添加订阅源",
-    "intervalLabel": "更新间隔",
-    "updated": "已通过内核接口更新订阅源",
-    "fetchNow": "立即拉取",
-    "deleteConfirm": "从已保存配置中移除此订阅源？（之后需点应用同步到内核）",
-    "empty": "尚未配置出站订阅源",
-    "groupsTitle": "服务端策略组与运行时切节点",
-    "addGroup": "新建引用订阅源的选择组",
-    "switchLabel": "当前节点 / 切换",
-    "loadRuntime": "读取内核状态",
-    "autoGroupNote": "自动测速类组（不可手动切）当前节点",
-    "intervalHours": "刷新间隔（小时）",
-    "downloadProxy": "下载订阅所用出站（默认 DIRECT）"
-  },
   "vpnGate": {
     "refreshList": "刷新 VPNGate 列表",
     "importSelected": "导入选中节点",

@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	urlpkg "net/url"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -44,21 +42,8 @@ type ServerRoutingConfig struct {
 	WarpDomains           []string     `json:"warpDomains" yaml:"warp-domains,omitempty"`
 	// WarpGlobal sends all non-exempt traffic via the WARP outbound (MATCH,WARP).
 	// Cloudflare control-plane domains stay DIRECT so the tunnel can dial.
-	WarpGlobal     bool            `json:"warpGlobal" yaml:"warp-global,omitempty"`
-	RuleProviders  []RuleProvider  `json:"ruleProviders" yaml:"rule-providers,omitempty"`
-	ProxyProviders []ProxyProvider `json:"proxyProviders,omitempty" yaml:"proxy-providers,omitempty"`
-}
-
-// ProxyProvider is a Mihomo http proxy-provider for server-side egress:
-// the core downloads and refreshes an upstream subscription link itself.
-type ProxyProvider struct {
-	Name          string `json:"name" yaml:"-"`
-	URL           string `json:"url" yaml:"url"`
-	Interval      int    `json:"interval,omitempty" yaml:"interval,omitempty"` // seconds
-	Proxy         string `json:"proxy,omitempty" yaml:"proxy,omitempty"`
-	Filter        string `json:"filter,omitempty" yaml:"filter,omitempty"`
-	ExcludeFilter string `json:"excludeFilter,omitempty" yaml:"-"`
-	SizeLimit     int    `json:"sizeLimit,omitempty" yaml:"-"`
+	WarpGlobal    bool           `json:"warpGlobal" yaml:"warp-global,omitempty"`
+	RuleProviders []RuleProvider `json:"ruleProviders" yaml:"rule-providers,omitempty"`
 }
 
 // DefaultServerRouting is pure direct egress (historical 3m-ui behaviour).
@@ -105,11 +90,6 @@ func SaveServerRouting(db *gorm.DB, cfg ServerRoutingConfig) error {
 	if db == nil {
 		return fmt.Errorf("database is not initialized")
 	}
-	if len(cfg.ProxyProviders) > 0 {
-		if err := ValidateProxyProviders(cfg.ProxyProviders, cfg); err != nil {
-			return err
-		}
-	}
 	normalizeServerRouting(&cfg)
 	materializeWARPDomainRules(&cfg)
 	normalizeServerRouting(&cfg) // ensure MATCH still present after materialize
@@ -143,12 +123,11 @@ func SaveServerRouting(db *gorm.DB, cfg ServerRoutingConfig) error {
 // ServerRoutingUpdate is the routing editor's owned subset. Outbounds are
 // managed separately so saving an older routing screen cannot erase them.
 type ServerRoutingUpdate struct {
-	Groups         *[]GroupEntry    `json:"proxyGroups"`
-	Rules          *[]string        `json:"rules"`
-	WarpDomains    *[]string        `json:"warpDomains"`
-	WarpGlobal     *bool            `json:"warpGlobal"`
-	RuleProviders  *[]RuleProvider  `json:"ruleProviders"`
-	ProxyProviders *[]ProxyProvider `json:"proxyProviders"`
+	Groups        *[]GroupEntry   `json:"proxyGroups"`
+	Rules         *[]string       `json:"rules"`
+	WarpDomains   *[]string       `json:"warpDomains"`
+	WarpGlobal    *bool           `json:"warpGlobal"`
+	RuleProviders *[]RuleProvider `json:"ruleProviders"`
 }
 
 func UpdateServerRouting(db *gorm.DB, update ServerRoutingUpdate) error {
@@ -171,12 +150,6 @@ func UpdateServerRouting(db *gorm.DB, update ServerRoutingUpdate) error {
 		}
 		if update.RuleProviders != nil {
 			sr.RuleProviders = *update.RuleProviders
-		}
-		if update.ProxyProviders != nil {
-			if err := ValidateProxyProviders(*update.ProxyProviders, sr); err != nil {
-				return err
-			}
-			sr.ProxyProviders = *update.ProxyProviders
 		}
 		for _, p := range sr.Proxies {
 			for _, group := range sr.Groups {
@@ -408,7 +381,6 @@ func applyServerRouting(merged map[string]interface{}, sr ServerRoutingConfig, w
 	}
 	merged["rules"] = rules
 	applyRuleProviders(merged, sr.RuleProviders)
-	applyProxyProviders(merged, sr.ProxyProviders)
 
 	// Domain-based WARP egress only matches when metadata has a host name.
 	// Many clients dial by IP after local DNS; enable sniffer (TLS SNI / HTTP Host)
@@ -586,16 +558,10 @@ func groupEntriesToYAML(entries []GroupEntry) []interface{} {
 		}
 		if len(g.Proxies) > 0 {
 			m["proxies"] = g.Proxies
-		} else if len(g.Use) == 0 && g.Type == "select" {
-			// Never emit a bare group with neither proxies nor use: Mihomo would
-			// fall back to COMPATIBLE (direct egress).
+		} else if g.Type == "select" {
+			// Never emit a bare select group: Mihomo would fall back to COMPATIBLE
+			// (direct egress).
 			m["proxies"] = []string{"REJECT"}
-		}
-		if len(g.Use) > 0 {
-			m["use"] = g.Use
-		}
-		if g.EmptyFallback != "" {
-			m["empty-fallback"] = g.EmptyFallback
 		}
 		if g.URL != "" {
 			m["url"] = g.URL
@@ -606,105 +572,4 @@ func groupEntriesToYAML(entries []GroupEntry) []interface{} {
 		out = append(out, m)
 	}
 	return out
-}
-
-var providerNameRE = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
-
-// ValidateProxyProviders checks subscription-source entries against existing
-// outbounds/groups so Mihomo never receives ambiguous provider references.
-func ValidateProxyProviders(providers []ProxyProvider, sr ServerRoutingConfig) error {
-	existingNames := map[string]bool{
-		"default": true, "DIRECT": true, "REJECT": true, "REJECT-DROP": true,
-		"PASS": true, "COMPATIBLE": true, "GLOBAL": true, "PROXY": true,
-	}
-	for _, p := range sr.Proxies {
-		existingNames[p.Name] = true
-	}
-	for _, g := range sr.Groups {
-		existingNames[g.Name] = true
-	}
-	seen := make(map[string]bool)
-	for i, p := range providers {
-		p.Name = strings.TrimSpace(p.Name)
-		if !providerNameRE.MatchString(p.Name) {
-			return fmt.Errorf("%w: proxy provider name must match %s", ErrInvalidOutbound, providerNameRE.String())
-		}
-		if existingNames[p.Name] {
-			return fmt.Errorf("%w: proxy provider name %q collides with a proxy/group/reserved name", ErrInvalidOutbound, p.Name)
-		}
-		if seen[p.Name] {
-			return fmt.Errorf("%w: duplicate proxy provider name %q", ErrInvalidOutbound, p.Name)
-		}
-		seen[p.Name] = true
-		u := strings.TrimSpace(p.URL)
-		parsed, err := urlpkg.Parse(u)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return fmt.Errorf("%w: proxy provider %q requires a valid http(s) URL", ErrInvalidOutbound, p.Name)
-		}
-		if p.Interval < 0 || p.Interval > 2592000 {
-			return fmt.Errorf("%w: proxy provider %q interval must be 0..2592000 seconds", ErrInvalidOutbound, p.Name)
-		}
-		for _, reText := range []string{p.Filter, p.ExcludeFilter} {
-			if reText == "" {
-				continue
-			}
-			if len(reText) > 1024 || strings.ContainsAny(reText, "\r\n") {
-				return fmt.Errorf("%w: proxy provider %q filter is invalid", ErrInvalidOutbound, p.Name)
-			}
-			if _, err := regexp.Compile(reText); err != nil {
-				return fmt.Errorf("%w: proxy provider %q filter is not a valid regular expression", ErrInvalidOutbound, p.Name)
-			}
-		}
-		providers[i] = p
-	}
-	return nil
-}
-
-func applyProxyProviders(merged map[string]interface{}, providers []ProxyProvider) {
-	if len(providers) == 0 {
-		delete(merged, "proxy-providers")
-		return
-	}
-	out := make(map[string]interface{}, len(providers))
-	for _, p := range providers {
-		name := strings.TrimSpace(p.Name)
-		if name == "" {
-			continue
-		}
-		interval := p.Interval
-		if interval <= 0 {
-			interval = 86400
-		}
-		entry := map[string]interface{}{
-			"type":       "http",
-			"url":        strings.TrimSpace(p.URL),
-			"interval":   interval,
-			"path":       "./proxy-providers/" + name + ".yaml",
-			"proxy":      "DIRECT",
-			"size-limit": 10485760,
-			"health-check": map[string]interface{}{
-				"enable":   true,
-				"url":      "http://www.gstatic.com/generate_204",
-				"interval": 300,
-			},
-		}
-		if strings.TrimSpace(p.Proxy) != "" {
-			entry["proxy"] = strings.TrimSpace(p.Proxy)
-		}
-		if strings.TrimSpace(p.Filter) != "" {
-			entry["filter"] = strings.TrimSpace(p.Filter)
-		}
-		// Exclude explicit DIRECT entries unless caller set a custom filter.
-		if strings.TrimSpace(p.ExcludeFilter) != "" {
-			entry["exclude-filter"] = strings.TrimSpace(p.ExcludeFilter)
-		} else {
-			entry["exclude-filter"] = `^(DIRECT|Direct|direct)$`
-		}
-		out[name] = entry
-	}
-	if len(out) == 0 {
-		delete(merged, "proxy-providers")
-		return
-	}
-	merged["proxy-providers"] = out
 }

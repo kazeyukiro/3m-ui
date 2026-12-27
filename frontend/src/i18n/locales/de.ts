@@ -1611,24 +1611,6 @@ export default {
     "yamlLabel": "Mihomo-YAML-Grundgerüst",
     "nodeGroups": "Knotengruppen"
   },
-  "serverProv": {
-    "title": "Outbound-Abonnementquellen (Mihomo proxy-providers)",
-    "saved": "In server-routing gespeichert (Anwenden klicken, um an Mihomo zu übergeben)",
-    "hint": "Mihomo lädt und aktualisiert die Knoten selbst. Quellen und Gruppen speichern, dann Anwenden klicken, bevor Knoten abgerufen oder umgeschaltet werden. Gruppen mit Quellen nutzen empty-fallback: REJECT, damit eine leere Liste nicht auf DIRECT zurückfällt.",
-    "add": "Quelle hinzufügen",
-    "intervalLabel": "Intervall",
-    "updated": "Provider über Core-API aktualisiert",
-    "fetchNow": "Jetzt abrufen",
-    "deleteConfirm": "Diesen Provider aus der gespeicherten Konfiguration entfernen? (Danach Anwenden zum Synchronisieren)",
-    "empty": "Noch keine Abonnementquellen vorhanden",
-    "groupsTitle": "Server-Policygruppen & Laufzeit-Knotenwechsel",
-    "addGroup": "Gruppe mit Quellen erstellen",
-    "switchLabel": "Aktueller Knoten / wechseln",
-    "loadRuntime": "Core-Status laden",
-    "autoGroupNote": "Automatische Gruppe (nicht select), aktuell",
-    "intervalHours": "Aktualisierungsintervall (Stunden)",
-    "downloadProxy": "Download über Ausgang (Standard DIRECT)"
-  },
   "vpnGate": {
     "refreshList": "CSV-Liste aktualisieren",
     "importSelected": "Auswahl importieren",

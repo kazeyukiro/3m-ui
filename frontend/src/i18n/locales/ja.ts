@@ -1611,24 +1611,6 @@ export default {
     "yamlLabel": "Mihomo YAML 構成スケルトン",
     "nodeGroups": "ノードグループ数"
   },
-  "serverProv": {
-    "title": "アウトバウンド購読ソース (Mihomo proxy-providers)",
-    "saved": "server-routing に保存しました（適用を押すと Mihomo へ反映）",
-    "hint": "購読ノードのダウンロードと定期更新は Mihomo が行います。ソースとグループを保存し、「適用」を押してから取得・切替を行ってください。ソースを参照するグループは empty-fallback: REJECT を使用し、空のときに DIRECT へフォールバックしません。",
-    "add": "ソースを追加",
-    "intervalLabel": "更新間隔",
-    "updated": "コア API でプロバイダーを更新しました",
-    "fetchNow": "今すぐ取得",
-    "deleteConfirm": "保存設定からこのプロバイダーを削除しますか？（後で適用が必要です）",
-    "empty": "購読ソースはまだありません",
-    "groupsTitle": "サーバーポリシーグループと実行中ノード切替",
-    "addGroup": "ソース参照グループを作成",
-    "switchLabel": "現在のノード / 切替",
-    "loadRuntime": "コア状態を読み込む",
-    "autoGroupNote": "自動グループ（切替不可）の現在ノード",
-    "intervalHours": "更新間隔（時間）",
-    "downloadProxy": "ダウンロード経路（既定 DIRECT）"
-  },
   "vpnGate": {
     "refreshList": "CSV 一覧を更新",
     "importSelected": "選択ノードをインポート",

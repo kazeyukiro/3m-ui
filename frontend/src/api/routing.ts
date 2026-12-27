@@ -6,18 +6,6 @@ export interface GroupEntry {
   proxies?: string[];
   url?: string;
   interval?: number;
-  use?: string[];
-  emptyFallback?: string;
-}
-
-export interface ProxyProvider {
-  name: string;
-  url: string;
-  interval?: number;
-  proxy?: string;
-  filter?: string;
-  excludeFilter?: string;
-  sizeLimit?: number;
 }
 
 export const fetchGroups = () =>
@@ -75,7 +63,6 @@ export interface ServerRoutingConfig {
   warpDomains?: string[];
   warpGlobal?: boolean;
   ruleProviders?: RuleProvider[];
-  proxyProviders?: ProxyProvider[];
 }
 
 export const fetchServerRouting = () =>
@@ -95,19 +82,3 @@ export const updateRuleProvider = (name: string) =>
   withNetworkRetry(() =>
     client.put(`/config/rule-providers/${encodeURIComponent(name)}/update`).then((r) => r.data),
   );
-
-export const updateProxyProvider = (name: string) =>
-  client.put(`/config/proxy-providers/${encodeURIComponent(name)}/update`).then((r) => r.data);
-
-export interface ServerGroupRuntime {
-  name: string;
-  type: string;
-  now?: string;
-  all?: string[];
-}
-
-export const fetchServerGroupRuntime = (name: string) =>
-  client.get<ServerGroupRuntime>(`/config/server-outbound-groups/${encodeURIComponent(name)}/runtime`).then((r) => r.data);
-
-export const selectServerGroupProxy = (group: string, proxy: string) =>
-  client.put(`/config/server-outbound-groups/${encodeURIComponent(group)}/select`, { proxy }).then((r) => r.data);

@@ -1611,24 +1611,6 @@ export default {
     "yamlLabel": "Khung YAML hồ sơ Mihomo",
     "nodeGroups": "nhóm nút"
   },
-  "serverProv": {
-    "title": "Nguồn thuê bao outbound (Mihomo proxy-providers)",
-    "saved": "Đã lưu vào server-routing (bấm Áp dụng để đẩy xuống Mihomo)",
-    "hint": "Mihomo tự tải và làm mới các nút thuê bao. Hãy lưu nguồn và nhóm, bấm Áp dụng rồi mới tải ngay hoặc đổi nút. Nhóm tham chiếu nguồn dùng empty-fallback: REJECT để khi nguồn trống không rơi về truy cập trực tiếp.",
-    "add": "Thêm nguồn",
-    "intervalLabel": "Chu kỳ",
-    "updated": "Đã cập nhật provider qua API lõi",
-    "fetchNow": "Tải ngay",
-    "deleteConfirm": "Gỡ provider này khỏi cấu hình đã lưu? (Sau đó cần bấm Áp dụng để đồng bộ lõi)",
-    "empty": "Chưa có nguồn thuê bao outbound nào",
-    "groupsTitle": "Nhóm chính sách máy chủ & chuyển nút khi đang chạy",
-    "addGroup": "Tạo nhóm dùng nguồn thuê bao",
-    "switchLabel": "Nút hiện tại / đổi",
-    "loadRuntime": "Đọc trạng thái lõi",
-    "autoGroupNote": "Nhóm tự động (không phải select) nút hiện tại",
-    "intervalHours": "Chu kỳ làm mới (giờ)",
-    "downloadProxy": "Outbound dùng để tải (mặc định DIRECT)"
-  },
   "vpnGate": {
     "refreshList": "Làm mới danh sách CSV",
     "importSelected": "Nhập các nút đã chọn",

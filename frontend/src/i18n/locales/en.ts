@@ -1612,24 +1612,6 @@ export default {
     "yamlLabel": "Mihomo YAML profile skeleton",
     "nodeGroups": "node groups"
   },
-  "serverProv": {
-    "title": "Outbound subscription sources (Mihomo proxy-providers)",
-    "saved": "Saved to server-routing (click Apply to push to Mihomo)",
-    "hint": "Mihomo downloads and refreshes subscription nodes itself. Save providers and groups, then click Apply before fetching or switching nodes. Groups referencing a provider use empty-fallback: REJECT so an empty provider never falls back to direct traffic.",
-    "add": "Add source",
-    "intervalLabel": "Interval",
-    "updated": "Provider updated via core API",
-    "fetchNow": "Fetch now",
-    "deleteConfirm": "Remove this provider from saved config? (Apply afterwards to sync core)",
-    "empty": "No outbound subscription sources yet",
-    "groupsTitle": "Server policy groups & runtime node switching",
-    "addGroup": "New group using sources",
-    "switchLabel": "Current node / switch",
-    "loadRuntime": "Load core state",
-    "autoGroupNote": "Auto group (non-select): current",
-    "intervalHours": "Refresh interval (hours)",
-    "downloadProxy": "Download via outbound (default DIRECT)"
-  },
   "vpnGate": {
     "refreshList": "Refresh CSV list",
     "importSelected": "Import selected",

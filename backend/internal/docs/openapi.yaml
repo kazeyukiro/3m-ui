@@ -17,8 +17,6 @@ info:
     downloads the conversion log.
     Subscription templates: /sub-templates manages built-in, custom and URL-sourced Mihomo/Clash YAML skeletons;
     append ?template=<id> to /client/sub/{token} to render one.
-    Server-side subscription sources: /config/proxy-providers/* and /config/server-outbound-groups/* manage
-    Mihomo proxy-providers and runtime select-group switching through the core External Controller.
     VPNGate egress: /vpngate/servers lists public servers and /vpngate/import saves them as native
     Mihomo openvpn server outbounds (no VPN daemon, TUN interface or routing table changes).
 
@@ -1830,11 +1828,6 @@ paths:
                     items:
                       $ref: '#/components/schemas/RuleProvider'
                     description: Mihomo rule-providers (rule-set), written top-level at apply; referenced by RULE-SET rules
-                  proxyProviders:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProxyProvider'
-                    description: Mihomo HTTP proxy-providers for server egress; groups reference them via use
     patch:
       tags: [config]
       summary: Update server routing without replacing managed outbounds
@@ -1855,9 +1848,6 @@ paths:
                 ruleProviders:
                   type: array
                   items: { $ref: '#/components/schemas/RuleProvider' }
-                proxyProviders:
-                  type: array
-                  items: { $ref: '#/components/schemas/ProxyProvider' }
       responses:
         "200": { description: Saved ServerRoutingConfig }
         "400": { description: Invalid proxy provider URL, name, interval or filter }
@@ -1882,10 +1872,6 @@ paths:
                   type: array
                   items:
                     $ref: '#/components/schemas/RuleProvider'
-                proxyProviders:
-                  type: array
-                  items:
-                    $ref: '#/components/schemas/ProxyProvider'
       responses:
         "200":
           description: Saved ServerRoutingConfig
@@ -2001,75 +1987,6 @@ paths:
         "400": { description: Invalid request or Settings-managed WARP }
         "404": { description: An outbound does not exist; nothing was changed }
         "409": { description: A referenced outbound cannot be disabled; nothing was changed }
-  /config/proxy-providers/status:
-    get:
-      tags: [config]
-      summary: Runtime status of Mihomo proxy-providers
-      description: Proxies GET /providers/proxies on the Mihomo External Controller (THREE_M_UI_MIHOMO_CONTROLLER, default 127.0.0.1:9090).
-      responses:
-        "200":
-          description: External Controller provider status object
-        "502":
-          description: External Controller unavailable or secret mismatch
-  /config/proxy-providers/{name}/update:
-    put:
-      tags: [config]
-      summary: Fetch a server-side outbound subscription source immediately
-      description: Calls PUT /providers/proxies/{name} on the Mihomo External Controller.
-      parameters:
-        - in: path
-          name: name
-          required: true
-          schema: { type: string }
-      responses:
-        "200":
-          description: "{ ok: true, name }"
-        "400":
-          description: Name required
-        "502":
-          description: External Controller unavailable or update failed
-  /config/server-outbound-groups/{name}/runtime:
-    get:
-      tags: [config]
-      summary: Runtime members and current selection of a server-side strategy group
-      parameters:
-        - in: path
-          name: name
-          required: true
-          schema: { type: string }
-      responses:
-        "200":
-          description: External Controller proxy-group object (name, type, now, all)
-        "502":
-          description: External Controller unavailable
-  /config/server-outbound-groups/{name}/select:
-    put:
-      tags: [config]
-      summary: Switch the selected node of a server-side select group
-      description: Validates that the group exists and has type select, then calls PUT /proxies/{group} on the External Controller. Affects the running core only.
-      parameters:
-        - in: path
-          name: name
-          required: true
-          schema: { type: string }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [proxy]
-              properties:
-                proxy: { type: string }
-      responses:
-        "200":
-          description: "{ ok: true, group, proxy }"
-        "400":
-          description: Missing proxy field, or the group is not a select group
-        "404":
-          description: Server group not found
-        "502":
-          description: External Controller unavailable or selection rejected
   /config/rule-providers/status:
     get:
       tags: [config]
@@ -2932,18 +2849,6 @@ components:
           type: string
           description: Timestamped zip snapshot written before the import
 
-    ProxyProvider:
-      type: object
-      required: [name, url]
-      properties:
-        name: { type: string, pattern: "^[A-Za-z0-9_.-]{1,64}$" }
-        url: { type: string, format: uri, description: HTTP(S) subscription URL }
-        interval: { type: integer, minimum: 0, maximum: 2592000, description: Refresh interval in seconds; default 86400 }
-        proxy: { type: string, description: Outbound used to fetch the subscription; default DIRECT }
-        filter: { type: string, description: Go regular expression for included node names }
-        excludeFilter: { type: string, description: Go regular expression for excluded node names; default ^(DIRECT|Direct|direct)$ }
-        sizeLimit: { type: integer, description: Maximum downloaded YAML size in bytes; default 10485760 }
-
     ServerGroupEntry:
       type: object
       required: [name, type]
@@ -2953,13 +2858,6 @@ components:
         proxies: { type: array, items: { type: string } }
         url: { type: string }
         interval: { type: integer }
-        use:
-          type: array
-          items: { type: string }
-          description: Names of proxy-providers referenced by this group
-        emptyFallback:
-          type: string
-          description: Written as empty-fallback (REJECT by default for select groups using providers)
 
     SubTemplateItem:
       type: object

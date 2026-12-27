@@ -1611,24 +1611,6 @@ export default {
     "yamlLabel": "Mihomo YAML profil iskeleti",
     "nodeGroups": "düğüm grubu"
   },
-  "serverProv": {
-    "title": "Giden abonelik kaynakları (Mihomo proxy-providers)",
-    "saved": "server-routing içine kaydedildi (Mihomo’ya göndermek için Uygula’ya basın)",
-    "hint": "Mihomo abonelik düğümlerini kendi indirir ve yeniler. Kaynakları ve grupları kaydedip Uygula’ya bastıktan sonra getirme veya düğüm değiştirme işlemlerini yapın. Kaynak kullanan gruplar, liste boşken trafiğin DIRECT’e düşmemesi için empty-fallback: REJECT kullanır.",
-    "add": "Kaynak ekle",
-    "intervalLabel": "Aralık",
-    "updated": "Sağlayıcı çekirdek API’si ile güncellendi",
-    "fetchNow": "Şimdi getir",
-    "deleteConfirm": "Bu sağlayıcı kayıtlı yapılandırmadan kaldırılsın mı? (Ardından çekirdeği eşitlemek için Uygula’ya basın)",
-    "empty": "Henüz abonelik kaynağı yok",
-    "groupsTitle": "Sunucu politika grupları ve çalışma anında düğüm değiştirme",
-    "addGroup": "Kaynak kullanan yeni grup",
-    "switchLabel": "Geçerli düğüm / değiştir",
-    "loadRuntime": "Çekirdek durumunu yükle",
-    "autoGroupNote": "Otomatik grup (select değil) geçerli düğüm",
-    "intervalHours": "Yenileme aralığı (saat)",
-    "downloadProxy": "İndirme için çıkış (varsayılan DIRECT)"
-  },
   "vpnGate": {
     "refreshList": "CSV listesini yenile",
     "importSelected": "Seçilenleri içe aktar",

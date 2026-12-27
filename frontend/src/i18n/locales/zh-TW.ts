@@ -1611,24 +1611,6 @@ export default {
     "yamlLabel": "Mihomo YAML 設定骨架",
     "nodeGroups": "節點群組數"
   },
-  "serverProv": {
-    "title": "出站訂閱源（Mihomo proxy-providers）",
-    "saved": "已寫入 server-routing（點擊套用後下發到 Mihomo）",
-    "hint": "由 Mihomo 核心自行下載與定時刷新訂閱節點。請先儲存訂閱源與引用它的策略群組，再點擊「套用」下發，然後執行立即拉取或面板切節點。引用訂閱源的群組設定 empty-fallback: REJECT，避免訂閱拉取失敗時回退直連。",
-    "add": "新增訂閱源",
-    "intervalLabel": "更新間隔",
-    "updated": "已透過核心介面更新訂閱源",
-    "fetchNow": "立即拉取",
-    "deleteConfirm": "從已儲存設定中移除此訂閱源？（之後需點套用同步到核心）",
-    "empty": "尚未設定出站訂閱源",
-    "groupsTitle": "服務端策略群組與執行時切換節點",
-    "addGroup": "新增引用訂閱源的選擇群組",
-    "switchLabel": "目前節點 / 切換",
-    "loadRuntime": "讀取核心狀態",
-    "autoGroupNote": "自動測速類群組（不可手動切換）目前節點",
-    "intervalHours": "刷新間隔（小時）",
-    "downloadProxy": "下載訂閱所用出站（預設 DIRECT）"
-  },
   "vpnGate": {
     "refreshList": "刷新 VPNGate 列表",
     "importSelected": "匯入所選節點",

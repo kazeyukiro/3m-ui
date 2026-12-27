@@ -1611,24 +1611,6 @@ export default {
     "yamlLabel": "โครง YAML ของโปรไฟล์ Mihomo",
     "nodeGroups": "กลุ่มโหนด"
   },
-  "serverProv": {
-    "title": "แหล่งสมัครขาออก (Mihomo proxy-providers)",
-    "saved": "บันทึกลง server-routing แล้ว (กดใช้งานเพื่อส่งไปยัง Mihomo)",
-    "hint": "Mihomo ดาวน์โหลดและรีเฟรชโหนดการสมัครเอง บันทึกแหล่งและกลุ่มก่อน แล้วกดใช้งานก่อนดึงข้อมูลหรือสลับโหนด กลุ่มที่อ้างถึงแหล่งใช้ empty-fallback: REJECT เพื่อไม่ให้รายการที่ว่างตกไปยัง DIRECT",
-    "add": "เพิ่มแหล่ง",
-    "intervalLabel": "ช่วงเวลา",
-    "updated": "อัปเดต provider ผ่าน API คอร์แล้ว",
-    "fetchNow": "ดึงตอนนี้",
-    "deleteConfirm": "เอา provider นี้ออกจากค่าที่บันทึกไว้หรือไม่ (หลังจากนั้นให้กดใช้งานเพื่อซิงก์คอร์)",
-    "empty": "ยังไม่มีแหล่งสมัครขาออก",
-    "groupsTitle": "กลุ่มนโยบายเซิร์ฟเวอร์และการสลับโหนดขณะทำงาน",
-    "addGroup": "สร้างกลุ่มที่ใช้แหล่งสมัคร",
-    "switchLabel": "โหนดปัจจุบัน / สลับ",
-    "loadRuntime": "โหลดสถานะคอร์",
-    "autoGroupNote": "กลุ่มอัตโนมัติ (ไม่ใช่ select) โหนดปัจจุบัน",
-    "intervalHours": "รีเฟรชทุก (ชั่วโมง)",
-    "downloadProxy": "เอาต์บาวด์สำหรับดาวน์โหลด (เริ่มต้น DIRECT)"
-  },
   "vpnGate": {
     "refreshList": "รีเฟรชรายการ CSV",
     "importSelected": "นำเข้ารายการที่เลือก",

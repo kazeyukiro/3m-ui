@@ -1611,24 +1611,6 @@ export default {
     "yamlLabel": "Szkielet YAML profilu Mihomo",
     "nodeGroups": "grupy węzłów"
   },
-  "serverProv": {
-    "title": "Źródła subskrypcji wychodzących (Mihomo proxy-providers)",
-    "saved": "Zapisano w server-routing (kliknij Zastosuj, aby wysłać do Mihomo)",
-    "hint": "Mihomo sam pobiera i odświeża węzły subskrypcji. Zapisz źródła i grupy, kliknij Zastosuj, a następnie pobierz lub zmień węzeł. Grupy korzystające ze źródła używają empty-fallback: REJECT, aby pusta lista nie wracała do ruchu DIRECT.",
-    "add": "Dodaj źródło",
-    "intervalLabel": "Interwał",
-    "updated": "Dostawca zaktualizowany przez API jądra",
-    "fetchNow": "Pobierz teraz",
-    "deleteConfirm": "Usunąć tego dostawcę z zapisanej konfiguracji? (Kliknij Zastosuj, aby zsynchronizować jądro)",
-    "empty": "Brak źródeł subskrypcji wychodzących",
-    "groupsTitle": "Grupy polityk serwera i przełączanie węzłów w czasie pracy",
-    "addGroup": "Nowa grupa korzystająca ze źródeł",
-    "switchLabel": "Bieżący węzeł / przełącz",
-    "loadRuntime": "Wczytaj stan jądra",
-    "autoGroupNote": "Grupa automatyczna (nie select), bieżący węzeł",
-    "intervalHours": "Interwał odświeżania (godziny)",
-    "downloadProxy": "Wyjście do pobierania (domyślnie DIRECT)"
-  },
   "vpnGate": {
     "refreshList": "Odśwież listę CSV",
     "importSelected": "Importuj wybrane",
