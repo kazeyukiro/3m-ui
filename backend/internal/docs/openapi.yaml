@@ -10,6 +10,17 @@ info:
     WARP account: GET/POST/DELETE /system/warp (injects outbound WARP at config apply).
     Client subscription rules: /config/rules and /config/groups (visual-config only).
     Batch import: POST /config/rules/parse — preview only, never persist.
+    TOTP recovery codes: POST /auth/totp/recovery (generate) and DELETE /auth/totp/recovery (revoke),
+    with recovery_code accepted by POST /auth/login.
+    Foreign panel migration: POST /system/backup/migrate/preview and /import also accept Xray config.json
+    and 3x-ui xrayTemplateConfig, importing outbounds, groups and routing rules; GET /system/backup/migrate/log
+    downloads the conversion log.
+    Subscription templates: /sub-templates manages built-in, custom and URL-sourced Mihomo/Clash YAML skeletons;
+    append ?template=<id> to /client/sub/{token} to render one.
+    Server-side subscription sources: /config/proxy-providers/* and /config/server-outbound-groups/* manage
+    Mihomo proxy-providers and runtime select-group switching through the core External Controller.
+    VPNGate egress: /vpngate/servers lists public servers and /vpngate/import saves them as native
+    Mihomo openvpn server outbounds (no VPN daemon, TUN interface or routing table changes).
 
     - Base path: `/api/v1`
     - Admin routes need `Authorization: Bearer <jwt>` from `POST /auth/login` (or GitHub OAuth callback when enabled)
@@ -44,6 +55,7 @@ tags:
   - name: config
   - name: system
   - name: telegram
+  - name: vpngate
 paths:
   /health:
     get:
@@ -78,9 +90,22 @@ paths:
               properties:
                 username: { type: string }
                 password: { type: string }
+                totp_code:
+                  type: string
+                  description: Current 6-digit TOTP code when 2FA is enabled
+                recovery_code:
+                  type: string
+                  description: Single-use TOTP recovery code; consumed on successful login
       responses:
         "200":
-          description: token, expires_at, username
+          description: |
+            On success returns username, must_change_password, expires_at and token (for API clients).
+            When 2FA is required and no valid code was supplied, returns { totp_required: true } with 200.
+            A consumed or invalid recovery code returns 401.
+        "401":
+          description: Invalid credentials, TOTP code or recovery code
+        "429":
+          description: Login rate limit reached
 
 
   /auth/oauth/github:
@@ -152,6 +177,117 @@ paths:
       responses:
         "200":
           description: Admin user info
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user_id: { type: integer }
+                  username: { type: string }
+                  role: { type: string }
+                  expires_at: { type: string, format: date-time }
+                  must_change_password: { type: boolean }
+                  totp_enabled: { type: boolean }
+                  totp_recovery_remaining: { type: integer, description: Unused recovery codes for this user }
+                  github_id: { type: string }
+                  github_login: { type: string }
+
+  /auth/totp/setup:
+    post:
+      tags: [auth]
+      summary: Start TOTP setup and return a new secret
+      description: Generates a pending secret, sets totp_enabled to false and clears existing recovery codes.
+      responses:
+        "200":
+          description: "{ secret, otpauth_url }"
+
+  /auth/totp/enable:
+    post:
+      tags: [auth]
+      summary: Enable TOTP after verifying a code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200":
+          description: '"{ ok, totp_enabled, expires_at, token? }"; increments session_version'
+        "400":
+          description: Invalid or missing TOTP code
+
+  /auth/totp/disable:
+    post:
+      tags: [auth]
+      summary: Disable TOTP and clear recovery codes
+      description: Requires the account password and a current TOTP code when 2FA is enabled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+                code: { type: string }
+      responses:
+        "200":
+          description: "{ ok, totp_enabled: false, expires_at, token? }"
+        "400":
+          description: Invalid TOTP code
+        "401":
+          description: Invalid password
+
+  /auth/totp/recovery:
+    get:
+      tags: [auth]
+      summary: Remaining TOTP recovery codes
+      responses:
+        "200":
+          description: '"{ remaining: integer }"; plaintext codes are never returned after generation'
+    post:
+      tags: [auth]
+      summary: Generate a fresh batch of 10 single-use TOTP recovery codes
+      description: Invalidates the previous batch. Requires the account password and, when TOTP is enabled, a current TOTP code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+                code: { type: string, description: Required when TOTP is enabled }
+      responses:
+        "200":
+          description: '"{ codes: string[10], remaining: 10 }"; shown only once, stored as hashes'
+        "400":
+          description: Invalid TOTP code
+        "401":
+          description: Invalid password
+    delete:
+      tags: [auth]
+      summary: Revoke all TOTP recovery codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        "200":
+          description: "{ ok: true, remaining: 0 }"
+        "401":
+          description: Invalid password
 
   /auth/change-password:
     post:
@@ -902,6 +1038,10 @@ paths:
         - in: query
           name: html
           schema: { type: string, enum: ["1"] }
+        - in: query
+          name: template
+          schema: { type: string }
+          description: Template ID to render for this request (for example builtin-cn or custom-1); applies to Mihomo/Clash YAML only
       responses:
         "200":
           description: YAML / base64 / JSON / HTML; headers include Subscription-Userinfo
@@ -1316,9 +1456,12 @@ paths:
       tags: [system]
       summary: Preview a 3x-ui / s-ui backup (dry-run, writes nothing)
       description: |
-        Parses a foreign panel backup (raw SQLite, zip, gzip or tar.gz) into a
-        vendor-neutral snapshot and reports what an import would do. Credentials
-        are masked in the response. No database rows are written.
+        Parses a foreign panel backup (raw SQLite, zip, gzip or tar.gz) or an
+        Xray config.json into a vendor-neutral snapshot and reports what an
+        import would do. 3x-ui xrayTemplateConfig and Xray outbounds, balancers
+        and routing rules are reported in addition to users, listeners and
+        bindings. Credentials are masked in the response. No database rows are
+        written.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -1330,7 +1473,7 @@ paths:
                 database: { type: string, format: binary }
       responses:
         "200":
-          description: Preview (source, counts, users, nodes, warnings, skipped, tables)
+          description: Preview (source, counts, users, nodes, outbounds, routing, conversion log)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MigrationPreview" }
@@ -1345,7 +1488,9 @@ paths:
         timestamped zip backup is written first; if that fails nothing is
         imported. Name and UUID collisions are auto-renamed, credentials are
         encrypted, sub_token values are regenerated, and every imported
-        listener is created disabled for manual review.
+        listener is created disabled for manual review. Imported server
+        outbounds, strategy groups and routing rules are appended to
+        server-routing (MATCH stays last); apply the configuration afterwards.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -1357,12 +1502,23 @@ paths:
                 database: { type: string, format: binary }
       responses:
         "200":
-          description: Import result (created counts, renamed, warnings, backup_file)
+          description: Import result (created counts, renamed, warnings, conversion log, backup_file)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MigrationResult" }
         "400":
           description: Unsupported backup or failed pre-import backup
+  /system/backup/migrate/log:
+    get:
+      tags: [system]
+      summary: Download the conversion log from the most recent migration import
+      description: Returns the log stored under panel_settings[migration_last_log] as a plain-text attachment.
+      responses:
+        "200":
+          description: migration-conversion-log.txt
+          content:
+            text/plain:
+              schema: { type: string }
   /system/restart:
     post:
       tags: [system]
@@ -1674,6 +1830,11 @@ paths:
                     items:
                       $ref: '#/components/schemas/RuleProvider'
                     description: Mihomo rule-providers (rule-set), written top-level at apply; referenced by RULE-SET rules
+                  proxyProviders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProxyProvider'
+                    description: Mihomo HTTP proxy-providers for server egress; groups reference them via use
     patch:
       tags: [config]
       summary: Update server routing without replacing managed outbounds
@@ -1685,15 +1846,21 @@ paths:
             schema:
               type: object
               properties:
-                proxyGroups: { type: array, items: { type: object } }
+                proxyGroups:
+                  type: array
+                  items: { $ref: "#/components/schemas/ServerGroupEntry" }
                 rules: { type: array, items: { type: string } }
                 warpDomains: { type: array, items: { type: string } }
                 warpGlobal: { type: boolean }
                 ruleProviders:
                   type: array
                   items: { $ref: '#/components/schemas/RuleProvider' }
+                proxyProviders:
+                  type: array
+                  items: { $ref: '#/components/schemas/ProxyProvider' }
       responses:
         "200": { description: Saved ServerRoutingConfig }
+        "400": { description: Invalid proxy provider URL, name, interval or filter }
         "409": { description: A disabled or unconfigured outbound is referenced }
     put:
       tags: [config]
@@ -1706,13 +1873,19 @@ paths:
               type: object
               properties:
                 proxies: { type: array, items: { type: object } }
-                proxyGroups: { type: array, items: { type: object } }
+                proxyGroups:
+                  type: array
+                  items: { $ref: "#/components/schemas/ServerGroupEntry" }
                 rules: { type: array, items: { type: string } }
                 warpDomains: { type: array, items: { type: string } }
                 ruleProviders:
                   type: array
                   items:
                     $ref: '#/components/schemas/RuleProvider'
+                proxyProviders:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ProxyProvider'
       responses:
         "200":
           description: Saved ServerRoutingConfig
@@ -1828,6 +2001,75 @@ paths:
         "400": { description: Invalid request or Settings-managed WARP }
         "404": { description: An outbound does not exist; nothing was changed }
         "409": { description: A referenced outbound cannot be disabled; nothing was changed }
+  /config/proxy-providers/status:
+    get:
+      tags: [config]
+      summary: Runtime status of Mihomo proxy-providers
+      description: Proxies GET /providers/proxies on the Mihomo External Controller (THREE_M_UI_MIHOMO_CONTROLLER, default 127.0.0.1:9090).
+      responses:
+        "200":
+          description: External Controller provider status object
+        "502":
+          description: External Controller unavailable or secret mismatch
+  /config/proxy-providers/{name}/update:
+    put:
+      tags: [config]
+      summary: Fetch a server-side outbound subscription source immediately
+      description: Calls PUT /providers/proxies/{name} on the Mihomo External Controller.
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: "{ ok: true, name }"
+        "400":
+          description: Name required
+        "502":
+          description: External Controller unavailable or update failed
+  /config/server-outbound-groups/{name}/runtime:
+    get:
+      tags: [config]
+      summary: Runtime members and current selection of a server-side strategy group
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: External Controller proxy-group object (name, type, now, all)
+        "502":
+          description: External Controller unavailable
+  /config/server-outbound-groups/{name}/select:
+    put:
+      tags: [config]
+      summary: Switch the selected node of a server-side select group
+      description: Validates that the group exists and has type select, then calls PUT /proxies/{group} on the External Controller. Affects the running core only.
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proxy]
+              properties:
+                proxy: { type: string }
+      responses:
+        "200":
+          description: "{ ok: true, group, proxy }"
+        "400":
+          description: Missing proxy field, or the group is not a select group
+        "404":
+          description: Server group not found
+        "502":
+          description: External Controller unavailable or selection rejected
   /config/rule-providers/status:
     get:
       tags: [config]
@@ -1851,6 +2093,148 @@ paths:
           description: ok
         "502":
           description: update failed
+  /sub-templates:
+    get:
+      tags: [subscription]
+      summary: List built-in and custom subscription configuration templates
+      responses:
+        "200":
+          description: "{ active_id, templates: SubTemplateItem[] }"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  active_id: { type: string, description: Empty when the default subscription output is used }
+                  templates:
+                    type: array
+                    items: { $ref: "#/components/schemas/SubTemplateItem" }
+    post:
+      tags: [subscription]
+      summary: Create a custom subscription template
+      description: |
+        Sanitizes the YAML before saving: strips top-level proxies, proxy-providers
+        and listeners, cleans concrete node references in groups and sets
+        include-all-proxies: true. When source_url is given and content is empty,
+        the YAML is fetched from that link first (HTTP(S), max 2 MiB, SSRF guarded).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 128 }
+                content: { type: string, description: Raw Mihomo/Clash YAML skeleton }
+                source_url: { type: string, description: Optional HTTP(S) download link }
+                auto_hours: { type: integer, minimum: 0, maximum: 720, description: Auto-refresh interval in hours; 0 disables }
+      responses:
+        "201":
+          description: "{ template: SubTemplateItem, stats: SubTemplateStats, warnings: string[] }"
+        "400":
+          description: Invalid name, auto_hours, YAML or download URL
+  /sub-templates/active:
+    post:
+      tags: [subscription]
+      summary: Select the active template, or clear it with an empty id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: Existing template ID, or empty string for default output }
+      responses:
+        "200":
+          description: "{ active_id }"
+        "400":
+          description: Unknown template ID
+  /sub-templates/fetch-url:
+    post:
+      tags: [subscription]
+      summary: Preview a sanitized template from a download link without saving
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string }
+      responses:
+        "200":
+          description: Sanitized template preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content: { type: string }
+                  stats: { $ref: "#/components/schemas/SubTemplateStats" }
+                  warnings: { type: array, items: { type: string } }
+        "400":
+          description: Download failed, SSRF blocked, file too large or invalid YAML
+  /sub-templates/{id}:
+    put:
+      tags: [subscription]
+      summary: Update a custom template (built-in templates are read-only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, content]
+              properties:
+                name: { type: string }
+                content: { type: string }
+                source_url: { type: string }
+                auto_hours: { type: integer, minimum: 0, maximum: 720 }
+      responses:
+        "200":
+          description: "{ template, stats, warnings }"
+        "400":
+          description: Built-in template or invalid YAML
+        "404":
+          description: Template not found
+    delete:
+      tags: [subscription]
+      summary: Delete a custom template (clears active_id when it was active)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: "{ ok: true }"
+        "400":
+          description: Built-in template cannot be deleted
+        "404":
+          description: Template not found
+  /sub-templates/{id}/fetch:
+    post:
+      tags: [subscription]
+      summary: Refresh a custom template from its source_url
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: "{ template, stats, warnings }"
+        "400":
+          description: No source_url, download failed or invalid YAML
   /system/warp:
     get:
       tags: [system]
@@ -1933,6 +2317,83 @@ paths:
           description: yaml
 
 
+  /vpngate/servers:
+    get:
+      tags: [vpngate]
+      summary: List VPNGate public servers from the official CSV feed
+      description: |
+        Fetches the official VPNGate CSV (cached 10 minutes in memory) and
+        returns summaries without private keys or OpenVPN Base64 profiles.
+        ISP fields are populated only when isp is specified, using batched
+        ip-api.com lookups cached for 24 hours; failures are reported in
+        isp_lookup_error rather than guessed.
+      parameters:
+        - in: query
+          name: country
+          schema: { type: string }
+          description: CountryShort code (e.g. JP) or substring of CountryLong
+        - in: query
+          name: isp
+          schema: { type: string }
+          description: ISP / org / AS substring; triggers the batched IP ownership lookup
+        - in: query
+          name: keyword
+          schema: { type: string }
+          description: Substring of IP, host name, operator, message, ISP or country
+        - in: query
+          name: limit
+          schema: { type: integer, default: 200 }
+        - in: query
+          name: refresh
+          schema: { type: string, enum: ["1", "true"] }
+          description: Bypass the 10-minute CSV cache
+      responses:
+        "200":
+          description: VPNGate list result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VPNGateListResult" }
+        "502":
+          description: Official CSV feed unreachable and no cached list available
+  /vpngate/import:
+    post:
+      tags: [vpngate]
+      summary: Import VPNGate servers as native Mihomo openvpn server outbounds
+      description: |
+        Decodes each selected VPNGate OpenVPN profile, validates it through the
+        panel's own SaveServerOutbound path and stores enabled outbounds named
+        vpngate-<country-code>-<ip> (numeric suffix on collision). Apply the
+        configuration afterwards for the outbounds to take effect. No VPN
+        daemon, TUN/TAP interface or routing table change is performed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ips:
+                  type: array
+                  maxItems: 20
+                  items: { type: string }
+                  description: Explicit IP list (at most 20); takes precedence over filters
+                country: { type: string }
+                isp: { type: string }
+                keyword: { type: string }
+                count:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 3
+                  description: Number of filtered nodes to import when ips is omitted
+      responses:
+        "200":
+          description: Import result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VPNGateImportResult" }
+        "400":
+          description: Invalid request, or no outbound could be imported (response includes result)
   /tunnel-health/settings:
     get:
       tags: [system]
@@ -2335,18 +2796,38 @@ components:
             delivery_signal: { type: string }
     MigrationSource:
       type: string
-      description: Detected source panel. These two endpoints only return x-ui or s-ui; a self backup or unknown format is rejected with 400.
+      description: Detected source format; self backups and unknown formats are rejected with 400.
+      enum: [x-ui, s-ui, xray]
       example: x-ui
 
     MigrationCounts:
       type: object
-      required: [users, nodes, bindings, warnings, skipped]
+      required: [users, nodes, bindings, outbounds, rules, warnings, skipped]
       properties:
         users: { type: integer }
         nodes: { type: integer }
         bindings: { type: integer }
+        outbounds: { type: integer, description: Parsed server outbounds and strategy groups }
+        rules: { type: integer, description: Parsed routing rules }
         warnings: { type: integer }
         skipped: { type: integer }
+
+    MigrationParsedOutbound:
+      type: object
+      required: [name, kind, type]
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [proxy, group] }
+        type: { type: string, description: Mihomo proxy or group type (e.g. vless, url-test, load-balance) }
+        config: { type: string, description: Mihomo proxy JSON fragment for kind=proxy }
+        proxies:
+          type: array
+          items: { type: string }
+          description: Group member names for kind=group
+        notes:
+          type: array
+          items: { type: string }
+        source_tag: { type: string, description: Original Xray outbound or balancer tag }
 
     MigrationUser:
       type: object
@@ -2399,6 +2880,16 @@ components:
         nodes:
           type: array
           items: { $ref: "#/components/schemas/MigrationNode" }
+        outbounds:
+          type: array
+          items: { $ref: "#/components/schemas/MigrationParsedOutbound" }
+        routing:
+          type: array
+          items: { type: string }
+          description: Mihomo rule strings to be appended before MATCH
+        conversion_log:
+          type: array
+          items: { type: string }
         warnings:
           type: array
           items: { type: string }
@@ -2415,25 +2906,141 @@ components:
 
     MigrationResult:
       type: object
-      required: [source, users_created, nodes_created, bindings_created]
+      required: [source, users_created, nodes_created, bindings_created, outbounds_created, rules_created]
       properties:
         source: { $ref: "#/components/schemas/MigrationSource" }
         users_created: { type: integer }
         nodes_created: { type: integer }
         bindings_created: { type: integer }
+        outbounds_created: { type: integer }
+        rules_created: { type: integer }
         renamed:
           type: array
           items: { type: string }
-          description: Collision resolutions (user / node names and UUIDs)
+          description: Collision resolutions (user / node / outbound names and UUIDs)
         skipped:
           type: array
           items: { type: string }
         warnings:
           type: array
           items: { type: string }
+        conversion_log:
+          type: array
+          items: { type: string }
+          description: Also downloadable via GET /system/backup/migrate/log
         backup_file:
           type: string
           description: Timestamped zip snapshot written before the import
+
+    ProxyProvider:
+      type: object
+      required: [name, url]
+      properties:
+        name: { type: string, pattern: "^[A-Za-z0-9_.-]{1,64}$" }
+        url: { type: string, format: uri, description: HTTP(S) subscription URL }
+        interval: { type: integer, minimum: 0, maximum: 2592000, description: Refresh interval in seconds; default 86400 }
+        proxy: { type: string, description: Outbound used to fetch the subscription; default DIRECT }
+        filter: { type: string, description: Go regular expression for included node names }
+        excludeFilter: { type: string, description: Go regular expression for excluded node names; default ^(DIRECT|Direct|direct)$ }
+        sizeLimit: { type: integer, description: Maximum downloaded YAML size in bytes; default 10485760 }
+
+    ServerGroupEntry:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string }
+        type: { type: string }
+        proxies: { type: array, items: { type: string } }
+        url: { type: string }
+        interval: { type: integer }
+        use:
+          type: array
+          items: { type: string }
+          description: Names of proxy-providers referenced by this group
+        emptyFallback:
+          type: string
+          description: Written as empty-fallback (REJECT by default for select groups using providers)
+
+    SubTemplateItem:
+      type: object
+      required: [id, name, content, builtin, updated_at]
+      properties:
+        id: { type: string, example: builtin-cn }
+        name: { type: string }
+        content: { type: string, description: Sanitized Mihomo/Clash YAML skeleton }
+        builtin: { type: boolean }
+        source_url: { type: string }
+        auto_hours: { type: integer }
+        updated_at: { type: string, format: date-time }
+        last_fetch: { type: string, format: date-time }
+        last_error: { type: string }
+
+    SubTemplateStats:
+      type: object
+      required: [removed_proxies, removed_providers, node_groups, groups, rules]
+      properties:
+        removed_proxies: { type: integer }
+        removed_providers: { type: integer }
+        node_groups: { type: integer }
+        groups: { type: integer }
+        rules: { type: integer }
+
+    VPNGateServerSummary:
+      type: object
+      required: [host_name, ip, country_long, country_short, score, ping, speed, sessions, log_type, operator, has_ovpn]
+      properties:
+        host_name: { type: string }
+        ip: { type: string }
+        country_long: { type: string }
+        country_short: { type: string }
+        score: { type: integer, format: int64 }
+        ping: { type: integer }
+        speed: { type: integer, format: int64 }
+        sessions: { type: integer, format: int64 }
+        log_type: { type: string }
+        operator: { type: string, description: Volunteer operator label from the CSV, not an ISP }
+        isp: { type: string, description: Populated only when the isp filter triggers batch IP lookup }
+        org: { type: string }
+        as: { type: string }
+        has_ovpn: { type: boolean }
+
+    VPNGateListResult:
+      type: object
+      required: [servers, countries, total_matching, fetched_at, cached]
+      properties:
+        servers:
+          type: array
+          items: { $ref: "#/components/schemas/VPNGateServerSummary" }
+        countries:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              name: { type: string }
+              count: { type: integer }
+        total_matching: { type: integer }
+        fetched_at: { type: string, format: date-time }
+        cached: { type: boolean }
+        isp_lookup_error: { type: string, description: Set when the batched ISP lookup failed }
+
+    VPNGateImportResult:
+      type: object
+      required: [created, count]
+      properties:
+        created:
+          type: array
+          items: { type: string }
+          description: Names of enabled Mihomo openvpn outbounds written to server-routing
+        failed:
+          type: array
+          items:
+            type: object
+            properties:
+              ip: { type: string }
+              error: { type: string }
+        count: { type: integer }
+        message: { type: string }
 
   parameters:
     IdPath:
