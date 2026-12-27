@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "مجموعات عُقد"
   },
   "vpnGate": {
+    "allCountries": "جميع البلدان",
     "refreshList": "تحديث قائمة CSV",
     "importSelected": "استيراد المحدد",
     "imported": "مخارج VPNGate المستوردة",

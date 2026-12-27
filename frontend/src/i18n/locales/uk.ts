@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "груп вузлів"
   },
   "vpnGate": {
+    "allCountries": "Усі країни",
     "refreshList": "Оновити список CSV",
     "importSelected": "Імпортувати вибрані",
     "imported": "Імпортовані вихідні VPNGate",

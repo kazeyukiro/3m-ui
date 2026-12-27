@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "노드 그룹 수"
   },
   "vpnGate": {
+    "allCountries": "모든 국가",
     "refreshList": "CSV 목록 새로고침",
     "importSelected": "선택 노드 가져오기",
     "imported": "가져온 VPNGate 아웃바운드",

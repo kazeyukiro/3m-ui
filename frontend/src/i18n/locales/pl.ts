@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "grupy węzłów"
   },
   "vpnGate": {
+    "allCountries": "Wszystkie kraje",
     "refreshList": "Odśwież listę CSV",
     "importSelected": "Importuj wybrane",
     "imported": "Zaimportowane wyjścia VPNGate",

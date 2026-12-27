@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "düğüm grubu"
   },
   "vpnGate": {
+    "allCountries": "Tüm ülkeler",
     "refreshList": "CSV listesini yenile",
     "importSelected": "Seçilenleri içe aktar",
     "imported": "İçe aktarılan VPNGate çıkışları",

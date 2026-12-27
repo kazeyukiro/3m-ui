@@ -26,12 +26,12 @@ export default function VPNGateCard({ onImported }: Props) {
   const [importing, setImporting] = useState(false);
   const [lastImport, setLastImport] = useState<{ created: string[]; failed?: { ip: string; error: string }[] } | null>(null);
 
-  const load = async (refresh = false, overrideCountry?: string, overrideISP?: string) => {
+  const load = async (refresh = false) => {
     setLoading(true);
     try {
       const res = await fetchVPNGateServers({
-        country: (overrideCountry ?? country) || undefined,
-        isp: (overrideISP ?? isp) || undefined,
+        country: country || undefined,
+        isp: isp || undefined,
         keyword: keyword.trim() || undefined,
         refresh,
       });
@@ -48,8 +48,8 @@ export default function VPNGateCard({ onImported }: Props) {
   };
 
   useEffect(() => {
-    // Load country list + top JP by default on mount.
-    void load(false, 'JP', '');
+    // Load the full server list and country counts on mount.
+    void load(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -94,11 +94,10 @@ export default function VPNGateCard({ onImported }: Props) {
       )}
       <Space wrap style={{ marginBottom: 12 }}>
         <Select
-          allowClear
           style={{ width: 240 }}
           placeholder={t('vpnGate.countryPlaceholder', 'Country (e.g. JP / KR / US)')}
-          value={country || undefined}
-          options={countries.map((c) => ({ value: c.code, label: `${c.code} · ${c.name} (${c.count})` }))}
+          value={country}
+          options={[{ value: '', label: t('vpnGate.allCountries', 'All countries') }, ...countries.map((c) => ({ value: c.code, label: `${c.code} · ${c.name} (${c.count})` }))]}
           onChange={(v) => setCountry(v || '')}
           showSearch
         />

@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "नोड समूह"
   },
   "vpnGate": {
+    "allCountries": "सभी देश",
     "refreshList": "CSV सूची रीफ़्रेश करें",
     "importSelected": "चयनित आयात करें",
     "imported": "आयात किए गए VPNGate आउटबाउंड",

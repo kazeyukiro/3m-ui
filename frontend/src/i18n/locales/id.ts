@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "grup node"
   },
   "vpnGate": {
+    "allCountries": "Semua negara",
     "refreshList": "Segarkan daftar CSV",
     "importSelected": "Impor yang dipilih",
     "imported": "Outbound VPNGate yang diimpor",

@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "節點群組數"
   },
   "vpnGate": {
+    "allCountries": "全部國家",
     "refreshList": "刷新 VPNGate 列表",
     "importSelected": "匯入所選節點",
     "imported": "已匯入 VPNGate 出站",

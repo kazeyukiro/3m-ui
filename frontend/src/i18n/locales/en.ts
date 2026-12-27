@@ -1613,6 +1613,7 @@ export default {
     "nodeGroups": "node groups"
   },
   "vpnGate": {
+    "allCountries": "All countries",
     "refreshList": "Refresh CSV list",
     "importSelected": "Import selected",
     "imported": "Imported VPNGate outbounds",

@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "ノードグループ数"
   },
   "vpnGate": {
+    "allCountries": "すべての国",
     "refreshList": "CSV 一覧を更新",
     "importSelected": "選択ノードをインポート",
     "imported": "インポートした VPNGate アウトバウンド",

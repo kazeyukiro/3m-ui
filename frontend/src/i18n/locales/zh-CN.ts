@@ -1613,6 +1613,7 @@ export default {
     "nodeGroups": "节点分组数"
   },
   "vpnGate": {
+    "allCountries": "全部国家",
     "refreshList": "刷新 VPNGate 列表",
     "importSelected": "导入选中节点",
     "imported": "已导入 VPNGate 出站",

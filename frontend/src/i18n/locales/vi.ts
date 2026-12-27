@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "nhóm nút"
   },
   "vpnGate": {
+    "allCountries": "Tất cả quốc gia",
     "refreshList": "Làm mới danh sách CSV",
     "importSelected": "Nhập các nút đã chọn",
     "imported": "Đã nhập outbound VPNGate",

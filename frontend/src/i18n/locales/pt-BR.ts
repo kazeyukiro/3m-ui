@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "grupos de nós"
   },
   "vpnGate": {
+    "allCountries": "Todos os países",
     "refreshList": "Atualizar lista CSV",
     "importSelected": "Importar selecionados",
     "imported": "Saídas VPNGate importadas",

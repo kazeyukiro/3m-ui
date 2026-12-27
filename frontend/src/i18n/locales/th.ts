@@ -1612,6 +1612,7 @@ export default {
     "nodeGroups": "กลุ่มโหนด"
   },
   "vpnGate": {
+    "allCountries": "ทุกประเทศ",
     "refreshList": "รีเฟรชรายการ CSV",
     "importSelected": "นำเข้ารายการที่เลือก",
     "imported": "เอาต์บาวด์ VPNGate ที่นำเข้า",
