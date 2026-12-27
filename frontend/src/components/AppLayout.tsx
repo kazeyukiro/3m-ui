@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Layout, theme } from 'antd';
+import { CustomCssProvider } from './CustomCss';
 import Sidebar from './Sidebar';
 import HeaderBar from './Header';
 import MobileBottomNav from './MobileBottomNav';
@@ -20,6 +21,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   }, [isMobile]);
 
   return (
+    <CustomCssProvider>
     <FeatureSearchProvider>
     <Layout
       className={isMobile ? 'app-shell app-shell-mobile' : 'app-shell'}
@@ -76,6 +78,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       {isMobile && <MobileBottomNav />}
     </Layout>
     </FeatureSearchProvider>
+    </CustomCssProvider>
   );
 };
 

@@ -78,6 +78,7 @@ import { clearTrafficHistory } from '../api/traffic';
 import { setupTOTP, enableTOTP, disableTOTP, fetchMe, fetchGithubOAuthSettings, saveGithubOAuthSettings } from '../api/auth';
 import QRCode from '../components/QRCode';
 import TOTPRecovery from '../components/TOTPRecovery';
+import { CustomCssEditor } from '../components/CustomCss';
 
 const { Text, Title } = Typography;
 const { Sider, Content } = Layout;
@@ -567,6 +568,8 @@ const Settings: React.FC = () => {
                   </Button>
                 </Space>
               </Card>
+
+              <CustomCssEditor />
 
               <Card title={<><IconRocket /> {t('listeners.oneClick')}</>}>
                 <Space align="start" size={10}>
