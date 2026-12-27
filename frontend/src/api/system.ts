@@ -118,11 +118,24 @@ export interface MigrationPreviewNode {
   notes?: string[];
 }
 
+export interface MigrationParsedOutbound {
+  name: string;
+  kind: string;
+  type: string;
+  config?: string;
+  proxies?: string[];
+  notes?: string[];
+  source_tag?: string;
+}
+
 export interface MigrationPreview {
   source: string;
-  counts: { users: number; nodes: number; bindings: number; warnings: number; skipped: number };
+  counts: { users: number; nodes: number; bindings: number; outbounds?: number; rules?: number; warnings: number; skipped: number };
   users: MigrationPreviewUser[];
   nodes: MigrationPreviewNode[];
+  outbounds?: MigrationParsedOutbound[];
+  routing?: string[];
+  conversion_log?: string[];
   warnings?: string[];
   skipped?: string[];
   tables?: string[];
@@ -134,6 +147,9 @@ export interface MigrationResult {
   users_created: number;
   nodes_created: number;
   bindings_created: number;
+  outbounds_created?: number;
+  rules_created?: number;
+  conversion_log?: string[];
   renamed?: string[];
   skipped?: string[];
   warnings?: string[];
@@ -150,6 +166,18 @@ export const importMigration = (file: File) => {
   const fd = new FormData();
   fd.append('database', file);
   return client.post<MigrationResult>('/system/backup/migrate/import', fd).then((r) => r.data);
+};
+
+export const downloadMigrationLog = async () => {
+  const res = await client.get('/system/backup/migrate/log', { responseType: 'blob' });
+  const url = URL.createObjectURL(res.data as Blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'migration-conversion-log.txt';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 };
 
 export const openApiUrl = '/api/v1/openapi.yaml';

@@ -1,6 +1,7 @@
 package router
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -84,7 +85,11 @@ func registerRoutingRoutes(api *gin.RouterGroup, db *gorm.DB, svc *mihomo.Servic
 			return
 		}
 		if err := mihomoConfig.SaveServerRouting(db, sr); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			if errors.Is(err, mihomoConfig.ErrInvalidOutbound) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			} else {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			}
 			return
 		}
 		saved, err := mihomoConfig.GetServerRouting(db)
@@ -144,4 +149,77 @@ func registerRoutingRoutes(api *gin.RouterGroup, db *gorm.DB, svc *mihomo.Servic
 		c.JSON(http.StatusOK, gin.H{"ok": true, "name": name})
 	})
 
+	// Server-side outbound subscription sources (Mihomo proxy-providers) and
+	// select-group runtime switching through the External Controller API.
+	controllerClient := func() *mihomo.ExternalControllerAPI {
+		controller := strings.TrimSpace(os.Getenv("THREE_M_UI_MIHOMO_CONTROLLER"))
+		if controller == "" {
+			controller = "127.0.0.1:9090"
+		}
+		return mihomo.NewExternalControllerAPI("http://"+controller, mihomoConfig.ControllerSecret())
+	}
+	group.GET("/proxy-providers/status", func(c *gin.Context) {
+		data, err := controllerClient().ListProxyProviders()
+		if err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, data)
+	})
+	group.PUT("/proxy-providers/:name/update", func(c *gin.Context) {
+		name := strings.TrimSpace(c.Param("name"))
+		if name == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "name required"})
+			return
+		}
+		if err := controllerClient().UpdateProxyProvider(name); err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": true, "name": name})
+	})
+	group.GET("/server-outbound-groups/:name/runtime", func(c *gin.Context) {
+		name := strings.TrimSpace(c.Param("name"))
+		data, err := controllerClient().GetProxyGroup(name)
+		if err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, data)
+	})
+	group.PUT("/server-outbound-groups/:name/select", func(c *gin.Context) {
+		groupName := strings.TrimSpace(c.Param("name"))
+		var body struct {
+			Proxy string `json:"proxy" binding:"required"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "proxy is required"})
+			return
+		}
+		sr, err := mihomoConfig.GetServerRouting(db)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		found := false
+		for _, g := range sr.Groups {
+			if g.Name == groupName {
+				if g.Type != "select" {
+					c.JSON(http.StatusBadRequest, gin.H{"error": "only select groups support manual switching"})
+					return
+				}
+				found = true
+				break
+			}
+		}
+		if !found {
+			c.JSON(http.StatusNotFound, gin.H{"error": "server group not found"})
+			return
+		}
+		if err := controllerClient().SelectProxy(groupName, strings.TrimSpace(body.Proxy)); err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": true, "group": groupName, "proxy": strings.TrimSpace(body.Proxy)})
+	})
 }

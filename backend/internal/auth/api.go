@@ -171,6 +171,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.POST("/totp/setup", RequireAuth(h.db, h.secret), h.TOTPSetup)
 	rg.POST("/totp/enable", RequireAuth(h.db, h.secret), h.TOTPEnable)
 	rg.POST("/totp/disable", RequireAuth(h.db, h.secret), h.TOTPDisable)
+	rg.GET("/totp/recovery", RequireAuth(h.db, h.secret), h.TOTPRecoveryStatus)
+	rg.POST("/totp/recovery", RequireAuth(h.db, h.secret), h.TOTPRecoveryGenerate)
+	rg.DELETE("/totp/recovery", RequireAuth(h.db, h.secret), h.TOTPRecoveryRevoke)
 
 	// GitHub OAuth (optional panel login)
 	rg.GET("/oauth/github", h.GithubOAuthPublic)
@@ -273,8 +276,9 @@ func (h *Handler) TOTPSetup(c *gin.Context) {
 		return
 	}
 	if err := h.db.Model(&models.User{}).Where("id = ?", claims.UserID).Updates(map[string]interface{}{
-		"totp_secret":  secret,
-		"totp_enabled": false,
+		"totp_secret":          secret,
+		"totp_enabled":         false,
+		"totp_recovery_hashes": "",
 	}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -346,7 +350,9 @@ func (h *Handler) TOTPDisable(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid totp code"})
 		return
 	}
-	token, exp, err := h.issueSessionAfterChange(c, &user, map[string]any{"totp_enabled": false, "totp_secret": ""})
+	token, exp, err := h.issueSessionAfterChange(c, &user, map[string]any{
+		"totp_enabled": false, "totp_secret": "", "totp_recovery_hashes": "",
+	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -439,15 +445,102 @@ func (h *Handler) Me(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"user_id":              claims.UserID,
-		"username":             claims.Username,
-		"role":                 claims.Role,
-		"expires_at":           claims.ExpiresAt,
-		"must_change_password": user.MustChangePassword,
-		"totp_enabled":         user.TOTPEnabled,
-		"github_id":            user.GithubID,
-		"github_login":         user.GithubLogin,
+		"user_id":                 claims.UserID,
+		"username":                claims.Username,
+		"role":                    claims.Role,
+		"expires_at":              claims.ExpiresAt,
+		"must_change_password":    user.MustChangePassword,
+		"totp_enabled":            user.TOTPEnabled,
+		"totp_recovery_remaining": recoveryRemaining(&user),
+		"github_id":               user.GithubID,
+		"github_login":            user.GithubLogin,
 	})
+}
+
+// TOTPRecoveryStatus returns how many single-use recovery codes remain.
+// Plaintext codes are never returned after initial generation.
+func (h *Handler) TOTPRecoveryStatus(c *gin.Context) {
+	claims, ok := ClaimsFromContext(c)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+		return
+	}
+	var user models.User
+	if err := h.db.First(&user, claims.UserID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"remaining": recoveryRemaining(&user)})
+}
+
+// TOTPRecoveryGenerate issues a fresh set of one-time recovery codes.
+// It requires the account password and, when 2FA is enabled, a current TOTP
+// code so that a stolen recovery code cannot mint new ones.
+func (h *Handler) TOTPRecoveryGenerate(c *gin.Context) {
+	claims, ok := ClaimsFromContext(c)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+		return
+	}
+	var req struct {
+		Password string `json:"password" binding:"required"`
+		Code     string `json:"code"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "password required"})
+		return
+	}
+	var user models.User
+	if err := h.db.First(&user, claims.UserID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		return
+	}
+	if !CheckPasswordHash(req.Password, user.PasswordHash) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid password"})
+		return
+	}
+	if user.TOTPEnabled {
+		if strings.TrimSpace(user.TOTPSecret) == "" || !totp.Verify(user.TOTPSecret, req.Code, 1) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid totp code"})
+			return
+		}
+	}
+	codes, err := GenerateRecoveryCodes(h.db, user.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"codes": codes, "remaining": len(codes)})
+}
+
+// TOTPRecoveryRevoke invalidates all recovery codes for the current user.
+func (h *Handler) TOTPRecoveryRevoke(c *gin.Context) {
+	claims, ok := ClaimsFromContext(c)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+		return
+	}
+	var req struct {
+		Password string `json:"password" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "password required"})
+		return
+	}
+	var user models.User
+	if err := h.db.First(&user, claims.UserID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		return
+	}
+	if !CheckPasswordHash(req.Password, user.PasswordHash) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid password"})
+		return
+	}
+	if err := ClearRecoveryCodes(h.db, user.ID); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true, "remaining": 0})
 }
 
 // RequireAuth validates the Bearer JWT against the provided secret and loads

@@ -20,6 +20,10 @@ type Options struct {
 	Backup func() (string, error)
 	// ConflictSuffix is appended on name/username/uuid collisions.
 	ConflictSuffix string
+	// ApplyRouting, when set, merges translated outbounds, groups and routing
+	// rules into the panel's server-routing settings inside the import
+	// transaction. Injected by the router layer to avoid an import cycle.
+	ApplyRouting func(tx *gorm.DB, snap *Snapshot, suffix string, res *Result) error
 }
 
 // Import appends the snapshot into the live database. Existing rows are never
@@ -28,8 +32,8 @@ func Import(db *gorm.DB, snap *Snapshot, opts Options) (*Result, error) {
 	if db == nil {
 		return nil, fmt.Errorf("database is not initialised")
 	}
-	if snap == nil || len(snap.Users) == 0 && len(snap.Nodes) == 0 {
-		return nil, fmt.Errorf("backup contains no users or listeners to import")
+	if snap == nil || len(snap.Users) == 0 && len(snap.Nodes) == 0 && len(snap.Outbounds) == 0 && len(snap.Routing) == 0 {
+		return nil, fmt.Errorf("backup contains no users, listeners, outbounds or routing rules to import")
 	}
 	suffix := strings.TrimSpace(opts.ConflictSuffix)
 	if suffix == "" {
@@ -99,6 +103,17 @@ func Import(db *gorm.DB, snap *Snapshot, opts Options) (*Result, error) {
 			}
 			res.BindingsCreated++
 		}
+		if opts.ApplyRouting != nil {
+			if err := opts.ApplyRouting(tx, snap, suffix, res); err != nil {
+				return err
+			}
+		}
+		snap.ConversionLog = append(snap.ConversionLog, fmt.Sprintf(
+			"IMPORT SUMMARY users=%d listeners=%d bindings=%d outbounds=%d rules=%d",
+			len(users), len(nodes), res.BindingsCreated, res.OutboundsCreated, res.RulesCreated))
+		if err := SaveMigrationLog(tx, snap.ConversionLog); err != nil {
+			return fmt.Errorf("save conversion log: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
@@ -108,6 +123,7 @@ func Import(db *gorm.DB, snap *Snapshot, opts Options) (*Result, error) {
 	res.NodesCreated = len(nodes)
 	res.Skipped = append([]string{}, snap.Skipped...)
 	res.Warnings = append([]string{}, snap.Warnings...)
+	res.ConversionLog = append([]string{}, snap.ConversionLog...)
 	return res, nil
 }
 

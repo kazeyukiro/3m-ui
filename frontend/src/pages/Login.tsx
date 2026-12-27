@@ -205,8 +205,8 @@ const Login: React.FC = () => {
               icon={<IconShield />}
               title={t('login.totpRequired', 'Enter authenticator code')}
               description={t(
-                'login.totpHint',
-                'Open your authenticator app and enter the 6-digit code for this panel.',
+                'login.totpHintRecovery',
+                'Open your authenticator app and enter the 6-digit code, or enter a one-time recovery code.',
               )}
               style={{ marginBottom: 8 }}
             />
@@ -241,20 +241,22 @@ const Login: React.FC = () => {
               label={t('login.totpLabel', 'Verification code')}
               rules={[
                 { required: true, message: t('login.totpRequired', 'Authenticator code') },
-                { pattern: /^\d{6,8}$/, message: t('login.totpFormat', 'Enter 6–8 digits') },
+                {
+                  pattern: /^(\d{6,8}|[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4})$/,
+                  message: t('login.totpFormatRecovery', 'Enter a 6-digit code or a recovery code'),
+                },
               ]}
             >
               <Input
                 ref={totpInputRef}
                 prefix={<IconShield />}
                 placeholder="123456"
-                inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={8}
+                maxLength={14}
                 size="large"
-                style={{ letterSpacing: 6, fontSize: 20, textAlign: 'center' }}
+                style={{ letterSpacing: 4, fontSize: 20, textAlign: 'center' }}
                 onChange={(e) => {
-                  const v = e.target.value.replace(/\D/g, '').slice(0, 8);
+                  const v = e.target.value.toUpperCase().replace(/[^0-9A-Z-]/g, '').slice(0, 14);
                   form.setFieldsValue({ totp_code: v });
                 }}
               />

@@ -24,15 +24,18 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/docs"
 	"github.com/kazeyukiro/3m-ui/backend/internal/healthcheck"
 	"github.com/kazeyukiro/3m-ui/backend/internal/listener"
+	"github.com/kazeyukiro/3m-ui/backend/internal/migraterouting"
 	mihomoConfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/node"
 	"github.com/kazeyukiro/3m-ui/backend/internal/onboard"
 	"github.com/kazeyukiro/3m-ui/backend/internal/protocol"
 	"github.com/kazeyukiro/3m-ui/backend/internal/subpage"
+	"github.com/kazeyukiro/3m-ui/backend/internal/subtemplate"
 	"github.com/kazeyukiro/3m-ui/backend/internal/system"
 	"github.com/kazeyukiro/3m-ui/backend/internal/telegram"
 	"github.com/kazeyukiro/3m-ui/backend/internal/traffic"
 	"github.com/kazeyukiro/3m-ui/backend/internal/user"
+	"github.com/kazeyukiro/3m-ui/backend/internal/vpngate"
 )
 
 // WebPathHandler wraps an http.Handler so the panel is only reachable under
@@ -145,6 +148,7 @@ func SetupRouterWithDeps(d Deps) *gin.Engine {
 		protocol.RegisterRoutes(apiV1)
 
 		system.SetMigrationValidator(mihomoConfig.ValidateListenerConfig)
+		system.SetMigrationRoutingApplier(migraterouting.ApplyMigrationRouting)
 		system.NewHandler(d.systemService()).WithDB(db).WithWARPDelete(mihomoConfig.DeleteServerWARP).WithBackupPaths(cfg.Database.Path, cfg.Mihomo.Config).RegisterRoutes(apiV1.Group("/system"))
 		registerMihomoRoutes(apiV1, d)
 
@@ -181,6 +185,8 @@ func SetupRouterWithDeps(d Deps) *gin.Engine {
 
 		registerConfigRoutes(apiV1, d, cfg)
 		registerRoutingRoutes(apiV1, db, d.mihomoService())
+		subtemplate.RegisterRoutes(apiV1.Group("/sub-templates"), db)
+		vpngate.RegisterRoutes(apiV1.Group("/vpngate"), db, vpngate.NewService())
 	}
 
 	return r

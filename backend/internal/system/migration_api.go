@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/kazeyukiro/3m-ui/backend/internal/migration"
+	"gorm.io/gorm"
 )
 
 // ErrForeignBackup marks a Restore upload that belongs to another panel. It is
@@ -31,11 +32,40 @@ func SetMigrationValidator(fn func(protocol, raw string) error) {
 	ValidateMigrationConfig = fn
 }
 
+// MigrationRoutingApplier merges translated outbounds/groups/rules into the
+// panel's server-routing settings. Injected from the router layer to keep the
+// package dependency graph acyclic.
+type MigrationRoutingApplier func(tx *gorm.DB, snap *migration.Snapshot, suffix string, res *migration.Result) error
+
+var migrationRoutingApplier MigrationRoutingApplier
+
+// SetMigrationRoutingApplier wires the server-routing merger used on import.
+func SetMigrationRoutingApplier(fn MigrationRoutingApplier) {
+	migrationRoutingApplier = fn
+}
+
 // RegisterMigrationRoutes exposes the two migration endpoints. They are
 // read-only (preview) and append-only (import); neither replaces the database.
 func (h *Handler) RegisterMigrationRoutes(rg *gin.RouterGroup) {
 	rg.POST("/backup/migrate/preview", h.PreviewMigration)
 	rg.POST("/backup/migrate/import", h.ImportMigration)
+	rg.GET("/backup/migrate/log", h.DownloadMigrationLog)
+}
+
+// DownloadMigrationLog serves the conversion log of the last migration as a
+// plain-text attachment so operators can audit translated rules and outbounds.
+func (h *Handler) DownloadMigrationLog(c *gin.Context) {
+	if h.db == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "database is not initialised"})
+		return
+	}
+	log, err := migration.LoadMigrationLog(h.db)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.Header("Content-Disposition", `attachment; filename="migration-conversion-log.txt"`)
+	c.Data(http.StatusOK, "text/plain; charset=utf-8", []byte(log))
 }
 
 // PreviewMigration parses an uploaded backup and reports what would be
@@ -52,13 +82,16 @@ func (h *Handler) PreviewMigration(c *gin.Context) {
 	}
 	validateNodeConfigs(snap)
 	c.JSON(http.StatusOK, migration.Preview{
-		Source:   snap.Source,
-		Counts:   snap.Counts(),
-		Users:    stripSecrets(snap.Users),
-		Nodes:    snap.Nodes,
-		Warnings: snap.Warnings,
-		Skipped:  snap.Skipped,
-		Tables:   snap.Tables,
+		Source:        snap.Source,
+		Counts:        snap.Counts(),
+		Users:         stripSecrets(snap.Users),
+		Nodes:         snap.Nodes,
+		Outbounds:     snap.Outbounds,
+		Routing:       snap.Routing,
+		ConversionLog: snap.ConversionLog,
+		Warnings:      snap.Warnings,
+		Skipped:       snap.Skipped,
+		Tables:        snap.Tables,
 	})
 }
 
@@ -103,15 +136,16 @@ func (h *Handler) ImportMigration(c *gin.Context) {
 	}
 	validateNodeConfigs(snap)
 	res, err := migration.Import(h.db, snap, migration.Options{
-		Backup: func() (string, error) { return h.snapshotBeforeMigration() },
+		Backup:       func() (string, error) { return h.snapshotBeforeMigration() },
+		ApplyRouting: migrationRoutingApplier,
 	})
 	if err != nil {
 		log.Printf("system migration import failed: %v", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	log.Printf("[INFO] Migration import complete: source=%s users=%d listeners=%d bindings=%d backup=%s",
-		res.Source, res.UsersCreated, res.NodesCreated, res.BindingsCreated, res.BackupFile)
+	log.Printf("[INFO] Migration import complete: source=%s users=%d listeners=%d bindings=%d outbounds=%d rules=%d backup=%s",
+		res.Source, res.UsersCreated, res.NodesCreated, res.BindingsCreated, res.OutboundsCreated, res.RulesCreated, res.BackupFile)
 	c.JSON(http.StatusOK, res)
 }
 

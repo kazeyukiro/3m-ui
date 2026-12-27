@@ -4,6 +4,8 @@ import { Alert, Button, Card, Checkbox, Collapse, Form, Input, Modal, Popconfirm
 import { IconAddNode, IconApplyRules, IconBranch, IconDelete, IconEdit, IconRefreshList } from '../icons';
 import PageHeader from '../components/PageHeader';
 import OutboundFields from '../components/OutboundFields';
+import ServerProvidersCard from '../components/ServerProvidersCard';
+import VPNGateCard from '../components/VPNGateCard';
 import { OutboundConnectionDrawer, OutboundConnectionResult } from '../components/OutboundConnectionTest';
 import { useOutboundConnectionMessages } from '../i18n/outboundConnection';
 import useIsMobile from '../hooks/useIsMobile';
@@ -122,6 +124,8 @@ export default function Outbounds() {
           { title: t('common.actions'), render: (_, e) => actions(e) },
         ]} />}
     </Card>
+    <ServerProvidersCard onApply={async () => { await store.apply(); }} applying={store.applying} />
+    <VPNGateCard onImported={async () => { await store.load(); }} />
     <OutboundConnectionDrawer name={testName} result={testName !== null ? store.results[testName] : undefined} checking={testName !== null && store.testing === testName} disabled={busy || store.loading || !store.entries.some(entry => entry.proxy.name === testName && entry.enabled)} onClose={() => setTestName(null)} onCheck={() => { if (testName !== null) test(testName); }} />
     <Modal title={editing ? t('outbounds.edit') : t('outbounds.create')} open={open} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={store.saving} width={760} destroyOnHidden>
       {formError && <Alert type="error" showIcon title={formError} style={{ marginBottom: 16 }} />}

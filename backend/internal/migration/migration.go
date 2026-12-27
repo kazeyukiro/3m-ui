@@ -51,6 +51,9 @@ func Parse(r io.Reader) (*Snapshot, error) {
 	}
 	ex, err := extractSQLite(raw)
 	if err != nil {
+		if looksLikeXrayConfig(raw) {
+			return parseXrayConfig(raw)
+		}
 		return nil, err
 	}
 	db, cleanup, err := openSnapshot(ex.DB)

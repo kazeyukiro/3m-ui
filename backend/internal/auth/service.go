@@ -17,9 +17,10 @@ import (
 const DefaultTokenTTL = 24 * time.Hour
 
 type LoginInput struct {
-	Username string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required"`
-	TOTPCode string `json:"totp_code"`
+	Username     string `json:"username" binding:"required"`
+	Password     string `json:"password" binding:"required"`
+	TOTPCode     string `json:"totp_code"`
+	RecoveryCode string `json:"recovery_code"`
 }
 
 type LoginResult struct {
@@ -43,10 +44,26 @@ func Login(db *gorm.DB, jwtSecret string, input LoginInput) (*LoginResult, error
 		return nil, errors.New("invalid username or password")
 	}
 	if user.TOTPEnabled && strings.TrimSpace(user.TOTPSecret) != "" {
-		if strings.TrimSpace(input.TOTPCode) == "" {
+		code := strings.TrimSpace(input.TOTPCode)
+		recovery := strings.TrimSpace(input.RecoveryCode)
+		if code == "" && recovery == "" {
 			return &LoginResult{Username: user.Username, TOTPRequired: true}, nil
 		}
-		if !totp.Verify(user.TOTPSecret, input.TOTPCode, 1) {
+		verified := code != "" && totp.Verify(user.TOTPSecret, code, 1)
+		if !verified {
+			// Accept a recovery code in the same 2FA field as a TOTP code so
+			// existing clients can fall back without a separate form.
+			candidate := recovery
+			if candidate == "" {
+				candidate = code
+			}
+			ok, err := VerifyAndConsumeRecoveryCode(db, &user, candidate)
+			if err != nil {
+				return nil, err
+			}
+			verified = ok
+		}
+		if !verified {
 			return nil, errors.New("invalid totp code")
 		}
 	}

@@ -44,6 +44,7 @@ import {
 import { generateConfig, applyConfigYAML, fetchProxies } from '../api/config';
 import { fetchOutbounds } from '../api/outbounds';
 import PageHeader from '../components/PageHeader';
+import SubTemplateCard from '../components/SubTemplateCard';
 import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
 import {
@@ -518,6 +519,8 @@ const RoutingPage: React.FC = () => {
               'Client subscription: proxy-groups and rules go into Mihomo/Clash subscription YAML only. Save, then refresh the subscription in the client.')
         }
       />
+
+      {scope === 'client' && <SubTemplateCard />}
 
       {scope === 'server' && (
         <Card

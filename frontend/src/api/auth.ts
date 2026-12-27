@@ -5,6 +5,7 @@ export interface LoginInput {
   username: string;
   password: string;
   totp_code?: string;
+  recovery_code?: string;
 }
 
 export interface LoginResult {
@@ -81,6 +82,20 @@ export async function enableTOTP(code: string) {
 }
 export async function disableTOTP(password: string, code?: string) {
   const { data } = await client.post('/auth/totp/disable', { password, code });
+  return data;
+}
+export async function fetchRecoveryStatus(): Promise<{ remaining: number }> {
+  const { data } = await client.get<{ remaining: number }>('/auth/totp/recovery');
+  return data;
+}
+export async function generateRecoveryCodes(password: string, code: string): Promise<{ codes: string[]; remaining: number }> {
+  const { data } = await client.post<{ codes: string[]; remaining: number }>('/auth/totp/recovery', { password, code });
+  return data;
+}
+export async function revokeRecoveryCodes(password: string): Promise<{ ok: boolean; remaining: number }> {
+  const { data } = await client.delete<{ ok: boolean; remaining: number }>('/auth/totp/recovery', {
+    data: { password },
+  });
   return data;
 }
 export async function fetchMe() {

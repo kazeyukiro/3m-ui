@@ -14,6 +14,7 @@ const (
 	SourceSelf    Source = "self"
 	SourceXUI     Source = "x-ui"
 	SourceSUI     Source = "s-ui"
+	SourceXray    Source = "xray"
 )
 
 // User is a client/subscription holder extracted from a foreign backup.
@@ -76,10 +77,15 @@ type Binding struct {
 
 // Snapshot is the vendor-neutral result of parsing a foreign backup.
 type Snapshot struct {
-	Source   Source    `json:"source"`
-	Users    []User    `json:"users"`
-	Nodes    []Node    `json:"nodes"`
-	Bindings []Binding `json:"bindings"`
+	Source    Source           `json:"source"`
+	Users     []User           `json:"users"`
+	Nodes     []Node           `json:"nodes"`
+	Bindings  []Binding        `json:"bindings"`
+	Outbounds []ParsedOutbound `json:"outbounds,omitempty"`
+	Routing   []string         `json:"routing,omitempty"`
+	// ConversionLog records the line-by-line translation outcome and is
+	// available for download after an import.
+	ConversionLog []string `json:"conversion_log,omitempty"`
 	// Warnings are non-fatal caveats about fields that cannot be reproduced.
 	Warnings []string `json:"warnings,omitempty"`
 	// Skipped records entries that were deliberately not imported, with a reason.
@@ -90,44 +96,54 @@ type Snapshot struct {
 
 // Counts summarises what a preview or import would do.
 type Counts struct {
-	Users    int `json:"users"`
-	Nodes    int `json:"nodes"`
-	Bindings int `json:"bindings"`
-	Warnings int `json:"warnings"`
-	Skipped  int `json:"skipped"`
+	Users     int `json:"users"`
+	Nodes     int `json:"nodes"`
+	Bindings  int `json:"bindings"`
+	Outbounds int `json:"outbounds"`
+	Rules     int `json:"rules"`
+	Warnings  int `json:"warnings"`
+	Skipped   int `json:"skipped"`
 }
 
 func (s *Snapshot) Counts() Counts {
 	return Counts{
-		Users:    len(s.Users),
-		Nodes:    len(s.Nodes),
-		Bindings: len(s.Bindings),
-		Warnings: len(s.Warnings),
-		Skipped:  len(s.Skipped),
+		Users:     len(s.Users),
+		Nodes:     len(s.Nodes),
+		Bindings:  len(s.Bindings),
+		Outbounds: len(s.Outbounds),
+		Rules:     len(s.Routing),
+		Warnings:  len(s.Warnings),
+		Skipped:   len(s.Skipped),
 	}
 }
 
 // Preview is returned by the dry-run endpoint; it never writes anything.
 type Preview struct {
-	Source   Source   `json:"source"`
-	Counts   Counts   `json:"counts"`
-	Users    []User   `json:"users"`
-	Nodes    []Node   `json:"nodes"`
-	Warnings []string `json:"warnings,omitempty"`
-	Skipped  []string `json:"skipped,omitempty"`
-	Tables   []string `json:"tables,omitempty"`
+	Source        Source           `json:"source"`
+	Counts        Counts           `json:"counts"`
+	Users         []User           `json:"users"`
+	Nodes         []Node           `json:"nodes"`
+	Outbounds     []ParsedOutbound `json:"outbounds,omitempty"`
+	Routing       []string         `json:"routing,omitempty"`
+	ConversionLog []string         `json:"conversion_log,omitempty"`
+	Warnings      []string         `json:"warnings,omitempty"`
+	Skipped       []string         `json:"skipped,omitempty"`
+	Tables        []string         `json:"tables,omitempty"`
 	// BackupFile is empty for a preview; set on a real import.
 	BackupFile string `json:"backup_file,omitempty"`
 }
 
 // Result is returned after an import. Renamed lists collision resolutions.
 type Result struct {
-	Source          Source   `json:"source"`
-	UsersCreated    int      `json:"users_created"`
-	NodesCreated    int      `json:"nodes_created"`
-	BindingsCreated int      `json:"bindings_created"`
-	Renamed         []string `json:"renamed,omitempty"`
-	Skipped         []string `json:"skipped,omitempty"`
-	Warnings        []string `json:"warnings,omitempty"`
-	BackupFile      string   `json:"backup_file,omitempty"`
+	Source           Source   `json:"source"`
+	UsersCreated     int      `json:"users_created"`
+	NodesCreated     int      `json:"nodes_created"`
+	BindingsCreated  int      `json:"bindings_created"`
+	OutboundsCreated int      `json:"outbounds_created"`
+	RulesCreated     int      `json:"rules_created"`
+	Renamed          []string `json:"renamed,omitempty"`
+	Skipped          []string `json:"skipped,omitempty"`
+	Warnings         []string `json:"warnings,omitempty"`
+	ConversionLog    []string `json:"conversion_log,omitempty"`
+	BackupFile       string   `json:"backup_file,omitempty"`
 }

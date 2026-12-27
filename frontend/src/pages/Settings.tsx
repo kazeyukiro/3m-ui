@@ -55,6 +55,7 @@ import {
   restoreDatabase,
   previewMigration,
   importMigration,
+  downloadMigrationLog,
   openApiUrl,
   listLocalBackups,
   deleteLocalBackup,
@@ -76,6 +77,7 @@ import client from '../api/client';
 import { clearTrafficHistory } from '../api/traffic';
 import { setupTOTP, enableTOTP, disableTOTP, fetchMe, fetchGithubOAuthSettings, saveGithubOAuthSettings } from '../api/auth';
 import QRCode from '../components/QRCode';
+import TOTPRecovery from '../components/TOTPRecovery';
 
 const { Text, Title } = Typography;
 const { Sider, Content } = Layout;
@@ -971,6 +973,7 @@ const Settings: React.FC = () => {
                       </Space>
                     </Modal>
                   </div>
+                  <TOTPRecovery enabled={totpEnabled} />
                   <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
                     {t('settings.webPathHint', 'On first install the panel gets a random URL path prefix (web_path) written to /etc/3m-ui/config.yaml — only http://IP:8080/<random>/ is reachable and the bare domain returns 404. Edit web_path and restart to change it; set it to "" to serve from the domain root. Example: web_path: "/secret" → open http://IP:8080/secret/')}
                   </Typography.Paragraph>
@@ -1134,10 +1137,18 @@ const Settings: React.FC = () => {
                     {t('settings.migration', 'Migrate from another panel')}
                   </Typography.Text>
                   <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 4, marginBottom: 12 }}>
-                    {t('settings.migrationHint', 'Import users and nodes from a 3x-ui or s-ui backup into 3m-ui (raw .db, .zip or .tar.gz). This is an append-only migration, not a full restore.')}
+                    {t('settings.migrationHint', 'Import users, listeners, outbounds, balancers and routing from 3x-ui / s-ui backups (.db/.zip/.tar.gz) or an Xray config.json. Append-only; a conversion log is saved for download.')}
                   </Typography.Paragraph>
+                  <Button
+                    size="small"
+                    icon={<IconCloudDown />}
+                    style={{ marginLeft: 8 }}
+                    onClick={() => downloadMigrationLog().catch((e) => message.error(e?.message || String(e)))}
+                  >
+                    {t('settings.migrationDownloadLog', 'Download conversion log')}
+                  </Button>
                   <Upload
-                    accept=".db,.sqlite,.sqlite3,.zip,.gz,.tgz,.tar.gz"
+                    accept=".db,.sqlite,.sqlite3,.json,.zip,.gz,.tgz,.tar.gz"
                     showUploadList={false}
                     beforeUpload={async (file) => {
                       setMigrationPreviewing(true);
@@ -1173,7 +1184,7 @@ const Settings: React.FC = () => {
                   cancelText={t('common.cancel') || 'Cancel'}
                   confirmLoading={migrationImporting}
                   okButtonProps={{
-                    disabled: !migrationPreview || (migrationPreview.counts.users + migrationPreview.counts.nodes) === 0,
+                    disabled: !migrationPreview || (migrationPreview.counts.users + migrationPreview.counts.nodes + (migrationPreview.counts.outbounds || 0) + (migrationPreview.counts.rules || 0)) === 0,
                   }}
                   onCancel={() => { setMigrationPreview(null); setMigrationFile(null); }}
                   onOk={async () => {
@@ -1202,6 +1213,8 @@ const Settings: React.FC = () => {
                         <Tag>{t('settings.migrationUsers', 'Users')}: {migrationPreview.counts.users}</Tag>
                         <Tag>{t('settings.migrationNodes', 'Nodes')}: {migrationPreview.counts.nodes}</Tag>
                         <Tag>{t('settings.migrationBindings', 'Bindings')}: {migrationPreview.counts.bindings}</Tag>
+                        <Tag color="purple">{t('settings.migrationOutboundsCount', 'Outbounds / groups')}: {migrationPreview.counts.outbounds || 0}</Tag>
+                        <Tag color="purple">{t('settings.migrationRulesCount', 'Egress rules')}: {migrationPreview.counts.rules || 0}</Tag>
                         <Tag color={migrationPreview.counts.warnings ? 'orange' : undefined}>
                           {t('settings.migrationWarnings', 'Warnings')}: {migrationPreview.counts.warnings}
                         </Tag>
@@ -1269,6 +1282,14 @@ const Settings: React.FC = () => {
                           }
                         />
                       )}
+                      {!!migrationPreview.conversion_log?.length && (
+                        <div style={{ marginBottom: 12 }}>
+                          <Typography.Text strong style={{ fontSize: 12 }}>{t('settings.migrationConvLog', 'Conversion log preview')}</Typography.Text>
+                          <pre style={{ maxHeight: 220, overflow: 'auto', fontSize: 11, background: 'rgba(128,128,128,0.08)', padding: 8, borderRadius: 6, marginTop: 6 }}>
+                            {migrationPreview.conversion_log.join('\n')}
+                          </pre>
+                        </div>
+                      )}
                       {!!migrationPreview.skipped?.length && (
                         <Alert
                           type="info"
@@ -1289,9 +1310,14 @@ const Settings: React.FC = () => {
                   open={!!migrationResult}
                   title={t('settings.migrationDone', 'Migration complete')}
                   footer={
-                    <Button type="primary" onClick={() => setMigrationResult(null)}>
-                      {t('common.ok') || 'OK'}
-                    </Button>
+                    <Space>
+                      <Button icon={<IconCloudDown />} onClick={() => downloadMigrationLog().catch((e) => message.error(e?.message || String(e)))}>
+                        {t('settings.migrationDownloadLog', 'Download conversion log')}
+                      </Button>
+                      <Button type="primary" onClick={() => setMigrationResult(null)}>
+                        {t('common.ok') || 'OK'}
+                      </Button>
+                    </Space>
                   }
                   onCancel={() => setMigrationResult(null)}
                 >
@@ -1301,6 +1327,8 @@ const Settings: React.FC = () => {
                         <Tag color="green">{t('settings.migrationUsers', 'Users')}: {migrationResult.users_created}</Tag>
                         <Tag color="green">{t('settings.migrationNodes', 'Nodes')}: {migrationResult.nodes_created}</Tag>
                         <Tag color="green">{t('settings.migrationBindings', 'Bindings')}: {migrationResult.bindings_created}</Tag>
+                        <Tag color="green">{t('settings.migrationOutboundsCount', 'Outbounds / groups')}: {migrationResult.outbounds_created || 0}</Tag>
+                        <Tag color="green">{t('settings.migrationRulesCount', 'Egress rules')}: {migrationResult.rules_created || 0}</Tag>
                       </Space>
                       {migrationResult.backup_file && (
                         <Typography.Paragraph style={{ fontSize: 12 }}>

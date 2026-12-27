@@ -124,11 +124,13 @@ func (p *ProxyEntry) UnmarshalYAML(value *yaml.Node) error {
 }
 
 type GroupEntry struct {
-	Name     string   `json:"name" yaml:"name"`
-	Type     string   `json:"type" yaml:"type"`
-	Proxies  []string `json:"proxies" yaml:"proxies"`
-	URL      string   `json:"url,omitempty" yaml:"url,omitempty"`
-	Interval int      `json:"interval,omitempty" yaml:"interval,omitempty"`
+	Name          string   `json:"name" yaml:"name"`
+	Type          string   `json:"type" yaml:"type"`
+	Proxies       []string `json:"proxies,omitempty" yaml:"proxies,omitempty"`
+	URL           string   `json:"url,omitempty" yaml:"url,omitempty"`
+	Interval      int      `json:"interval,omitempty" yaml:"interval,omitempty"`
+	Use           []string `json:"use,omitempty" yaml:"use,omitempty"`
+	EmptyFallback string   `json:"emptyFallback,omitempty" yaml:"empty-fallback,omitempty"`
 }
 
 func DefaultVisualConfig() VisualConfig {

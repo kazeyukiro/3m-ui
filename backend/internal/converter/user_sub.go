@@ -10,6 +10,7 @@ import (
 	mihomocfg "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/protocol"
 	"github.com/kazeyukiro/3m-ui/backend/internal/security"
+	"github.com/kazeyukiro/3m-ui/backend/internal/subtemplate"
 	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
@@ -175,7 +176,15 @@ func GenerateUserRawConfig(db *gorm.DB, pu models.ProxyUser, req *http.Request) 
 	if v, err := mihomocfg.GetVisualConfig(db); err == nil {
 		visual = &v
 	}
-	return yaml.Marshal(clientSubscriptionDocument(allProxies, names, visual))
+	doc := clientSubscriptionDocument(allProxies, names, visual)
+	tplID := ""
+	if req != nil && req.URL != nil {
+		tplID = req.URL.Query().Get("template")
+	}
+	if _, tplErr := subtemplate.RenderIntoDocument(db, doc, tplID); tplErr != nil {
+		return nil, fmt.Errorf("render subscription template: %w", tplErr)
+	}
+	return yaml.Marshal(doc)
 }
 
 // URIGenerator builds share links for a listener + credentials (injected to avoid import cycles).

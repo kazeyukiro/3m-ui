@@ -118,6 +118,7 @@ func parseSUI(db *sql.DB, s schema) (*Snapshot, error) {
 		}
 	}
 
+	enrichFromXraySettings(db, s, snap)
 	snap.Warnings = append(snap.Warnings, suiGlobalWarnings(snap)...)
 	return snap, nil
 }
