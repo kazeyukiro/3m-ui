@@ -30,7 +30,6 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/onboard"
 	"github.com/kazeyukiro/3m-ui/backend/internal/protocol"
 	"github.com/kazeyukiro/3m-ui/backend/internal/subpage"
-	"github.com/kazeyukiro/3m-ui/backend/internal/subtemplate"
 	"github.com/kazeyukiro/3m-ui/backend/internal/system"
 	"github.com/kazeyukiro/3m-ui/backend/internal/telegram"
 	"github.com/kazeyukiro/3m-ui/backend/internal/traffic"
@@ -185,7 +184,6 @@ func SetupRouterWithDeps(d Deps) *gin.Engine {
 
 		registerConfigRoutes(apiV1, d, cfg)
 		registerRoutingRoutes(apiV1, db, d.mihomoService())
-		subtemplate.RegisterRoutes(apiV1.Group("/sub-templates"), db)
 		vpngate.RegisterRoutes(apiV1.Group("/vpngate"), db, vpngate.NewService())
 	}
 

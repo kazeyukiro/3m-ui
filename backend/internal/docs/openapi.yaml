@@ -15,8 +15,6 @@ info:
     Foreign panel migration: POST /system/backup/migrate/preview and /import also accept Xray config.json
     and 3x-ui xrayTemplateConfig, importing outbounds, groups and routing rules; GET /system/backup/migrate/log
     downloads the conversion log.
-    Subscription templates: /sub-templates manages built-in, custom and URL-sourced Mihomo/Clash YAML skeletons;
-    append ?template=<id> to /client/sub/{token} to render one.
     VPNGate egress: /vpngate/servers lists public servers and /vpngate/import saves them as native
     Mihomo openvpn server outbounds (no VPN daemon, TUN interface or routing table changes).
 
@@ -2010,148 +2008,6 @@ paths:
           description: ok
         "502":
           description: update failed
-  /sub-templates:
-    get:
-      tags: [subscription]
-      summary: List built-in and custom subscription configuration templates
-      responses:
-        "200":
-          description: "{ active_id, templates: SubTemplateItem[] }"
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  active_id: { type: string, description: Empty when the default subscription output is used }
-                  templates:
-                    type: array
-                    items: { $ref: "#/components/schemas/SubTemplateItem" }
-    post:
-      tags: [subscription]
-      summary: Create a custom subscription template
-      description: |
-        Sanitizes the YAML before saving: strips top-level proxies, proxy-providers
-        and listeners, cleans concrete node references in groups and sets
-        include-all-proxies: true. When source_url is given and content is empty,
-        the YAML is fetched from that link first (HTTP(S), max 2 MiB, SSRF guarded).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string, minLength: 1, maxLength: 128 }
-                content: { type: string, description: Raw Mihomo/Clash YAML skeleton }
-                source_url: { type: string, description: Optional HTTP(S) download link }
-                auto_hours: { type: integer, minimum: 0, maximum: 720, description: Auto-refresh interval in hours; 0 disables }
-      responses:
-        "201":
-          description: "{ template: SubTemplateItem, stats: SubTemplateStats, warnings: string[] }"
-        "400":
-          description: Invalid name, auto_hours, YAML or download URL
-  /sub-templates/active:
-    post:
-      tags: [subscription]
-      summary: Select the active template, or clear it with an empty id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [id]
-              properties:
-                id: { type: string, description: Existing template ID, or empty string for default output }
-      responses:
-        "200":
-          description: "{ active_id }"
-        "400":
-          description: Unknown template ID
-  /sub-templates/fetch-url:
-    post:
-      tags: [subscription]
-      summary: Preview a sanitized template from a download link without saving
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [url]
-              properties:
-                url: { type: string }
-      responses:
-        "200":
-          description: Sanitized template preview
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  content: { type: string }
-                  stats: { $ref: "#/components/schemas/SubTemplateStats" }
-                  warnings: { type: array, items: { type: string } }
-        "400":
-          description: Download failed, SSRF blocked, file too large or invalid YAML
-  /sub-templates/{id}:
-    put:
-      tags: [subscription]
-      summary: Update a custom template (built-in templates are read-only)
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name, content]
-              properties:
-                name: { type: string }
-                content: { type: string }
-                source_url: { type: string }
-                auto_hours: { type: integer, minimum: 0, maximum: 720 }
-      responses:
-        "200":
-          description: "{ template, stats, warnings }"
-        "400":
-          description: Built-in template or invalid YAML
-        "404":
-          description: Template not found
-    delete:
-      tags: [subscription]
-      summary: Delete a custom template (clears active_id when it was active)
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
-      responses:
-        "200":
-          description: "{ ok: true }"
-        "400":
-          description: Built-in template cannot be deleted
-        "404":
-          description: Template not found
-  /sub-templates/{id}/fetch:
-    post:
-      tags: [subscription]
-      summary: Refresh a custom template from its source_url
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
-      responses:
-        "200":
-          description: "{ template, stats, warnings }"
-        "400":
-          description: No source_url, download failed or invalid YAML
   /system/warp:
     get:
       tags: [system]
@@ -2858,30 +2714,6 @@ components:
         proxies: { type: array, items: { type: string } }
         url: { type: string }
         interval: { type: integer }
-
-    SubTemplateItem:
-      type: object
-      required: [id, name, content, builtin, updated_at]
-      properties:
-        id: { type: string, example: builtin-cn }
-        name: { type: string }
-        content: { type: string, description: Sanitized Mihomo/Clash YAML skeleton }
-        builtin: { type: boolean }
-        source_url: { type: string }
-        auto_hours: { type: integer }
-        updated_at: { type: string, format: date-time }
-        last_fetch: { type: string, format: date-time }
-        last_error: { type: string }
-
-    SubTemplateStats:
-      type: object
-      required: [removed_proxies, removed_providers, node_groups, groups, rules]
-      properties:
-        removed_proxies: { type: integer }
-        removed_providers: { type: integer }
-        node_groups: { type: integer }
-        groups: { type: integer }
-        rules: { type: integer }
 
     VPNGateServerSummary:
       type: object

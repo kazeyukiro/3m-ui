@@ -17,7 +17,6 @@ import (
 	mihomocfg "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/netutil"
 	protocolutil "github.com/kazeyukiro/3m-ui/backend/internal/protocol"
-	"github.com/kazeyukiro/3m-ui/backend/internal/subtemplate"
 	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 	"golang.org/x/crypto/curve25519"
 	"gopkg.in/yaml.v3"
@@ -107,15 +106,7 @@ func GenerateRawConfig(db *gorm.DB, token models.AccessToken, req *http.Request)
 	if v, err := mihomocfg.GetVisualConfig(db); err == nil {
 		visual = &v
 	}
-	doc := clientSubscriptionDocument(proxies, names, visual)
-	tplID := ""
-	if req != nil && req.URL != nil {
-		tplID = req.URL.Query().Get("template")
-	}
-	if _, tplErr := subtemplate.RenderIntoDocument(db, doc, tplID); tplErr != nil {
-		return nil, fmt.Errorf("render subscription template: %w", tplErr)
-	}
-	return yaml.Marshal(doc)
+	return yaml.Marshal(clientSubscriptionDocument(proxies, names, visual))
 }
 
 func listenerToProxies(l models.Listener, server string, credentials []user.Credential) ([]map[string]interface{}, error) {
