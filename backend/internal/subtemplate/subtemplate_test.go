@@ -139,8 +139,8 @@ func TestTemplateLinkFetchAndActiveFlow(t *testing.T) {
 		t.Fatalf("override render: %v", err)
 	}
 	items, _, err := ListAll(db)
-	if err != nil || len(items) != 4 {
-		t.Fatalf("expected 3 builtins + 1 custom, got %d", len(items))
+	if err != nil || len(items) != 7 {
+		t.Fatalf("expected 6 builtins + 1 custom, got %d", len(items))
 	}
 	j, _ := json.Marshal(items)
 	if len(j) == 0 {
@@ -156,4 +156,24 @@ func mustStrings(in []interface{}) []string {
 		}
 	}
 	return out
+}
+
+func TestRenderEmptyFilterFallback(t *testing.T) {
+	tpl := `proxy-groups:
+  - {name: PROXY, type: select, include-all-proxies: true}
+  - {name: JP, type: select, include-all-proxies: true, filter: '(?i)日本|JP'}
+rules:
+  - MATCH,PROXY
+`
+	doc := sampleDoc()
+	applied, err := renderContentInto(doc, tpl)
+	if err != nil || !applied {
+		t.Fatalf("render: %v", err)
+	}
+	groups := doc["proxy-groups"].([]interface{})
+	jp := groups[1].(map[string]interface{})
+	refs, _ := jp["proxies"].([]interface{})
+	if len(refs) != 1 || refs[0] != "REJECT" {
+		t.Fatalf("expected REJECT fallback for unmatched filter, got %v", refs)
+	}
 }

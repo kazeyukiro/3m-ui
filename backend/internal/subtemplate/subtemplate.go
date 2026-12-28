@@ -53,7 +53,10 @@ type stateDisk struct {
 }
 
 var (
-	builtinIDs = map[string]bool{"builtin-cn": true, "builtin-ru": true, "builtin-ir": true}
+	builtinIDs = map[string]bool{
+		"builtin-cn": true, "builtin-ru": true, "builtin-ir": true,
+		"builtin-myclash": true, "builtin-echs": true, "builtin-yixuan": true,
+	}
 	groupTypes = map[string]bool{
 		"select": true, "url-test": true, "fallback": true,
 		"load-balance": true, "relay": true,
@@ -66,6 +69,10 @@ var (
 )
 
 func builtInContent(variant string) string {
+	if file, ok := externalBuiltins[variant]; ok {
+		b, _ := builtinFiles.ReadFile(file)
+		return string(b)
+	}
 	switch variant {
 	case "builtin-ru":
 		return builtinYAML(
@@ -133,6 +140,9 @@ func builtins() []Item {
 		{ID: "builtin-cn", Name: "内置模板：中国直连 (CN)", Content: builtInContent("builtin-cn"), Builtin: true, UpdatedAt: now},
 		{ID: "builtin-ru", Name: "内置模板：俄罗斯直连 (RU)", Content: builtInContent("builtin-ru"), Builtin: true, UpdatedAt: now},
 		{ID: "builtin-ir", Name: "内置模板：伊朗直连 (IR)", Content: builtInContent("builtin-ir"), Builtin: true, UpdatedAt: now},
+		{ID: "builtin-myclash", Name: "内置模板：MyClash 全量分流 (MyClash)", Content: builtInContent("builtin-myclash"), Builtin: true, UpdatedAt: now},
+		{ID: "builtin-echs", Name: "内置模板：echs-top 分流 (echs-top/proxy)", Content: builtInContent("builtin-echs"), Builtin: true, UpdatedAt: now},
+		{ID: "builtin-yixuan", Name: "内置模板：YiXuan 地区分流 (YiXuanZX/rules)", Content: builtInContent("builtin-yixuan"), Builtin: true, UpdatedAt: now},
 	}
 }
 
@@ -522,13 +532,17 @@ func renderContentInto(doc map[string]interface{}, content string) (bool, error)
 				}
 			}
 		}
-		if len(merged) > 0 {
-			anyRefs := make([]interface{}, 0, len(merged))
-			for _, m := range merged {
-				anyRefs = append(anyRefs, m)
-			}
-			nc["proxies"] = anyRefs
+		anyRefs := make([]interface{}, 0, len(merged))
+		for _, m := range merged {
+			anyRefs = append(anyRefs, m)
 		}
+		if len(anyRefs) == 0 {
+			// Mihomo rejects a group whose proxies list is empty (or absent).
+			// A filter that matches none of the subscriber nodes must still
+			// leave a valid group, and REJECT avoids accidental direct leaks.
+			anyRefs = append(anyRefs, "REJECT")
+		}
+		nc["proxies"] = anyRefs
 		outGroups = append(outGroups, nc)
 	}
 	rules, _ := tpl["rules"].([]interface{})
