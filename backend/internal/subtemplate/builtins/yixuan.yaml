@@ -4,23 +4,19 @@ unified-delay: false
 tcp-concurrent: true
 profile:
   store-fake-ip: true
-tun:
-  enable: true
-  dns-hijack:
-  - udp://any:53
-  - tcp://any:53
 dns:
   enable: true
   ipv6: true
   enhanced-mode: fake-ip
-  fake-ip-range: 28.0.0.0/8
+  fake-ip-range: 198.18.0.1/16
   fake-ip-filter:
-  - '*'
   - +.market.xiaomi.com
   - lancache.steamcontent.com
   - rule-set:private
   default-nameserver:
+  - 114.114.114.114
   - 223.5.5.5
+  - 119.29.29.29
   proxy-server-nameserver:
   - https://dns.alidns.com/dns-query
   nameserver:
@@ -34,7 +30,7 @@ dns:
     rule-set:private:
     - system
     rule-set:gfw:
-    - https://dns.google/dns-query#代理
+    - https://223.5.5.5/dns-query
     rule-set:china-list,cn:
     - 223.5.5.5
 hosts:
@@ -139,103 +135,77 @@ rule-providers:
     type: http
     interval: 86400
     behavior: domain
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/private.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/private.mrs
   private_ip:
     type: http
     interval: 86400
     behavior: ipcidr
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/private_ip.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.mrs
   ai:
     type: http
     interval: 86400
     behavior: domain
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/ai.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ai-!cn.mrs
   telegram:
     type: http
     interval: 86400
     behavior: domain
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/telegram.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/telegram.mrs
   telegram_ip:
     type: http
     interval: 86400
     behavior: ipcidr
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/telegram_ip.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/telegram.mrs
   github:
     type: http
     interval: 86400
     behavior: domain
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/github.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/github.mrs
   twitter:
     type: http
     interval: 86400
     behavior: domain
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/twitter.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/twitter.mrs
   youtube:
     type: http
     interval: 86400
     behavior: domain
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/youtube.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/youtube.mrs
   google:
     type: http
     interval: 86400
     behavior: domain
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/google.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google.mrs
   gfw:
     type: http
     interval: 86400
     behavior: domain
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/gfw.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/gfw.mrs
   china-list:
     type: http
     interval: 86400
     behavior: domain
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/china-list.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.mrs
   cn:
     type: http
     interval: 86400
     behavior: domain
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/cn.mrs
     url: https://static-file-global.353355.xyz/rules/cn-additional-list.mrs
   cn_ip:
     type: http
     interval: 86400
     behavior: ipcidr
-    format: mrs
-    proxy: 代理
     path: ./ruleset/yixuan/cn_ip.mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.mrs

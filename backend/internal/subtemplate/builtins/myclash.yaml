@@ -26,23 +26,25 @@ dns:
   - rule-set:cn
   - rule-set:googlefcm
   default-nameserver:
-  - 114.114.114.114#DIRECT
-  - tls://223.5.5.5#DIRECT
-  - https://1.12.12.12/dns-query#DIRECT
+  - 114.114.114.114
+  - 223.5.5.5
+  - 119.29.29.29
   proxy-server-nameserver:
-  - 114.114.114.114#DIRECT
-  - tls://223.5.5.5#DIRECT
-  - https://doh.pub/dns-query#DIRECT
+  - 114.114.114.114
+  - tls://223.5.5.5
+  - https://doh.pub/dns-query
   nameserver:
-  - 1.1.1.1#默认代理
-  - https://dns.google/dns-query#默认代理
+  - 1.1.1.1
+  - https://223.5.5.5/dns-query
   nameserver-policy:
     '*': system
     rule-set:private: system
-    rule-set:cn: &id001
-    - 223.5.5.5#DIRECT
-    - 119.29.29.29#DIRECT
-  direct-nameserver: *id001
+    rule-set:cn:
+    - 223.5.5.5
+    - 119.29.29.29
+  direct-nameserver:
+  - 223.5.5.5
+  - 119.29.29.29
   direct-nameserver-follow-policy: true
 hosts:
   doh.pub:
@@ -52,392 +54,283 @@ hosts:
   - 8.8.8.8
   - 8.8.4.4
   services.googleapis.cn: services.googleapis.com
-ntp:
-  enable: true
-  write-to-system: false
-  server: ntp.aliyun.com
-  port: 123
-  interval: 360
-tun:
-  enable: true
-  stack: mips
-  auto-route: true
-  strict-route: true
-  auto-redirect: true
-  auto-detect-interface: true
-  congestion-controller: bbr3
-  dns-hijack:
-  - any:53
-  - tcp://any:53
 rule-providers:
   private:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/private.mrs
     path: ./ruleset/myclash/private.mrs
-    path-in-bundle: geo/geosite/private.mrs
   private_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/private.mrs
     path: ./ruleset/myclash/private_ip.mrs
-    path-in-bundle: geo/geoip/private.mrs
   games_cn:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/category-games@cn.mrs
     path: ./ruleset/myclash/category-games@cn.mrs
-    path-in-bundle: geo/geosite/category-games@cn.mrs
   games_download_cn:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/category-game-platforms-download@cn.mrs
     path: ./ruleset/myclash/category-game-platforms-download@cn.mrs
-    path-in-bundle: geo/geosite/category-game-platforms-download@cn.mrs
   synology:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/synology.mrs
     path: ./ruleset/myclash/synology.mrs
-    path-in-bundle: geo/geosite/synology.mrs
   nvidia_cn:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/nvidia@cn.mrs
     path: ./ruleset/myclash/nvidia@cn.mrs
-    path-in-bundle: geo/geosite/nvidia@cn.mrs
   apple_cn:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/apple@cn.mrs
     path: ./ruleset/myclash/apple@cn.mrs
-    path-in-bundle: geo/geosite/apple@cn.mrs
   microsoft_cn:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/microsoft@cn.mrs
     path: ./ruleset/myclash/microsoft@cn.mrs
-    path-in-bundle: geo/geosite/microsoft@cn.mrs
   geolocation-cn:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/geolocation-cn.mrs
     path: ./ruleset/myclash/geolocation-cn.mrs
-    path-in-bundle: geo/geosite/geolocation-cn.mrs
   cn_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/cn.mrs
     path: ./ruleset/myclash/cn_ip.mrs
-    path-in-bundle: geo/geoip/cn.mrs
   googlefcm:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/googlefcm.mrs
     path: ./ruleset/myclash/googlefcm.mrs
-    path-in-bundle: geo/geosite/googlefcm.mrs
   youtube:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/youtube.mrs
     path: ./ruleset/myclash/youtube.mrs
-    path-in-bundle: geo/geosite/youtube.mrs
   google:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/google.mrs
     path: ./ruleset/myclash/google.mrs
-    path-in-bundle: geo/geosite/google.mrs
   google_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/google.mrs
     path: ./ruleset/myclash/google_ip.mrs
-    path-in-bundle: geo/geoip/google.mrs
   ai:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/category-ai-!cn.mrs
     path: ./ruleset/myclash/ai.mrs
-    path-in-bundle: geo/geosite/category-ai-!cn.mrs
   github:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/github.mrs
     path: ./ruleset/myclash/github.mrs
-    path-in-bundle: geo/geosite/github.mrs
   microsoft:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/microsoft.mrs
     path: ./ruleset/myclash/microsoft.mrs
-    path-in-bundle: geo/geosite/microsoft.mrs
   microsoft_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/microsoft.mrs
     path: ./ruleset/myclash/microsoft_ip.mrs
-    path-in-bundle: geo/geoip/microsoft.mrs
   apple:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/apple.mrs
     path: ./ruleset/myclash/apple.mrs
-    path-in-bundle: geo/geosite/apple.mrs
   apple_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/apple.mrs
     path: ./ruleset/myclash/apple_ip.mrs
-    path-in-bundle: geo/geoip/apple.mrs
   telegram:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/telegram.mrs
     path: ./ruleset/myclash/telegram.mrs
-    path-in-bundle: geo/geosite/telegram.mrs
   telegram_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/telegram.mrs
     path: ./ruleset/myclash/telegram_ip.mrs
-    path-in-bundle: geo/geoip/telegram.mrs
   steam:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/steam.mrs
     path: ./ruleset/myclash/steam.mrs
-    path-in-bundle: geo/geosite/steam.mrs
   steam_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/steam.mrs
     path: ./ruleset/myclash/steam_ip.mrs
-    path-in-bundle: geo/geoip/steam.mrs
   tiktok:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/tiktok.mrs
     path: ./ruleset/myclash/tiktok.mrs
-    path-in-bundle: geo/geosite/tiktok.mrs
   tiktok_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/tiktok.mrs
     path: ./ruleset/myclash/tiktok_ip.mrs
-    path-in-bundle: geo/geoip/tiktok.mrs
   twitter:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/twitter.mrs
     path: ./ruleset/myclash/twitter.mrs
-    path-in-bundle: geo/geosite/twitter.mrs
   twitter_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/twitter.mrs
     path: ./ruleset/myclash/twitter_ip.mrs
-    path-in-bundle: geo/geoip/twitter.mrs
   reddit:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/reddit.mrs
     path: ./ruleset/myclash/reddit.mrs
-    path-in-bundle: geo/geosite/reddit.mrs
   meta:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/meta.mrs
     path: ./ruleset/myclash/meta.mrs
-    path-in-bundle: geo/geosite/meta.mrs
   facebook_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/facebook.mrs
     path: ./ruleset/myclash/facebook_ip.mrs
-    path-in-bundle: geo/geoip/facebook.mrs
   line:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/line.mrs
     path: ./ruleset/myclash/line.mrs
-    path-in-bundle: geo/geosite/line.mrs
   netflix:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/netflix.mrs
     path: ./ruleset/myclash/netflix.mrs
-    path-in-bundle: geo/geosite/netflix.mrs
   netflix_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/netflix.mrs
     path: ./ruleset/myclash/netflix_ip.mrs
-    path-in-bundle: geo/geoip/netflix.mrs
   emby:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/category-emby.mrs
     path: ./ruleset/myclash/emby.mrs
-    path-in-bundle: geo/geosite/category-emby.mrs
   pikpak:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/pikpak.mrs
     path: ./ruleset/myclash/pikpak.mrs
-    path-in-bundle: geo/geosite/pikpak.mrs
   spotify:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/spotify.mrs
     path: ./ruleset/myclash/spotify.mrs
-    path-in-bundle: geo/geosite/spotify.mrs
   spotify_ip:
     type: http
-    format: mrs
     interval: 86400
     behavior: ipcidr
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geoip/spotify.mrs
     path: ./ruleset/myclash/spotify_ip.mrs
-    path-in-bundle: geo/geoip/spotify.mrs
   cryptocurrency:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/category-cryptocurrency.mrs
     path: ./ruleset/myclash/cryptocurrency.mrs
-    path-in-bundle: geo/geosite/category-cryptocurrency.mrs
   paypal:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/paypal.mrs
     path: ./ruleset/myclash/paypal.mrs
-    path-in-bundle: geo/geosite/paypal.mrs
   patreon:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/patreon.mrs
     path: ./ruleset/myclash/patreon.mrs
-    path-in-bundle: geo/geosite/patreon.mrs
   ehentai:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/ehentai.mrs
     path: ./ruleset/myclash/ehentai.mrs
-    path-in-bundle: geo/geosite/ehentai.mrs
   geolocation-!cn:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/geolocation-!cn.mrs
     path: ./ruleset/myclash/geolocation-!cn.mrs
-    path-in-bundle: geo/geosite/geolocation-!cn.mrs
   category-ads:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/category-ads.mrs
     path: ./ruleset/myclash/category-ads.mrs
-    path-in-bundle: geo/geosite/category-ads.mrs
   fakeip_filter:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/fakeip-filter.mrs
     path: ./ruleset/myclash/fakeip-filter.mrs
-    path-in-bundle: geo/geosite/fakeip-filter.mrs
   cn:
     type: http
-    format: mrs
     interval: 86400
     behavior: domain
     url: https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/cn.mrs
     path: ./ruleset/myclash/cn.mrs
-    path-in-bundle: geo/geosite/cn.mrs
 proxy-groups:
 - type: select
   timeout: 5000
@@ -446,6 +339,8 @@ proxy-groups:
   url: https://captive.apple.com
   name: 默认代理
   proxies:
+  - 手动选择
+  - 自动选择
   - 香港
   - 日本
   - 美国
@@ -454,8 +349,6 @@ proxy-groups:
   - 低倍率节点
   - 高倍率节点
   - 家宽节点
-  - 手动选择
-  - 自动选择
   - 其他节点
 - type: select
   timeout: 5000
