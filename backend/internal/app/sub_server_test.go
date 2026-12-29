@@ -42,14 +42,20 @@ func TestPanelAndSubscriptionListenerLifecycle(t *testing.T) {
 				srv.Close()
 				t.Fatal("subscription port conflict went undetected")
 			}
+			client := &http.Client{Timeout: 3 * time.Second}
+			var testTLS *httptest.Server
+			if scheme == "https" {
+				// Reserve the TLS test port before releasing sub, otherwise the
+				// OS may hand the freed sub port to httptest and cause servePanel
+				// to fail binding its subscription listener.
+				testTLS = httptest.NewTLSServer(nil)
+				defer testTLS.Close()
+				client.Transport = testTLS.Client().Transport
+			}
 			sub.Close()
 			srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })}
-			client := &http.Client{Timeout: 3 * time.Second}
-			if scheme == "https" {
-				testTLS := httptest.NewTLSServer(nil)
-				defer testTLS.Close()
+			if testTLS != nil {
 				srv.TLSConfig = testTLS.TLS.Clone()
-				client.Transport = testTLS.Client().Transport
 			}
 			done := make(chan error, 1)
 			go func() { done <- servePanel(srv, ln, db, cfg) }()
