@@ -393,16 +393,16 @@ const ConfigPage: React.FC = () => {
           <Card style={{ marginTop: 16 }} title={t('config.yamlPreview') || 'YAML preview'} loading={yamlLoading}>
             {yamlEditor}
             <Space style={{ marginTop: 12 }} wrap>
-              <Button type="default" icon={<IconFile />} loading={yamlLoading} onClick={handleGenerate}>
+              <Button type="default" icon={<IconFile />} loading={yamlLoading} aria-label={t('config.generate') || 'Generate'} onClick={handleGenerate}>
                 {t('config.generate') || 'Generate'}
               </Button>
-              <Button icon={<IconCheck />} onClick={handleValidate}>
+              <Button icon={<IconCheck />} aria-label={t('config.validate') || 'Validate'} onClick={handleValidate}>
                 {t('config.validate') || 'Validate'}
               </Button>
-              <Button type="primary" loading={yamlLoading} disabled={!yaml.trim()} onClick={() => changeConfig('apply')}>
+              <Button type="primary" loading={yamlLoading} disabled={!yaml.trim()} aria-label={t('config.apply') || 'Apply'} onClick={() => changeConfig('apply')}>
                 {t('config.apply') || 'Apply'}
               </Button>
-              <Button danger loading={yamlLoading} onClick={() => changeConfig('rollback')}>
+              <Button danger loading={yamlLoading} aria-label={t('config.rollback') || 'Rollback'} onClick={() => changeConfig('rollback')}>
                 {t('config.rollback') || 'Rollback'}
               </Button>
               <Button
@@ -433,16 +433,16 @@ const ConfigPage: React.FC = () => {
               <>
           <Card loading={yamlLoading}>{yamlEditor}</Card>
           <Space style={{ marginTop: 12 }} wrap>
-            <Button type="default" icon={<IconFile />} loading={yamlLoading} onClick={handleGenerate}>
+            <Button type="default" icon={<IconFile />} loading={yamlLoading} aria-label={t('config.generate') || 'Generate'} onClick={handleGenerate}>
               {t('config.generate') || 'Generate'}
             </Button>
-            <Button icon={<IconCheck />} onClick={handleValidate}>
+            <Button icon={<IconCheck />} aria-label={t('config.validate') || 'Validate'} onClick={handleValidate}>
               {t('config.validate') || 'Validate'}
             </Button>
-            <Button type="primary" loading={yamlLoading} disabled={!yaml.trim()} onClick={() => changeConfig('apply')}>
+            <Button type="primary" loading={yamlLoading} disabled={!yaml.trim()} aria-label={t('config.apply') || 'Apply'} onClick={() => changeConfig('apply')}>
               {t('config.apply') || 'Apply'}
             </Button>
-            <Button danger loading={yamlLoading} onClick={() => changeConfig('rollback')}>
+            <Button danger loading={yamlLoading} aria-label={t('config.rollback') || 'Rollback'} onClick={() => changeConfig('rollback')}>
               {t('config.rollback') || 'Rollback'}
             </Button>
             <Button

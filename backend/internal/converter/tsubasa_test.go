@@ -10,16 +10,16 @@ import (
 
 func TestTsubasaListenerToProxiesUsesDocumentedFields(t *testing.T) {
 	raw, err := json.Marshal(map[string]interface{}{
-		"password":     "shared-secret",
-		"mtu":          1452,
-		"policy":       "auto",
-		"max-rate":     "100M",
-		"conn-window":  "64M",
-		"obfs-prefix":  "tls",
-		"fec":          false,
-		"look-site":    "auto",
-		"certificate":  "stale.pem",
-		"private-key":  "stale.key",
+		"password":    "shared-secret",
+		"mtu":         1452,
+		"policy":      "auto",
+		"max-rate":    "100M",
+		"conn-window": "64M",
+		"obfs-prefix": "tls",
+		"fec":         false,
+		"look-site":   "auto",
+		"certificate": "stale.pem",
+		"private-key": "stale.key",
 	})
 	if err != nil {
 		t.Fatal(err)

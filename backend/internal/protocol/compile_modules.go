@@ -335,7 +335,8 @@ func naiveNetworkList(raw interface{}) []string {
 
 // TsubasaCompiler emits a Tsubasa v2 Streams inbound listener.
 // Docs (MetaCubeX/mihomo Alpha 6d6c306d):
-//   https://kazeyukiro.github.io/MetaDocs-preview/config/inbound/listeners/tsubasa/
+//
+//	https://kazeyukiro.github.io/MetaDocs-preview/config/inbound/listeners/tsubasa/
 type TsubasaCompiler struct{}
 
 func (TsubasaCompiler) Kind() string                   { return "tsubasa" }
