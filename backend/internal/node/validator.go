@@ -173,6 +173,8 @@ var mapUserProtocols = map[string]bool{
 	"mieru":     true,
 	"tuic":      true,
 	"tuic-v5":   true,
+	// Tsubasa v2 Streams uses a username→password users map (Alpha 6d6c306d).
+	"tsubasa": true,
 	// mihomo v1.19.34: shadowsocks `users` is a username→password map.
 	"shadowsocks": true,
 }
@@ -356,6 +358,8 @@ func validateProtocolSpecific(proto string, cfg map[string]interface{}) error {
 		}
 	case "naive":
 		return mihomoConfig.ValidateNaiveListenerConfig(cfg)
+	case "tsubasa":
+		return mihomoConfig.ValidateTsubasaListenerConfig(cfg)
 	}
 	return nil
 }

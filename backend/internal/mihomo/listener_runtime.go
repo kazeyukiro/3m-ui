@@ -61,7 +61,7 @@ func runtimeListeners(content string) ([]runtimeListener, error) {
 func (l runtimeListener) endpoints() ([]RuntimeEndpoint, error) {
 	networks := []string{"tcp"}
 	switch l.Type {
-	case "hysteria2", "tuic", "shadowquic":
+	case "hysteria2", "tuic", "shadowquic", "tsubasa":
 		networks = []string{"udp"}
 	case "mieru":
 		if strings.EqualFold(l.Transport, "UDP") {

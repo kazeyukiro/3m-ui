@@ -108,7 +108,7 @@ const TLSMIRROR_PROTOCOLS = new Set(['vmess']);
 /** Protocols that support allow-insecure (plain TLS offload behind nginx/caddy). */
 const ALLOW_INSECURE_PROTOCOLS = new Set(['vmess', 'vless', 'trojan', 'anytls']);
 /** Protocols with a fixed native transport that show an explanatory hint instead of transport toggles. */
-const FIXED_TRANSPORT_HINT_PROTOCOLS = new Set(['tuic', 'tuic-v4', 'tuic-v5', 'shadowquic', 'anytls', 'http', 'socks']);
+const FIXED_TRANSPORT_HINT_PROTOCOLS = new Set(['tuic', 'tuic-v4', 'tuic-v5', 'shadowquic', 'anytls', 'http', 'socks', 'tsubasa']);
 
 /**
  * Single source of truth for which inbound form tabs have real content for a
@@ -513,6 +513,7 @@ const FORM_OWNED_KEYS = new Set([
   'reality-config', 'users', 'simple-obfs', 'shadow-tls', 'res-tls', 'jls-config', 'tlsmirror-config', 'mux-option',
   'kcp-tun', 'xhttp-config', 'mkcp-config', 'mekya-config', 'obfs-opts', 'jls-upstream', 'realm-opts',
   'network', 'bbr-profile', 'quic-versions', 'cwnd', 'max-datagram-frame-size', 'recv-window-conn', 'recv-window', 'disable-mtu-discovery', 'traffic-pattern', 'user-hint-is-mandatory',
+  'mtu', 'policy', 'max-rate', 'obfs-prefix', 'fec',
 ]);
 
 function cleanObj(obj: Record<string, any>): Record<string, any> | undefined {
@@ -786,6 +787,15 @@ export function formValuesToConfig(
           set('bbr-profile', values['bbr-profile']);
         }
       }
+      break;
+    }
+    case 'tsubasa': {
+      set('password', values.password);
+      set('mtu', toInt(values.mtu));
+      set('policy', values.policy);
+      set('max-rate', values['max-rate']);
+      set('obfs-prefix', values['obfs-prefix']);
+      if (typeof values.fec === 'boolean') cfg.fec = values.fec;
       break;
     }
     default:
@@ -2051,6 +2061,27 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
         />
       )}
 
+      {sec('protocol') && protocol === 'tsubasa' && (
+        <>
+          <Alert type="info" showIcon title={t('listeners.tsubasaProtocolHint', 'Tsubasa v2 Streams 是 mihomo Alpha 新增的 UDP 流传输协议（需 Alpha 6d6c306d 及以后核心）。共享密码留空时自动生成；用户映射、peers、窗口与纠错等全部字段可在高级 JSON 中配置。')} />
+          <Form.Item name="password" label={t('listeners.tsubasaSharedPassword', '共享密码')} tooltip={fieldTip(t, 'listeners.tsubasaSharedPasswordHint')}>
+            <Input.Password />
+          </Form.Item>
+          <Form.Item name="mtu" label={t('listeners.tsubasaMtu', 'MTU')} tooltip={fieldTip(t, 'listeners.tsubasaMtuHint')}>
+            <InputNumber min={508} max={65507} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="policy" label={t('listeners.tsubasaPolicy', '数据报策略')} tooltip={fieldTip(t, 'listeners.tsubasaPolicyHint')}>
+            <Select allowClear options={['auto', 'padup', 'split'].map((v) => ({ value: v, label: v }))} />
+          </Form.Item>
+          <Form.Item name="max-rate" label={t('listeners.tsubasaMaxRate', '发送速率上限')} tooltip={fieldTip(t, 'listeners.tsubasaMaxRateHint')}>
+            <Input placeholder="100M" />
+          </Form.Item>
+          <Form.Item name="obfs-prefix" label={t('listeners.tsubasaObfsPrefix', '混淆前缀')} tooltip={fieldTip(t, 'listeners.tsubasaObfsPrefixHint')}>
+            <Select allowClear options={['none', 'tls'].map((v) => ({ value: v, label: v }))} />
+          </Form.Item>
+        </>
+      )}
+
       {/* TrustTunnel network + QUIC parameters — Transport tab */}
       {sec('stream') && protocol === 'trusttunnel' && (
         <>
@@ -2134,9 +2165,18 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                     ? t('listeners.anytlsTransportHint', 'AnyTLS 入站直接运行于 TLS 之上的自有流协议，不提供 WebSocket / gRPC / XHTTP 传输层切换。padding-scheme 在「协议」页签配置，TLS 证书与外层伪装在「安全」页签配置。')
                     : protocol === 'http'
                       ? t('listeners.httpTransportHint', 'HTTP 入站直接提供标准 HTTP 代理服务（TCP，可在「安全」页签配置证书升级为 HTTPS），不支持 WS / gRPC / XHTTP 隧道传输层。')
-                      : t('listeners.socksTransportHint', 'SOCKS 入站提供标准 SOCKS5 代理（TCP 连接代理；UDP associate 开关在「基础」页签），可选 TLS 证书在「安全」页签配置，不支持 WS / gRPC / XHTTP 隧道传输层。')
+                      : protocol === 'tsubasa'
+                        ? t('listeners.tsubasaTransportHint', 'Tsubasa v2 Streams 使用固定 UDP 流传输（需 mihomo Alpha 核心），同一端口承载 Streams TCP 与 UDP，并自动识别普通 UDP、obfs 与 QUIC 外观，不支持 WS / gRPC / XHTTP。共享密码与传输参数在「协议」页签配置，UDP 纠错开关在「传输」页签配置。')
+                        : t('listeners.socksTransportHint', 'SOCKS 入站提供标准 SOCKS5 代理（TCP 连接代理；UDP associate 开关在「基础」页签），可选 TLS 证书在「安全」页签配置，不支持 WS / gRPC / XHTTP 隧道传输层。')
             }
           />
+          {protocol === 'tsubasa' && (
+            <div style={{ marginTop: 12 }}>
+              <Form.Item name="fec" label={t('listeners.tsubasaFec', 'UDP FEC')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.tsubasaFecHint')}>
+                <Switch />
+              </Form.Item>
+            </div>
+          )}
         </>
       )}
 

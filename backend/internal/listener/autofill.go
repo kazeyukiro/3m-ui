@@ -45,6 +45,15 @@ func AutofillListenerDefaults(l *models.Listener) error {
 	case "hysteria2", "anytls", "mieru":
 		// map form users (username -> password)
 		autofillUsersMap(cfg)
+	case "tsubasa":
+		// Tsubasa accepts a shared password or a username->password users map.
+		// Keep whatever the operator configured; only mint a shared secret when
+		// neither form is present so a freshly created listener is usable.
+		if _, hasUsers := cfg["users"]; hasUsers {
+			autofillUsersMap(cfg)
+		} else if pw, _ := cfg["password"].(string); strings.TrimSpace(pw) == "" {
+			cfg["password"] = randomPassword(32)
+		}
 	case "trojan", "trusttunnel", "naive":
 		// array form users [{username, password}]
 		autofillUsersArray(cfg)

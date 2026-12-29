@@ -333,6 +333,75 @@ func naiveNetworkList(raw interface{}) []string {
 	return out
 }
 
+// TsubasaCompiler emits a Tsubasa v2 Streams inbound listener.
+// Docs (MetaCubeX/mihomo Alpha 6d6c306d):
+//   https://kazeyukiro.github.io/MetaDocs-preview/config/inbound/listeners/tsubasa/
+type TsubasaCompiler struct{}
+
+func (TsubasaCompiler) Kind() string                   { return "tsubasa" }
+func (TsubasaCompiler) Capability() ProtocolCapability { return tsubasaCapability() }
+
+func tsubasaCapability() ProtocolCapability {
+	return ProtocolCapability{
+		Kind:  "tsubasa",
+		Label: "Tsubasa",
+		Fields: []FieldCapability{
+			{Path: "password", Label: "Shared Password", Type: FieldSecret, Description: "Shared secret when users/peers are not used."},
+			{Path: "users", Label: "Users", Type: FieldText, Description: "Map of username to password."},
+			{Path: "refuse", Label: "Refuse", Type: FieldText, Advanced: true, Description: "Map of username to refusal reason."},
+			{Path: "peers", Label: "Peers", Type: FieldText, Advanced: true, Description: "Extra credentials [{username, password, refuse}]."},
+			{Path: "mtu", Label: "MTU", Type: FieldInteger, Advanced: true, Description: "Outer UDP payload limit (508–65507, default 1452)."},
+			{Path: "idle", Label: "Idle", Type: FieldString, Advanced: true, Description: "Ordinary session idle timeout (default 2m)."},
+			{Path: "window", Label: "Window", Type: FieldString, Advanced: true, Description: "IPv4 total length range to avoid, e.g. 340-560."},
+			{Path: "policy", Label: "Policy", Type: FieldString, Advanced: true, Options: []string{"auto", "padup", "split"}},
+			{Path: "conn-window", Label: "Conn Window", Type: FieldString, Advanced: true, Description: "Total receive window (K/M/G, at least 256K)."},
+			{Path: "stream-window", Label: "Stream Window", Type: FieldString, Advanced: true},
+			{Path: "stream-send-buffer", Label: "Stream Send Buffer", Type: FieldString, Advanced: true},
+			{Path: "max-rate", Label: "Max Rate", Type: FieldString, Advanced: true, Description: "Aggregate stream send rate in bit/s (k/M/G)."},
+			{Path: "tail-repair", Label: "Tail Repair", Type: FieldBoolean, Advanced: true},
+			{Path: "reorder", Label: "Reorder", Type: FieldBoolean, Advanced: true},
+			{Path: "reorder-hold", Label: "Reorder Hold", Type: FieldString, Advanced: true},
+			{Path: "reorder-depth", Label: "Reorder Depth", Type: FieldInteger, Advanced: true},
+			{Path: "fec", Label: "FEC", Type: FieldBoolean, Advanced: true},
+			{Path: "fec-gen", Label: "FEC Gen", Type: FieldInteger, Advanced: true},
+			{Path: "fec-min", Label: "FEC Min", Type: FieldInteger, Advanced: true},
+			{Path: "fec-max", Label: "FEC Max", Type: FieldInteger, Advanced: true},
+			{Path: "fec-flush", Label: "FEC Flush", Type: FieldString, Advanced: true},
+			{Path: "fec-adapt", Label: "FEC Adapt", Type: FieldString, Advanced: true},
+			{Path: "fec-target", Label: "FEC Target", Type: FieldString, Advanced: true},
+			{Path: "harq", Label: "HARQ", Type: FieldBoolean, Advanced: true},
+			{Path: "cc", Label: "Congestion Control", Type: FieldBoolean, Advanced: true},
+			{Path: "obfs-prefix", Label: "Obfs Prefix", Type: FieldString, Advanced: true, Options: []string{"none", "tls"}},
+			{Path: "look-site", Label: "Look Site", Type: FieldString, Advanced: true, Description: "auto, none or host:port."},
+		},
+		UserFields: []FieldCapability{
+			{Path: "username", Label: "Username", Type: FieldString, Required: true},
+			{Path: "password", Label: "Password", Type: FieldSecret, Required: true},
+		},
+		Features: []string{"udp", "streams", "fec"},
+	}
+}
+func (TsubasaCompiler) Compile(in CompileInput) (map[string]interface{}, error) {
+	m := baseMap(in)
+	copyConfigPassthrough(m, in.Config, managedKeys())
+	// Tsubasa v2 Streams has no top-level udp or tls listener fields.
+	delete(m, "udp")
+	delete(m, "tls")
+	// Tsubasa uses a username->password users map; shared password stays when
+	// no panel users are bound. Once panel users are bound, remove the shared
+	// password so the bound credentials are the single source of truth.
+	users := asUsersMap(in.Config, in.Users, in.HasCredentialState)
+	if len(users) > 0 {
+		m["users"] = users
+	}
+	if len(in.Users) > 0 {
+		delete(m, "password")
+	} else if pw, _ := in.Config["password"].(string); strings.TrimSpace(pw) != "" {
+		m["password"] = pw
+	}
+	return m, nil
+}
+
 type AnyTLSCompiler struct{}
 
 func (AnyTLSCompiler) Kind() string { return "anytls" }

@@ -235,9 +235,10 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 	// ShadowQUIC / TUIC / Hysteria2 use QUIC or inherent TLS; do not emit
 	// proxy "tls: true" (not in official proxies schema and confuses clients).
 	switch protocol {
-	case "shadowsocks", "shadowquic", "mieru", "tuic", "tuic-v4", "tuic-v5", "hysteria2", "naive":
+	case "shadowsocks", "shadowquic", "mieru", "tuic", "tuic-v4", "tuic-v5", "hysteria2", "naive", "tsubasa":
 		// skip copyClientTLS (naive is inherently HTTPS/QUIC and its proxy
-		// schema has no `tls` field; it uses `protocol: https|http|quic`)
+		// schema has no `tls` field; it uses `protocol: https|http|quic`;
+		// tsubasa is an authenticated UDP transport with no TLS fields)
 	default:
 		copyClientTLS(base, opts)
 	}
@@ -712,6 +713,44 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			} {
 				copyOption(p, opts, key)
 			}
+			result = append(result, p)
+		}
+	case "tsubasa":
+		// Tsubasa v2 Streams: https://kazeyukiro.github.io/MetaDocs-preview/config/proxies/tsubasa/
+		// Only fields present in both the listener and outbound schemas are carried.
+		if len(credentials) == 0 {
+			return nil, fmt.Errorf("listener %q requires at least one active user for Tsubasa client export", l.Name)
+		}
+		for _, key := range []string{
+			"window", "policy", "conn-window", "stream-window", "stream-send-buffer",
+			"max-rate", "tail-repair", "reorder", "reorder-hold", "reorder-depth",
+			"fec-gen", "fec-min", "fec-max", "fec-flush", "fec-adapt", "fec-target",
+			"mtu", "fec", "harq", "cc",
+		} {
+			copyOption(base, opts, key)
+		}
+		// Upstream requires `obfs: true` whenever the client sets obfs-prefix.
+		// A listener obfs-prefix other than none means responses are obfuscated,
+		// so the exported outbound enables obfs with the same prefix.
+		if prefix, _ := opts["obfs-prefix"].(string); prefix != "" && prefix != "none" {
+			base["obfs"] = true
+			base["obfs-prefix"] = prefix
+		}
+		for i, cred := range credentials {
+			password := strings.TrimSpace(cred.Password)
+			if password == "" {
+				continue
+			}
+			suffix := ""
+			if len(credentials) > 1 {
+				suffix = credentialSuffix(credentials, i)
+				if suffix == "" {
+					suffix = fmt.Sprintf("%d", i+1)
+				}
+			}
+			p := makeProxy(suffix)
+			p["password"] = password
+			p["udp"] = true
 			result = append(result, p)
 		}
 	case "naive":
@@ -1859,7 +1898,7 @@ func clientSupportsUDP(protocol string) bool {
 	switch protocol {
 	case "shadowsocks", "snell", "vmess", "vless", "trojan",
 		"hysteria2", "tuic", "tuic-v4", "tuic-v5", "shadowquic",
-		"anytls", "trusttunnel", "socks":
+		"anytls", "trusttunnel", "socks", "tsubasa":
 		return true
 	default:
 		return false
@@ -1979,7 +2018,7 @@ func credentialsFromListenerConfig(protocol string, opts map[string]interface{})
 				}
 			}
 		}
-	case "anytls", "hysteria2", "mieru", "trusttunnel", "shadowquic", "trojan", "naive":
+	case "anytls", "hysteria2", "mieru", "trusttunnel", "shadowquic", "trojan", "naive", "tsubasa":
 		if users, ok := opts["users"].(map[string]interface{}); ok {
 			for name, pw := range users {
 				if s, ok := pw.(string); ok && strings.TrimSpace(s) != "" {
@@ -2002,7 +2041,7 @@ func credentialsFromListenerConfig(protocol string, opts map[string]interface{})
 				out = append(out, user.Credential{Username: u, Password: pw, UUID: uuid})
 			}
 		}
-		if protocol == "anytls" || protocol == "hysteria2" {
+		if protocol == "anytls" || protocol == "hysteria2" || protocol == "tsubasa" {
 			if v, ok := opts["password"].(string); ok && strings.TrimSpace(v) != "" && len(out) == 0 {
 				out = append(out, user.Credential{Password: strings.TrimSpace(v)})
 			}

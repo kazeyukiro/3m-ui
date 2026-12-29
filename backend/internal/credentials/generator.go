@@ -53,6 +53,12 @@ func EnsureListenerCredentials(l *models.Listener) error {
 			}
 			delete(cfg, "users")
 			cfg["token"] = []string{password}
+		case "tsubasa":
+			password, err := randomSecret(32)
+			if err != nil {
+				return fmt.Errorf("generate Tsubasa shared password: %w", err)
+			}
+			cfg["password"] = password
 		case "hysteria2", "anytls", "mieru", "tuic", "tuic-v5":
 			password, err := randomSecret(24)
 			if err != nil {
@@ -116,7 +122,7 @@ func normalizeUUIDUserRows(cfg map[string]interface{}) {
 
 func requiresUserCredentials(proto string) bool {
 	switch strings.ToLower(proto) {
-	case "vless", "vmess", "trojan", "hysteria2", "anytls", "mieru", "shadowquic", "tuic", "tuic-v4", "tuic-v5", "naive":
+	case "vless", "vmess", "trojan", "hysteria2", "anytls", "mieru", "shadowquic", "tuic", "tuic-v4", "tuic-v5", "naive", "tsubasa":
 		return true
 	default:
 		return false
@@ -128,6 +134,11 @@ func hasExportCredentials(proto string, cfg map[string]interface{}) bool {
 	if proto == "tuic-v4" {
 		return tokenNonEmpty(cfg["token"])
 	}
+	if proto == "tsubasa" {
+		if pw, _ := cfg["password"].(string); strings.TrimSpace(pw) != "" {
+			return true
+		}
+	}
 	users, ok := cfg["users"]
 	if !ok || users == nil {
 		// plain "tuic" may be v4-style token-only
@@ -137,7 +148,7 @@ func hasExportCredentials(proto string, cfg map[string]interface{}) bool {
 		return false
 	}
 	switch proto {
-	case "hysteria2", "anytls", "mieru", "tuic", "tuic-v5":
+	case "hysteria2", "anytls", "mieru", "tuic", "tuic-v5", "tsubasa":
 		m, ok := users.(map[string]interface{})
 		return ok && len(m) > 0
 	default:

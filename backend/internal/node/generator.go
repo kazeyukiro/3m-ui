@@ -127,7 +127,7 @@ func normalizeListenerUsers(protocol string, options map[string]interface{}) {
 	if !ok || len(users) == 0 {
 		return
 	}
-	if protocol == "anytls" || protocol == "hysteria2" || protocol == "mieru" || protocol == "tuic" {
+	if protocol == "anytls" || protocol == "hysteria2" || protocol == "mieru" || protocol == "tuic" || protocol == "tsubasa" {
 		m := map[string]interface{}{}
 		for _, raw := range users {
 			row, ok := raw.(map[string]interface{})
@@ -177,7 +177,7 @@ func firstNonEmpty(values ...string) string {
 
 func listenerSupportsUDP(protocol string) bool {
 	switch protocol {
-	case "shadowsocks", "snell", "vmess", "vless", "trojan", "anytls", "trusttunnel":
+	case "shadowsocks", "snell", "vmess", "vless", "trojan", "anytls", "trusttunnel", "tsubasa":
 		return true
 	default:
 		return false

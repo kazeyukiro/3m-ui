@@ -251,6 +251,23 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 			"congestion-controller", "cwnd", "bbr-profile",
 		),
 	},
+	// Tsubasa v2 Streams (MetaCubeX/mihomo Alpha, commit 6d6c306d):
+	// https://kazeyukiro.github.io/MetaDocs-preview/config/inbound/listeners/tsubasa/
+	// Fields mirror listener/inbound/tsubasa.go TsubasaOption; the inbound has no
+	// TLS certificate or top-level udp field.
+	"tsubasa": {
+		Protocol: "tsubasa",
+		Fields: listenerFields(
+			"password", "users", "refuse", "peers",
+			"idle", "window", "policy", "conn-window", "stream-window", "stream-send-buffer",
+			"max-rate", "tail-repair", "reorder", "reorder-hold", "reorder-depth",
+			"fec-gen", "fec-min", "fec-max", "fec-flush", "fec-adapt", "fec-target",
+			"mtu", "fec", "harq", "cc", "obfs-prefix", "look-site",
+		),
+		NestedFields: listenerNested(
+			"peers.username", "peers.password", "peers.refuse",
+		),
+	},
 }
 
 func GetMihomoListenerSchema(protocol string) (ListenerSchema, bool) {

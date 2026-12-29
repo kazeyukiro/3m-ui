@@ -18,6 +18,8 @@ func validateListenerSemantics(protocol string, values map[string]interface{}) e
 		return ValidateNaiveListenerConfig(values)
 	case "sudoku":
 		return ValidateSudokuListenerConfig(values)
+	case "tsubasa":
+		return ValidateTsubasaListenerConfig(values)
 	default:
 		return nil
 	}

@@ -71,6 +71,7 @@ func DefaultCompileRegistry() Registry {
 		SudokuCompiler{},
 		TrustTunnelCompiler{},
 		NaiveCompiler{},
+		TsubasaCompiler{},
 		HTTPCompiler{},
 		SocksCompiler{},
 	)

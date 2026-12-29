@@ -20,6 +20,7 @@ var MihomoListenerProtocols = []string{
 	"sudoku",
 	"trusttunnel",
 	"naive",
+	"tsubasa",
 	"http",
 	"socks",
 }

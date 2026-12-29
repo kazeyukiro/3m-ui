@@ -73,7 +73,7 @@ var GlobalConfig *Config
 
 func IsMihomoListenerProtocol(protocol string) bool {
 	switch protocol {
-	case "shadowsocks", "snell", "vmess", "vless", "trojan", "hysteria2", "hysteria2-realm", "tuic", "shadowquic", "anytls", "mieru", "sudoku", "trusttunnel", "naive":
+	case "shadowsocks", "snell", "vmess", "vless", "trojan", "hysteria2", "hysteria2-realm", "tuic", "shadowquic", "anytls", "mieru", "sudoku", "trusttunnel", "naive", "tsubasa":
 		return true
 	default:
 		return false

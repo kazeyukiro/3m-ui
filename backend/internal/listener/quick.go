@@ -62,7 +62,7 @@ func SeedQuickConfig(protocol string) map[string]interface{} {
 
 func protocolDefaultUDP(protocol string) bool {
 	switch protocol {
-	case "shadowsocks", "snell", "hysteria2", "tuic", "tuic-v4", "tuic-v5", "shadowquic":
+	case "shadowsocks", "snell", "hysteria2", "tuic", "tuic-v4", "tuic-v5", "shadowquic", "tsubasa":
 		return true
 	default:
 		return false

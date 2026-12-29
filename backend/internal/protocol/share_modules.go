@@ -949,6 +949,47 @@ func (NaiveCompiler) BuildShare(in ShareInput) (Share, error) {
 	return Share{ClientYAML: string(raw)}, nil
 }
 
+// --- Tsubasa https://kazeyukiro.github.io/MetaDocs-preview/config/proxies/tsubasa/ ---
+// Tsubasa has no standard share URI; clients import the Mihomo YAML proxy block.
+func (TsubasaCompiler) BuildShare(in ShareInput) (Share, error) {
+	host, port, err := shareHostPort(in.Node, "")
+	if err != nil {
+		return Share{}, err
+	}
+	cfg := in.Node.Generic
+	if cfg == nil {
+		cfg = map[string]interface{}{}
+	}
+	password := strings.TrimSpace(in.User.Password)
+	if password == "" {
+		password, _ = cfg["password"].(string)
+		password = strings.TrimSpace(password)
+	}
+	if password == "" {
+		return Share{}, fmt.Errorf("tsubasa share requires a password")
+	}
+	extra := map[string]interface{}{"password": password, "udp": true}
+	for _, key := range []string{
+		"window", "policy", "conn-window", "stream-window", "stream-send-buffer",
+		"max-rate", "tail-repair", "reorder", "reorder-hold", "reorder-depth",
+		"fec-gen", "fec-min", "fec-max", "fec-flush", "fec-adapt", "fec-target",
+		"mtu", "fec", "harq", "cc",
+	} {
+		if v, exists := cfg[key]; exists && v != nil {
+			extra[key] = v
+		}
+	}
+	if prefix, _ := cfg["obfs-prefix"].(string); prefix != "" && prefix != "none" {
+		extra["obfs"] = true
+		extra["obfs-prefix"] = prefix
+	}
+	yamlOut, err := clientYAMLProxy("tsubasa", host, port, in, extra)
+	if err != nil {
+		return Share{}, err
+	}
+	return Share{ClientYAML: yamlOut}, nil
+}
+
 // --- TUIC (inbound type is always "tuic"; v4=token, v5=uuid+password) ---
 // Docs: https://wiki.metacubex.one/config/proxies/tuic/
 //       https://wiki.metacubex.one/config/inbound/listeners/tuic-v4/
