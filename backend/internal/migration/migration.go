@@ -1,6 +1,7 @@
 package migration
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -32,6 +33,11 @@ func DetectBytes(raw []byte) (Source, error) {
 		return SourceUnknown, err
 	}
 	defer cleanup()
+	return DetectDatabase(db)
+}
+
+// DetectDatabase fingerprints an already isolated, read-only snapshot.
+func DetectDatabase(db *sql.DB) (Source, error) {
 	sch, err := readSchema(db)
 	if err != nil {
 		return SourceUnknown, err

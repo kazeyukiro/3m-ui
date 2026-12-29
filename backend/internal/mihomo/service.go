@@ -99,6 +99,16 @@ func (s *Service) GetStatus() (*StatusResponse, error) {
 	return s.pm.Status()
 }
 
+// ActiveConfig returns the committed disk file, never a candidate under validation.
+func (s *Service) ActiveConfig() (string, error) {
+	if s == nil || s.cm == nil {
+		return "", fmt.Errorf("mihomo service not initialized")
+	}
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	return s.cm.ReadConfig()
+}
+
 func (s *Service) SaveConfig(content string) error {
 	if s == nil || s.cm == nil {
 		return fmt.Errorf("mihomo service not initialized")
@@ -134,9 +144,7 @@ func (s *Service) SaveConfig(content string) error {
 	return nil
 }
 
-// ApplyConfig validates and activates a candidate configuration. Before the
-// live file is changed, the current file is copied to <config>.bak. If
-// validation or start/restart fails, the previous configuration is restored.
+// ApplyConfig rotates the rollback point only after a distinct config is active.
 func (s *Service) ApplyConfig(content string) error {
 	if s == nil || s.cm == nil {
 		return fmt.Errorf("mihomo service not initialized")
@@ -146,57 +154,70 @@ func (s *Service) ApplyConfig(content string) error {
 	}
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
+	return s.applyConfigLocked(content)
+}
+
+func (s *Service) applyConfigLocked(content string) error {
 	if err := s.coreMutationAllowed(); err != nil {
 		return err
 	}
 	old, readErr := s.cm.ReadConfig()
-	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) && !os.IsNotExist(readErr) {
+	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
 		return fmt.Errorf("read current Mihomo config: %w", readErr)
 	}
-	if readErr == nil {
-		if err := os.WriteFile(s.cm.configPath+".bak", []byte(old), 0600); err != nil {
-			return fmt.Errorf("backup Mihomo config: %w", err)
+	changed := readErr != nil || content != old
+	var previous string
+	if changed && readErr == nil {
+		var err error
+		previous, err = s.cm.stage(old)
+		if err != nil {
+			return fmt.Errorf("stage previous Mihomo config: %w", err)
 		}
-	}
-	if err := s.cm.SaveConfig(content); err != nil {
-		return err
-	}
-	if s.pm == nil {
-		return nil
-	}
-	wasRunning := s.pm.IsRunning()
-	if err := s.pm.ValidateConfig(); err != nil {
-		if readErr == nil {
-			_ = s.cm.SaveConfig(old)
-		} else {
-			_ = os.Remove(s.cm.configPath)
-		}
-		return fmt.Errorf("validate Mihomo configuration: %w", err)
-	}
-	if !wasRunning {
-		if err := s.startAndCheckListeners(content, false); err != nil {
-			_ = s.pm.Stop()
-			if readErr == nil {
-				if restoreErr := s.cm.SaveConfig(old); restoreErr != nil {
-					return fmt.Errorf("start Mihomo: %v; restore previous config: %w", err, restoreErr)
-				}
-			} else {
-				_ = os.Remove(s.cm.configPath)
+		defer func() {
+			if previous != "" {
+				_ = os.Remove(previous)
 			}
-			return fmt.Errorf("start Mihomo: %w", err)
-		}
-		return nil
+		}()
 	}
-	if err := s.startAndCheckListeners(content, true); err != nil {
-		if readErr == nil {
-			if restoreErr := s.cm.SaveConfig(old); restoreErr != nil {
-				return fmt.Errorf("apply Mihomo configuration: %v; restore previous config: %w", err, restoreErr)
+	if changed {
+		if err := s.cm.SaveConfig(content); err != nil {
+			return err
+		}
+	}
+	wasRunning := s.pm != nil && s.pm.IsRunning()
+	undo := func(cause error, activated bool) error {
+		if activated && (!wasRunning || readErr != nil) {
+			cause = errors.Join(cause, s.pm.Stop())
+		}
+		if previous != "" {
+			if err := os.Rename(previous, s.cm.configPath); err != nil {
+				recoveryPath := previous
+				previous = "" // keep the staged copy for manual recovery
+				return errors.Join(cause, fmt.Errorf("restore previous config from %s: %w", recoveryPath, err))
 			}
-			if restartErr := s.pm.Restart(); restartErr != nil {
-				return fmt.Errorf("apply Mihomo configuration: %v; restored previous config but restart also failed: %w", err, restartErr)
+		} else if readErr != nil {
+			cause = errors.Join(cause, os.Remove(s.cm.configPath))
+		}
+		if activated && wasRunning && readErr == nil {
+			if err := s.startAndCheckListeners(old, true); err != nil {
+				return errors.Join(cause, fmt.Errorf("restart previous configuration: %w", err))
 			}
 		}
-		return fmt.Errorf("apply Mihomo configuration: %w", err)
+		return cause
+	}
+	if s.pm != nil {
+		if err := s.pm.ValidateConfig(); err != nil {
+			return undo(fmt.Errorf("validate Mihomo configuration: %w", err), false)
+		}
+		// An identical file may have been saved without starting the core.
+		if err := s.startAndCheckListeners(content, wasRunning); err != nil {
+			return undo(fmt.Errorf("apply Mihomo configuration: %w", err), true)
+		}
+	}
+	if previous != "" {
+		if err := os.Rename(previous, s.cm.configPath+".bak"); err != nil {
+			return undo(fmt.Errorf("commit Mihomo config backup: %w", err), s.pm != nil)
+		}
 	}
 	return nil
 }
@@ -218,11 +239,16 @@ func (s *Service) RollbackConfig() error {
 	if s == nil || s.cm == nil {
 		return fmt.Errorf("mihomo service not initialized")
 	}
+	if err := s.coreMutationAllowed(); err != nil {
+		return err
+	}
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
 	backup, err := os.ReadFile(s.cm.configPath + ".bak")
 	if err != nil {
 		return fmt.Errorf("read Mihomo config backup: %w", err)
 	}
-	return s.ApplyConfig(string(backup))
+	return s.applyConfigLocked(string(backup))
 }
 
 func (s *Service) GetLogs() ([]LogResponse, error) {

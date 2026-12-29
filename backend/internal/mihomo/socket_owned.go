@@ -48,6 +48,9 @@ func ownedConnections(ctx context.Context, pid int) ([]runtimeConnection, error)
 		if conn.inode <= 1<<32-1 {
 			conn.ipv6Only, conn.familyKnown = families[conn.Type][uint32(conn.inode)]
 		}
+		if !conn.familyKnown && pid == os.Getpid() {
+			conn.ipv6Only, conn.familyKnown = localIPv6Only(conn.Fd, conn.inode)
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

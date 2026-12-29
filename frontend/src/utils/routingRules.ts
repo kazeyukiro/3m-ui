@@ -1,4 +1,5 @@
 /** Structured Mihomo routing rules helpers. */
+import type { RuleProvider, ServerRoutingConfig } from '../api/routing';
 
 export type RuleRow = {
   key: string;
@@ -119,9 +120,7 @@ export function parseRuleLine(line: string): RuleRow {
 }
 
 export function serializeRule(row: RuleRow): string {
-  if (row.raw && row.raw.trim()) {
-    return row.raw.trim();
-  }
+  if (row.raw !== undefined) return row.raw.trim();
   const type = (row.type || 'MATCH').toUpperCase();
   const target = (row.target || 'DIRECT').trim() || 'DIRECT';
   if (type === 'MATCH') {
@@ -153,12 +152,46 @@ export function serializeRules(rows: RuleRow[]): string[] {
   return rows.map(serializeRule).filter((s) => s.length > 0);
 }
 
+function isMatch(row: RuleRow): boolean {
+  return row.raw !== undefined ? /^MATCH\s*,/i.test(row.raw.trim()) : row.type.toUpperCase() === 'MATCH';
+}
+
+/** Keep the original catch-all last, even in a brand-new one-rule editor. */
+export function insertRules(existing: RuleRow[], incoming: RuleRow[]): RuleRow[] {
+  const all = [...existing, ...incoming];
+  return [...all.filter(row => !isMatch(row)), ...all.filter(isMatch)];
+}
+
+/** Only update fields the editor actually changed since the most recent successful read. */
+export function serverRoutingChanges(
+  base: ServerRoutingConfig, rows: RuleRow[], domains: string, global: boolean, providers: RuleProvider[],
+): Partial<Omit<ServerRoutingConfig, 'proxies'>> {
+  const patch: Partial<Omit<ServerRoutingConfig, 'proxies'>> = {};
+  // The backend re-expands managed rules when warpDomains changes.
+  const customRules = (rules: RuleRow[]) => serializeRules(rules).filter(line => !isManagedWarpDomainRule(line));
+  const current = customRules(rows);
+  const original = customRules(parseRulesText(base.rules.join('\n')));
+  if (JSON.stringify(current) !== JSON.stringify(original)) patch.rules = current;
+  if (domains !== (base.warpDomains || []).join('\n')) patch.warpDomains = warpDomainLines(domains);
+  if (global !== !!base.warpGlobal) patch.warpGlobal = global;
+  if (JSON.stringify(providers) !== JSON.stringify(base.ruleProviders || [])) patch.ruleProviders = providers;
+  return patch;
+}
+
 export type RuleIssue = { index: number; message: string; key: string; recommended?: boolean };
 
 export function validateRules(rows: RuleRow[]): RuleIssue[] {
   const issues: RuleIssue[] = [];
   rows.forEach((row, index) => {
-    if (row.raw) return;
+    if (isMatch(row) && index !== rows.length - 1) {
+      issues.push({ index, message: 'Only one MATCH is allowed, at the end', key: 'routing.matchLast' });
+    }
+    if (row.raw !== undefined) {
+      if (!row.raw.trim() || /[\r\n]/.test(row.raw.trim())) {
+        issues.push({ index, message: 'Enter one rule per row', key: 'routing.singleRule' });
+      }
+      return;
+    }
     const type = (row.type || '').toUpperCase();
     if (!type) {
       issues.push({ index, message: 'missing type', key: 'routing.missingType' });
@@ -173,8 +206,7 @@ export function validateRules(rows: RuleRow[]): RuleIssue[] {
   });
   if (rows.length) {
     const last = rows[rows.length - 1];
-    const lastType = (last.raw ? last.raw.split(',')[0] : last.type || '').toUpperCase();
-    if (lastType !== 'MATCH') {
+    if (!isMatch(last)) {
       issues.push({ index: rows.length - 1, message: 'last rule should be MATCH (recommended)', key: 'routing.ruleWarnMatch', recommended: true });
     }
   }
@@ -338,12 +370,16 @@ export function applyTemplate(
   }
 }
 
+function warpDomainLines(text: string): string[] {
+  // Full Mihomo domain rules contain commas. Only split a plain domain list.
+  return text.split(/\r?\n/).flatMap(line =>
+    /^\s*(?:DOMAIN|DOMAIN-SUFFIX|DOMAIN-KEYWORD|GEOSITE),/i.test(line) ? [line] : line.split(/[,，]/)
+  ).map(s => s.trim()).filter(Boolean);
+}
+
 /** Expand WARP domain list lines to Mihomo rule strings (target WARP). */
 export function expandWarpDomainLines(text: string): string[] {
-  const lines = String(text || '')
-    .split(/[\n,，]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const lines = warpDomainLines(text);
   const out: string[] = [];
   for (const value of lines) {
     const upper = value.toUpperCase();

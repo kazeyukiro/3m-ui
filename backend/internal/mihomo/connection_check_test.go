@@ -311,6 +311,7 @@ func TestRealMihomoLocalConnectionCheck(t *testing.T) {
 	if binary == "" {
 		t.Skip("set MIHOMO_TEST_BINARY for isolated real-core tests")
 	}
+	t.Cleanup(AllowBinaryPathPrefixForTesting(filepath.Dir(binary)))
 	var requests atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -352,6 +353,10 @@ func TestRealMihomoLocalConnectionCheck(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = pm.Stop() })
+			// The process may be running before the test listener is bound.
+			if err := (&Service{pm: pm}).waitForListeners(string(raw)); err != nil {
+				t.Fatal(err)
+			}
 			before, _ := os.ReadFile(path)
 			for _, good := range []bool{true, false} {
 				check := ConnectionCheck{}

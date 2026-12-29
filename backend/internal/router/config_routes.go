@@ -14,6 +14,19 @@ func registerConfigRoutes(api *gin.RouterGroup, d Deps, cfg *config.Config) {
 	db := resolveDB(d)
 	group := api.Group("/config")
 
+	group.GET("/sync-status", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, d.userService().CredentialsSyncStatus())
+	})
+	group.POST("/sync-retry", func(c *gin.Context) {
+		svc := d.userService()
+		if svc == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "user service unavailable"})
+			return
+		}
+		svc.RetryCredentialsSync()
+		c.JSON(http.StatusAccepted, svc.CredentialsSyncStatus())
+	})
 	group.GET("/proxies", func(c *gin.Context) {
 		visual, err := mihomoConfig.GetVisualConfig(db)
 		if err != nil {
@@ -114,6 +127,21 @@ func registerConfigRoutes(api *gin.RouterGroup, d Deps, cfg *config.Config) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "message": "Visual configuration saved"})
 	})
 	group.GET("", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		switch c.Query("source") {
+		case "active":
+			yamlStr, err := d.mihomoService().ActiveConfig()
+			if err != nil {
+				c.JSON(http.StatusServiceUnavailable, gin.H{"error": "cannot read active configuration"})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"config": yamlStr})
+			return
+		case "", "generated":
+		default:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "unknown configuration source"})
+			return
+		}
 		engine := mihomoConfig.NewConfigEngine(db)
 		yamlStr, err := engine.GenerateFinalConfig()
 		if err != nil {
@@ -166,9 +194,12 @@ func registerConfigRoutes(api *gin.RouterGroup, d Deps, cfg *config.Config) {
 		var req struct {
 			Config string `json:"config"`
 		}
-		_ = c.ShouldBindJSON(&req)
-		yamlStr := strings.TrimSpace(req.Config)
-		if yamlStr == "" {
+		if c.Request.ContentLength != 0 && c.ShouldBindJSON(&req) != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid configuration request"})
+			return
+		}
+		yamlStr := req.Config
+		if strings.TrimSpace(yamlStr) == "" {
 			engine := mihomoConfig.NewConfigEngine(db)
 			var err error
 			yamlStr, err = engine.GenerateFinalConfig()

@@ -1,26 +1,9 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import test from 'node:test';
-import vm from 'node:vm';
-import ts from 'typescript';
-
-const require = createRequire(import.meta.url);
-const source = fs.readFileSync(new URL('./routingRules.ts', import.meta.url), 'utf8');
-const javascript = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true },
-}).outputText;
-
-function load() {
-  const module = { exports: {} };
-  vm.runInNewContext(
-    `${javascript}\nmodule.exports = { parseRuleLine, serializeRule, parseRulesText, serializeRules, PARAM_RULE_TYPES: exports.PARAM_RULE_TYPES, COMMA_PAYLOAD_TYPES: exports.COMMA_PAYLOAD_TYPES };`,
-    { module, exports: module.exports, require },
-  );
-  return module.exports;
-}
-
-const { parseRuleLine, serializeRule, parseRulesText, serializeRules } = load();
+import {
+  emptyRule, insertRules, parseRuleLine, parseRulesText,
+  serializeRule, serializeRules, serverRoutingChanges, validateRules,
+} from './routingRules.ts';
 
 test('comma-payload rule types round-trip as raw lines (never mangled)', () => {
   const lines = [
@@ -81,11 +64,48 @@ test('parseRulesText/serializeRules preserve an imported batch', () => {
   ].join('\n');
   const rows = parseRulesText(text);
   assert.equal(rows.length, 3);
-  // Spread into this realm: values created inside the vm context carry a
-  // different Array prototype and fail strict deepEqual on that alone.
   assert.deepEqual([...serializeRules(rows)], [
     'DOMAIN-SUFFIX,example.com,PROXY',
     'AND,((DOMAIN,a.com),(NETWORK,UDP)),DIRECT',
     'GEOIP,CN,DIRECT,no-resolve',
   ]);
+});
+
+test('new rules and imports precede a single catch-all, including on first use', () => {
+  const base = parseRulesText('MATCH,DIRECT');
+  const manual = emptyRule({ payload: 'example.org' });
+  const rows = insertRules(base, [manual]);
+  assert.deepEqual([...serializeRules(rows)], ['DOMAIN-SUFFIX,example.org,DIRECT', 'MATCH,DIRECT']);
+  assert.deepEqual([...serializeRules(insertRules(base, parseRulesText('DOMAIN,x.com,REJECT')))],
+    ['DOMAIN,x.com,REJECT', 'MATCH,DIRECT']);
+  for (const invalid of [[...base, manual], insertRules(base, parseRulesText('MATCH,PROXY'))]) {
+    assert.ok(validateRules(invalid).some(issue => issue.key === 'routing.matchLast' && !issue.recommended));
+  }
+});
+
+test('an empty advanced rule remains raw until the editor gets a valid replacement', () => {
+  const row = parseRuleLine('AND,((DOMAIN,x.com),(NETWORK,TCP)),DIRECT');
+  row.raw = '';
+  assert.equal(serializeRule(row), '');
+  assert.ok(validateRules([row]).some(issue => !issue.recommended));
+  row.raw = 'AND,((DOMAIN,x.com),(NETWORK,TCP)),REJECT';
+  assert.equal(serializeRule(row), row.raw);
+});
+
+test('server edits send just the changed fields, including explicit false and empty lists', () => {
+  const provider = { name: 'sample', type: 'file', behavior: 'domain' };
+  const base = { rules: ['MATCH,DIRECT'], warpGlobal: true, warpDomains: [], ruleProviders: [provider] };
+  const rows = parseRulesText('MATCH,DIRECT');
+  assert.deepEqual(serverRoutingChanges(base, rows, '', true, [provider]), {});
+  assert.deepEqual(serverRoutingChanges(base, rows, '', false, []), { warpGlobal: false, ruleProviders: [] });
+  const domains = parseRulesText('DOMAIN-SUFFIX,example.com,WARP\nMATCH,DIRECT');
+  assert.deepEqual(serverRoutingChanges(base, domains, 'example.com', true, [provider]), { warpDomains: ['example.com'] });
+  const fullRule = 'DOMAIN-SUFFIX,example.com,WARP';
+  const withDomains = { ...base, warpDomains: [fullRule], rules: [fullRule, ...base.rules] };
+  assert.deepEqual(serverRoutingChanges(withDomains, domains, fullRule, false, [provider]), { warpGlobal: false });
+  assert.deepEqual(serverRoutingChanges(withDomains, domains, fullRule + '\na.example,b.example', true, [provider]),
+    { warpDomains: [fullRule, 'a.example', 'b.example'] });
+  const next = insertRules(rows, [parseRuleLine('DOMAIN,x.com,REJECT')]);
+  assert.deepEqual(serverRoutingChanges(base, next, '', true, [provider]),
+    { rules: ['DOMAIN,x.com,REJECT', 'MATCH,DIRECT'] });
 });

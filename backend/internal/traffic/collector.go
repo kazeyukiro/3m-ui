@@ -3,6 +3,7 @@ package traffic
 import (
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -88,15 +89,17 @@ type connSample struct {
 // userDelta is one tick's billable upload/download growth for a proxy user.
 type userDelta struct {
 	up, down int64
+	epoch    int64
 }
 
 type nodeKey struct {
 	uid, lid uint
+	epoch    int64
 }
 
 type nodeDeltaAccum struct {
 	up, down int64
-	mult     float64
+	billed   userDelta
 }
 
 // NewCollector builds a Collector. baseURL/secret should point at Mihomo's
@@ -141,6 +144,13 @@ func (c *Collector) CollectOnce() error {
 // the database; FlushPending persists accumulated deltas.
 func (c *Collector) SampleOnce() error {
 	tickStart := time.Now()
+	// Capture the cycle before polling. A reset while Mihomo is returning
+	// the snapshot must also invalidate that in-flight sample.
+	idToName, identities, err := c.loadUserIdentities()
+	if err != nil {
+		return fmt.Errorf("load proxy user identities: %w", err)
+	}
+
 	connResp, connErr := c.client.Connections()
 	if connErr != nil {
 		clearOnline := false
@@ -185,11 +195,6 @@ func (c *Collector) SampleOnce() error {
 		return fmt.Errorf("load listener users: %w", err)
 	}
 	userListeners := invertListenerUsers(listenerUsers)
-	idToName, inboundKeyToID, err := c.loadUserIdentities()
-	if err != nil {
-		return fmt.Errorf("load proxy user identities: %w", err)
-	}
-
 	nextPrev := make(map[string]connSample, len(connResp.Connections))
 	views := make([]ConnectionView, 0, len(connResp.Connections))
 
@@ -275,13 +280,14 @@ func (c *Collector) SampleOnce() error {
 
 		// Attribution (order of confidence):
 		//  1) inboundUser → ProxyUser (UUID / username)
-		//  2) single-user listener fallback
+		//  2) only if the identity is absent: single-user listener fallback
 		//  3) if user known but node missing: sole bound listener for that user
-		//  4) if node known but user missing already handled in (2)
 		var proxyUserID *uint
-		if uid, ok := resolveProxyUser(inboundKeyToID, inboundUser); ok {
-			proxyUserID = &uid
-		} else if listenerID != nil {
+		if uid, ok := resolveProxyUser(identities, inboundUser); ok {
+			if listenerID == nil || slices.Contains(userListeners[uid], *listenerID) {
+				proxyUserID = &uid
+			}
+		} else if listenerID != nil && strings.TrimSpace(inboundUser) == "" {
 			if uid, ok := soleUserForListener(listenerUsers, *listenerID); ok {
 				proxyUserID = &uid
 			}
@@ -297,26 +303,31 @@ func (c *Collector) SampleOnce() error {
 				view.ListenerID = listenerID
 			}
 		}
-		// If both known, prefer counting on that node even when inboundName was fuzzy.
 
 		if proxyUserID != nil {
 			view.ProxyUserID = proxyUserID
 			view.Username = idToName[*proxyUserID]
+			epoch := identities.epochs[*proxyUserID]
 			mult := 1.0
 			if listenerID != nil {
 				if m, ok := listenerMult[*listenerID]; ok {
 					mult = m
 				}
-				nk := nodeKey{uid: *proxyUserID, lid: *listenerID}
+			}
+			up, down := billable(deltaUp, mult), billable(deltaDown, mult)
+			if listenerID != nil {
+				nk := nodeKey{uid: *proxyUserID, lid: *listenerID, epoch: epoch}
 				nd := tickNodes[nk]
 				nd.up += deltaUp
 				nd.down += deltaDown
-				nd.mult = mult
+				nd.billed.up += up
+				nd.billed.down += down
 				tickNodes[nk] = nd
 			}
 			d := userDeltas[*proxyUserID]
-			d.up += billable(deltaUp, mult)
-			d.down += billable(deltaDown, mult)
+			d.epoch = epoch
+			d.up += up
+			d.down += down
 			userDeltas[*proxyUserID] = d
 			tickActive[*proxyUserID] = struct{}{}
 			if !seenUser[*proxyUserID] {
@@ -363,10 +374,7 @@ func (c *Collector) SampleOnce() error {
 		c.rateActive = make(map[uint]struct{})
 	}
 	for uid, d := range userDeltas {
-		cur := c.pendingUser[uid]
-		cur.up += d.up
-		cur.down += d.down
-		c.pendingUser[uid] = cur
+		c.mergeUserDelta(uid, d)
 
 		rc := c.rateUser[uid]
 		rc.up += d.up
@@ -380,7 +388,8 @@ func (c *Collector) SampleOnce() error {
 		cur := c.pendingNodes[nk]
 		cur.up += nd.up
 		cur.down += nd.down
-		cur.mult = nd.mult
+		cur.billed.up += nd.billed.up
+		cur.billed.down += nd.billed.down
 		c.pendingNodes[nk] = cur
 	}
 	for uid := range tickActive {
@@ -430,38 +439,24 @@ func (c *Collector) FlushPending() error {
 
 	nodesByUser := make(map[uint][]NodeDelta)
 	for nk, nd := range pendingNodes {
-		if nd.up == 0 && nd.down == 0 {
+		if nk.epoch != pendingUser[nk.uid].epoch || (nd.up == 0 && nd.down == 0) {
 			continue
 		}
-		mult := 1.0
-		if nd.mult > 0 {
-			mult = nd.mult
-		}
 		nodesByUser[nk.uid] = append(nodesByUser[nk.uid], NodeDelta{
-			ListenerID: nk.lid, Up: nd.up, Down: nd.down, Multiplier: mult,
+			ListenerID: nk.lid, Up: nd.up, Down: nd.down, billed: &nd.billed,
 		})
 	}
 
 	for uid, d := range pendingUser {
 		parts := nodesByUser[uid]
-		delete(nodesByUser, uid)
 		if d.up == 0 && d.down == 0 && len(parts) == 0 {
 			continue
 		}
-		if err := c.userSvc.AddSampleDetailed(uid, d.up, d.down, parts, true); err != nil {
+		if err := c.userSvc.addSampleDetailed(uid, d.up, d.down, parts, true, &d.epoch); err != nil {
 			log.Printf("traffic: record sample for user %d failed: %v", uid, err)
 			c.requeueUser(uid, d, parts)
 		}
 	}
-	// Defensive: node parts normally share a user entry above, but flush any
-	// leftover keys so no raw byte growth is silently dropped.
-	for uid, parts := range nodesByUser {
-		if err := c.userSvc.AddSampleDetailed(uid, 0, 0, parts, true); err != nil {
-			log.Printf("traffic: record node sample for user %d failed: %v", uid, err)
-			c.requeueUser(uid, userDelta{}, parts)
-		}
-	}
-
 	activeUserIDs := make([]uint, 0, len(pendingActive))
 	for uid := range pendingActive {
 		activeUserIDs = append(activeUserIDs, uid)
@@ -473,13 +468,30 @@ func (c *Collector) FlushPending() error {
 	}
 	if c.db != nil {
 		for _, uid := range activeUserIDs {
-			user.TouchFirstUse(c.db, uid)
+			if err := user.TouchFirstUse(c.db, uid); err != nil && err != gorm.ErrRecordNotFound {
+				log.Printf("traffic: first use for user %d failed: %v", uid, err)
+			}
 		}
 	}
 	if err := c.userSvc.MarkOffline(activeUserIDs); err != nil {
 		return fmt.Errorf("update online status: %w", err)
 	}
 	return nil
+}
+
+// mergeUserDelta runs under c.mu. Never mix pending byte counts from
+// different cycles, even if a failed earlier flush races a fresh sample.
+func (c *Collector) mergeUserDelta(uid uint, d userDelta) bool {
+	cur := c.pendingUser[uid]
+	if cur.epoch > d.epoch {
+		return false
+	}
+	if cur.epoch == d.epoch {
+		d.up += cur.up
+		d.down += cur.down
+	}
+	c.pendingUser[uid] = d
+	return true
 }
 
 func (c *Collector) requeueUser(uid uint, d userDelta, parts []NodeDelta) {
@@ -491,19 +503,20 @@ func (c *Collector) requeueUser(uid uint, d userDelta, parts []NodeDelta) {
 	if c.pendingNodes == nil {
 		c.pendingNodes = make(map[nodeKey]nodeDeltaAccum)
 	}
-	cur := c.pendingUser[uid]
-	cur.up += d.up
-	cur.down += d.down
-	c.pendingUser[uid] = cur
+	if !c.mergeUserDelta(uid, d) {
+		return
+	}
 	for _, p := range parts {
 		if p.ListenerID == 0 {
 			continue
 		}
-		nk := nodeKey{uid: uid, lid: p.ListenerID}
+		nk := nodeKey{uid: uid, lid: p.ListenerID, epoch: d.epoch}
 		nd := c.pendingNodes[nk]
 		nd.up += p.Up
 		nd.down += p.Down
-		nd.mult = p.Multiplier
+		up, down := p.billedBytes()
+		nd.billed.up += up
+		nd.billed.down += down
 		c.pendingNodes[nk] = nd
 	}
 }
@@ -651,24 +664,39 @@ func resolveListenerID(nameToID map[string]uint, inboundName, _ string) (uint, b
 	return 0, false
 }
 
-// resolveProxyUser maps inboundUser to ProxyUser ID.
-func resolveProxyUser(inboundKeyToID map[string]uint, inboundUser string) (uint, bool) {
-	key := strings.TrimSpace(inboundUser)
+// Exact usernames must never be overwritten by a folded name. A zero ID
+// marks an ambiguous alias, including UUIDs with the same compact form.
+type userIdentityIndex struct {
+	names, folded, uuids map[string]uint
+	epochs               map[uint]int64
+}
+
+func addIdentity(m map[string]uint, key string, id uint) {
 	if key == "" {
-		return 0, false
+		return
 	}
-	if id, ok := inboundKeyToID[key]; ok {
-		return id, true
+	if prev, found := m[key]; found && prev != id {
+		m[key] = 0
+		return
 	}
+	m[key] = id
+}
+
+func resolveProxyUser(index userIdentityIndex, inboundUser string) (uint, bool) {
+	key := strings.TrimSpace(inboundUser)
 	lower := strings.ToLower(key)
-	if id, ok := inboundKeyToID[lower]; ok {
-		return id, true
+	uid, named := index.names[key]
+	uuid, byUUID := index.uuids[strings.ReplaceAll(lower, "-", "")]
+	if !named {
+		uid, named = index.folded[lower]
 	}
-	compact := strings.ReplaceAll(lower, "-", "")
-	if id, ok := inboundKeyToID[compact]; ok {
-		return id, true
+	if byUUID {
+		if named && uid != uuid {
+			return 0, false
+		}
+		return uuid, uuid != 0
 	}
-	return 0, false
+	return uid, uid != 0
 }
 
 // soleUserForListener returns the only bound user when the listener has exactly one.
@@ -717,33 +745,32 @@ func (c *Collector) loadListenerUsers() (map[uint][]uint, error) {
 	return out, nil
 }
 
-// loadUserIdentities returns id→username for display and a reverse map from
-// Mihomo inboundUser strings (panel username or UUID) → ProxyUser ID.
-func (c *Collector) loadUserIdentities() (idToName map[uint]string, inboundKeyToID map[string]uint, err error) {
+// loadUserIdentities indexes the names and UUIDs reported by Mihomo.
+func (c *Collector) loadUserIdentities() (map[uint]string, userIdentityIndex, error) {
 	var rows []struct {
-		ID       uint
-		Username string
-		UUID     string
+		ID           uint
+		Username     string
+		UUID         string
+		TrafficEpoch int64
 	}
-	if err := c.db.Model(&models.ProxyUser{}).Select("id, username, uuid").Find(&rows).Error; err != nil {
-		return nil, nil, err
+	if err := c.db.Model(&models.ProxyUser{}).Select("id, username, uuid, traffic_epoch").Find(&rows).Error; err != nil {
+		return nil, userIdentityIndex{}, err
 	}
-	idToName = make(map[uint]string, len(rows))
-	inboundKeyToID = make(map[string]uint, len(rows)*3)
+	idToName := make(map[uint]string, len(rows))
+	index := userIdentityIndex{
+		names:  make(map[string]uint, len(rows)),
+		folded: make(map[string]uint, len(rows)),
+		uuids:  make(map[string]uint, len(rows)),
+		epochs: make(map[uint]int64, len(rows)),
+	}
 	for _, r := range rows {
 		idToName[r.ID] = r.Username
-		if u := strings.TrimSpace(r.Username); u != "" {
-			inboundKeyToID[u] = r.ID
-			inboundKeyToID[strings.ToLower(u)] = r.ID
-		}
-		if id := strings.TrimSpace(r.UUID); id != "" {
-			inboundKeyToID[id] = r.ID
-			inboundKeyToID[strings.ToLower(id)] = r.ID
-			compact := strings.ReplaceAll(strings.ToLower(id), "-", "")
-			if compact != "" && compact != strings.ToLower(id) {
-				inboundKeyToID[compact] = r.ID
-			}
-		}
+		index.epochs[r.ID] = r.TrafficEpoch
+		name := strings.TrimSpace(r.Username)
+		addIdentity(index.names, name, r.ID)
+		addIdentity(index.folded, strings.ToLower(name), r.ID)
+		uuid := strings.ToLower(strings.TrimSpace(r.UUID))
+		addIdentity(index.uuids, strings.ReplaceAll(uuid, "-", ""), r.ID)
 	}
-	return idToName, inboundKeyToID, nil
+	return idToName, index, nil
 }

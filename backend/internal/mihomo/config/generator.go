@@ -64,6 +64,7 @@ func (ce *ConfigEngine) GenerateFinalConfig() (string, error) {
 			delete(fragMap, "proxy-groups")
 			delete(fragMap, "proxies")
 			// Panel-only subscription dial flags — not Mihomo general keys.
+			delete(fragMap, "default-client-rules")
 			delete(fragMap, "client-tfo")
 			delete(fragMap, "client-mptcp")
 		}

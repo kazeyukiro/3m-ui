@@ -101,3 +101,20 @@ func ipv6OnlySockets(ctx context.Context, protocol byte) (map[uint32]bool, error
 		}
 	}
 }
+
+// localIPv6Only is a fallback for restricted Linux environments without
+// INET_DIAG_SKV6ONLY. Only our own descriptors are accessible here. Duplicate
+// and validate the inode because fd numbers can be reused after /proc is read.
+func localIPv6Only(fd uint32, inode uint64) (bool, bool) {
+	dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return false, false
+	}
+	defer unix.Close(dup)
+	var st unix.Stat_t
+	if unix.Fstat(dup, &st) != nil || uint64(st.Ino) != inode || st.Mode&unix.S_IFMT != unix.S_IFSOCK {
+		return false, false
+	}
+	value, err := unix.GetsockoptInt(dup, unix.IPPROTO_IPV6, unix.IPV6_V6ONLY)
+	return value == 1, err == nil
+}

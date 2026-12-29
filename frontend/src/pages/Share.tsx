@@ -66,39 +66,9 @@ const SharePage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [subLoading, setSubLoading] = useState(false);
   const shareReqRef = useRef(0);
-  const [shareTab, setShareTab] = useState(searchParams.get('tab') === 'uri' ? 'uri' : 'sub');
-  useEffect(() => {
-    const tab = searchParams.get('tab');
-    if (tab === 'uri' || tab === 'sub') setShareTab(tab);
-  }, [searchParams]);
+  const shareTab = searchParams.get('tab') === 'uri' ? 'uri' : 'sub';
 
   const selected = useMemo(() => users.find((u) => u.id === userId), [users, userId]);
-
-  const loadUsers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await fetchUsers();
-      setUsers(list || []);
-      // Read the initial ?user= from the live URL instead of closing over
-      // searchParams: making this callback depend on searchParams re-ran the
-      // whole user fetch every time the tab or selected user changed the query
-      // string (and could bounce the selection back to the first user).
-      const q = Number(new URLSearchParams(window.location.search).get('user') || 0);
-      if (q > 0 && (list || []).some((u) => u.id === q)) {
-        setUserId(q);
-      } else if (list?.length) {
-        setUserId((current) => current ?? list[0].id);
-      }
-    } catch (e: any) {
-      message.error(e.message || t('common.error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
-
-  useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
 
   const loadShare = useCallback(async (id: number) => {
     // Switching users quickly used to let an older response land last and
@@ -125,9 +95,41 @@ const SharePage: React.FC = () => {
     }
   }, [t]);
 
+  // Start a fresh generation and clear old links in the same event as
+  // selection. Rotate and node export requests only update their generation.
+  const selectUser = useCallback((id: number) => {
+    setUserId(id);
+    void loadShare(id);
+  }, [loadShare]);
+
+  const loadUsers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await fetchUsers();
+      setUsers(list || []);
+      // Read the initial ?user= from the live URL instead of closing over
+      // searchParams: making this callback depend on searchParams re-ran the
+      // whole user fetch every time the tab or selected user changed the query
+      // string (and could bounce the selection back to the first user).
+      const q = Number(new URLSearchParams(window.location.search).get('user') || 0);
+      if (q > 0 && (list || []).some((u) => u.id === q)) {
+        selectUser(q);
+      } else if (list?.length) {
+        selectUser(list[0].id);
+      }
+    } catch (e: any) {
+      message.error(e.message || t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [t, selectUser]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
   useEffect(() => {
     if (userId) {
-      loadShare(userId);
       // Preserve ?tab= when switching users: replacing the whole query string
       // used to silently drop the active tab from the URL, so a refresh (or a
       // shared link) jumped back to the subscription tab.
@@ -141,15 +143,19 @@ const SharePage: React.FC = () => {
   }, [userId]); // eslint-disable-line
 
   const loadNodeURIs = async (nodeId: number) => {
+    if (!userId || subLoading) return;
+    const req = shareReqRef.current;
     setUriMap((m) => ({ ...m, [nodeId]: { ...(m[nodeId] || { uris: [] }), loading: true } }));
     try {
-      const data = await exportNodeURI(nodeId);
+      const data = await exportNodeURI(nodeId, userId);
+      if (req !== shareReqRef.current) return;
       const uris = (data.uris && data.uris.length ? data.uris : ((data as any).uri ? [(data as any).uri] : [])).filter(Boolean);
       setUriMap((m) => ({
         ...m,
         [nodeId]: { uris, hint: (data as any).hint, loading: false },
       }));
     } catch (e: any) {
+      if (req !== shareReqRef.current) return;
       setUriMap((m) => ({
         ...m,
         [nodeId]: { uris: [], loading: false, error: e.message || t('common.failed') },
@@ -158,16 +164,19 @@ const SharePage: React.FC = () => {
   };
 
   const onRotate = async () => {
-    if (!userId) return;
+    if (!userId || subLoading) return;
+    const req = ++shareReqRef.current;
+    setUriMap({});
     setSubLoading(true);
     try {
       const res = await rotateUserSubscription(userId);
+      if (req !== shareReqRef.current) return;
       setShareUrl(res.url || '');
       message.success(t('users.subRotated') || 'Subscription rotated');
     } catch (e: any) {
-      message.error(e.message || t('common.error'));
+      if (req === shareReqRef.current) message.error(e.message || t('common.error'));
     } finally {
-      setSubLoading(false);
+      if (req === shareReqRef.current) setSubLoading(false);
     }
   };
 
@@ -280,7 +289,7 @@ const SharePage: React.FC = () => {
             value={userId}
             placeholder={t('share.selectUser') || 'Select user'}
             optionFilterProp="label"
-            onChange={(v) => setUserId(v)}
+            onChange={selectUser}
             options={users.map((u) => ({
               value: u.id,
               label: `${u.username}${u.remark ? ` (${u.remark})` : ''}${u.enabled === false ? ` [${t('common.off')}]` : ''}`,
@@ -291,7 +300,7 @@ const SharePage: React.FC = () => {
               {selected.enabled ? (t('common.enabled') || 'enabled') : (t('common.disabled') || 'disabled')}
             </Tag>
           )}
-          <Button icon={<IconRefreshList />} onClick={() => userId && loadShare(userId)}>
+          <Button icon={<IconRefreshList />} disabled={subLoading} onClick={() => userId && loadShare(userId)}>
             {t('common.refresh') || 'Refresh'}
           </Button>
         </Space>
@@ -300,7 +309,6 @@ const SharePage: React.FC = () => {
       <Tabs
         activeKey={shareTab}
         onChange={(k) => {
-          setShareTab(k);
           const n = new URLSearchParams(searchParams);
           if (k === 'sub') n.delete('tab');
           else n.set('tab', k);

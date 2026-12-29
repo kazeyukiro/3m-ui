@@ -126,8 +126,8 @@ func hasClientRouting(v *mihomocfg.VisualConfig) bool {
 	if len(v.Rules) == 0 {
 		return false
 	}
-	// Default server inbound is a single MATCH,DIRECT — treat as "no client layout".
-	if len(v.Rules) == 1 {
+	// Only the install-time placeholder means "no client layout".
+	if v.DefaultClientRules && len(v.Rules) == 1 {
 		r := strings.ToUpper(strings.TrimSpace(v.Rules[0]))
 		if r == "MATCH,DIRECT" || r == "MATCH, DIRECT" {
 			return false
@@ -254,15 +254,11 @@ func filterClientRules(rules []string, groupNames map[string]struct{}, proxyName
 			continue
 		}
 		parts := strings.Split(line, ",")
-		if len(parts) < 2 {
+		targetIdx := mihomocfg.RuleTargetIndex(parts)
+		if targetIdx < 0 {
 			continue
 		}
-		targetIdx := len(parts) - 1
 		target := strings.TrimSpace(parts[targetIdx])
-		if strings.EqualFold(target, "no-resolve") && len(parts) >= 3 {
-			targetIdx = len(parts) - 2
-			target = strings.TrimSpace(parts[targetIdx])
-		}
 		if _, ok := valid[target]; !ok {
 			// Unknown outbound — fall back to PROXY group or DIRECT.
 			if _, has := valid["PROXY"]; has {

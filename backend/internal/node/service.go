@@ -3,8 +3,6 @@ package node
 import (
 	"fmt"
 	"log"
-	"os"
-	"path/filepath"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"github.com/kazeyukiro/3m-ui/backend/internal/mihomo"
@@ -149,22 +147,16 @@ func (s *Service) RegenerateConfig() error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(s.configPath)
-	if err := os.MkdirAll(dir, 0750); err != nil {
-		return fmt.Errorf("failed to create directory %s: %w", dir, err)
-	}
-	if err := os.WriteFile(s.configPath, []byte(yamlContent), 0600); err != nil {
-		return fmt.Errorf("failed to write config file: %w", err)
-	}
-	if err := os.Chmod(s.configPath, 0600); err != nil {
-		return fmt.Errorf("failed to secure config file: %w", err)
-	}
+	// ApplyConfig must see the previous file to validate and rotate it.
 	if s.mihomo != nil {
 		if err := s.mihomo.ApplyConfig(yamlContent); err != nil {
 			log.Printf("node: mihomo ApplyConfig: %v", err)
 			return err
 		}
 		return nil
+	}
+	if err := mihomo.NewConfigManager(s.configPath).SaveConfig(yamlContent); err != nil {
+		return err
 	}
 	tmpl := mihomoConfig.GetDefaultTemplate()
 	controllerURL := "http://" + tmpl.ExternalController

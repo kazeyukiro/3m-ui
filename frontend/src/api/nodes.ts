@@ -181,12 +181,13 @@ export const reloadListener = (id: number) => {
   return client.post(`/nodes/${nid}/reload`);
 };
 
-export const exportNodeURI = (id: number) => {
+export const exportNodeURI = (id: number, userId?: number) => {
   const nid = normalizeId(id);
   if (!nid) return Promise.reject(new Error('invalid node id'));
   return client
     .get<{ uri?: string; uris?: string[]; name?: string; protocol?: string; hint?: string; client_yaml?: string }>(
       `/nodes/${nid}/uri`,
+      userId == null ? {} : { params: { user_id: userId } },
     )
     .then((r) => r.data);
 };

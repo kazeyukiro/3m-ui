@@ -19,35 +19,53 @@ func (cm *ConfigManager) SaveConfig(content string) error {
 	if content == "" {
 		return fmt.Errorf("mihomo config is empty")
 	}
-	dir := filepath.Dir(cm.configPath)
-	if err := os.MkdirAll(dir, 0750); err != nil {
-		return fmt.Errorf("create mihomo config directory: %w", err)
-	}
-	tmp, err := os.CreateTemp(dir, ".config.yaml.tmp-*")
+	tmpName, err := cm.stage(content)
 	if err != nil {
-		return fmt.Errorf("create temporary mihomo config: %w", err)
+		return err
 	}
-	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
-	if err := tmp.Chmod(0600); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("set mihomo config permissions: %w", err)
-	}
-	if _, err := tmp.WriteString(content); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write mihomo config: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("sync mihomo config: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("close mihomo config: %w", err)
-	}
 	if err := os.Rename(tmpName, cm.configPath); err != nil {
 		return fmt.Errorf("replace mihomo config: %w", err)
 	}
 	return nil
+}
+
+// stage creates a durable, private sibling file. The caller must rename
+// or remove the result. Staging the previous contents also reserves the
+// space needed to undo a failed activation before touching the live file.
+func (cm *ConfigManager) stage(content string) (string, error) {
+	dir := filepath.Dir(cm.configPath)
+	if err := os.MkdirAll(dir, 0750); err != nil {
+		return "", fmt.Errorf("create mihomo config directory: %w", err)
+	}
+	tmp, err := os.CreateTemp(dir, ".config.yaml.tmp-*")
+	if err != nil {
+		return "", fmt.Errorf("create temporary mihomo config: %w", err)
+	}
+	tmpName := tmp.Name()
+	ready := false
+	defer func() {
+		if !ready {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return "", fmt.Errorf("set mihomo config permissions: %w", err)
+	}
+	if _, err := tmp.WriteString(content); err != nil {
+		_ = tmp.Close()
+		return "", fmt.Errorf("write mihomo config: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return "", fmt.Errorf("sync mihomo config: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return "", fmt.Errorf("close mihomo config: %w", err)
+	}
+	ready = true
+	return tmpName, nil
 }
 
 func (cm *ConfigManager) ReadConfig() (string, error) {

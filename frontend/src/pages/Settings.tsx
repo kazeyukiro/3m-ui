@@ -53,6 +53,8 @@ import {
 import {
   downloadBackup,
   restoreDatabase,
+  fetchRestoreStatus,
+  type RestoreStatus,
   previewMigration,
   importMigration,
   downloadMigrationLog,
@@ -145,6 +147,7 @@ const Settings: React.FC = () => {
   const [sslSettings, setSslSettings] = useState<Record<string, any> | null>(null);
   const [subPageSettings, setSubPageSettings] = useState<Record<string, any> | null>(null);
   const { t, locale, setLocale } = useI18n();
+  const [restoreStatus, setRestoreStatus] = useState<RestoreStatus | null>(null);
   const [localBackups, setLocalBackups] = useState<LocalBackupItem[]>([]);
   const [backupTotalBytes, setBackupTotalBytes] = useState(0);
   const [backupDir, setBackupDir] = useState('');
@@ -245,6 +248,7 @@ const Settings: React.FC = () => {
 
   useEffect(() => {
     if (section !== 'security') return;
+    fetchRestoreStatus().then(setRestoreStatus).catch((e) => message.error(e.message));
     fetchMe()
       .then((me) => {
         if (me && typeof me.totp_enabled === 'boolean') {
@@ -1043,6 +1047,15 @@ const Settings: React.FC = () => {
               </Card>
 
               <Card title={t('settings.backup') || 'Backup'}>
+                {restoreStatus?.status && restoreStatus.status !== 'none' && (
+                  <Alert
+                    showIcon
+                    type={restoreStatus.status === 'failed' ? 'error' : restoreStatus.status === 'queued' ? 'info' : 'success'}
+                    title={t(`settings.restore_${restoreStatus.status}`)}
+                    description={[restoreStatus.restore_id, restoreStatus.error].filter(Boolean).join(' · ')}
+                    style={{ marginBottom: 12 }}
+                  />
+                )}
                 <Space wrap>
                   <Button
                     icon={<IconCloudDown />}
@@ -1067,11 +1080,9 @@ const Settings: React.FC = () => {
                       const runRestore = async () => {
                         try {
                           const res = await restoreDatabase(file);
-                          // Backend now os.Exit(0)s 500ms after responding so
-                          // systemd's Restart=always brings the panel back with
-                          // the freshly-restored DB. We poll /api/v1/health and
-                          // reload the page automatically when it's back.
-                          message.success(t('settings.restoreDone') || 'Restored — panel is restarting');
+                          const queued = res.status === 202;
+                          if (queued) setRestoreStatus(res.data);
+                          else message.success(t('settings.restoreDone'));
                           const mihomoNote = res?.data?.mihomo_config
                             ? `\nMihomo config: ${res.data.mihomo_config}`
                             : '';
@@ -1079,12 +1090,11 @@ const Settings: React.FC = () => {
                             title: t('settings.restoreRestart') || 'Restarting panel…',
                             content: (
                               <div>
-                                <p>{t('settings.restoreRestartHint') ||
-                                  'Database restored. The panel is restarting now (systemd Restart=always). This page will auto-reload when it is back.'}</p>
+                                <p>{t(queued ? 'settings.restore_queued' : 'settings.restoreRestartHint')}</p>
+                                {queued && <p>{res.data.restore_id}</p>}
                                 {mihomoNote && <p style={{ fontSize: 12, opacity: 0.7 }}>{mihomoNote}</p>}
                                 <p style={{ fontSize: 12, opacity: 0.7 }}>
-                                  {t('settings.restoreAutoReload', 'Auto-reloading in 5s…') ||
-                                    'Auto-reloading in 5s…'}
+                                  {t('settings.restoreReload')}
                                 </p>
                               </div>
                             ),
@@ -2116,26 +2126,33 @@ function SystemOpsCard() {
     });
   };
 
-  const doUpdate = () => {
+  const currentChannel = updateInfo?.current_channel === 'pre' ? 'pre' : 'stable';
+  const otherChannel = currentChannel === 'pre' ? 'stable' : 'pre';
+  const switchLabel = t(otherChannel === 'pre' ? 'settings.switchToPre' : 'settings.switchToStable');
+  const otherVersion = otherChannel === 'pre' ? updateInfo?.latest_pre : updateInfo?.latest_stable;
+
+  const doUpdate = (channel: 'pre' | 'stable') => {
+    if (!updateInfo) return;
+    const switching = channel !== currentChannel;
+    const version = switching ? otherVersion : updateInfo.latest_version;
+    const action = switching ? switchLabel : t('settings.updateNow');
     Modal.confirm({
-      title: t('settings.updateConfirmTitle') || 'Update panel?',
+      title: switching ? switchLabel : t('settings.updateConfirmTitle'),
       content: (
         <div>
-          <p>{t('settings.updateConfirmHint') || 'This will download the latest release and restart the panel. The process takes 30-60 seconds.'}</p>
-          {updateInfo?.latest_version && (
-            <p style={{ fontSize: 12, opacity: 0.7 }}>
-              {t('settings.currentVersion') || 'Current'}: {updateInfo.current_version} → {t('settings.latestVersion') || 'Latest'}: {updateInfo.latest_version}
-            </p>
-          )}
+          <p>{t('settings.updateConfirmHint')}</p>
+          <p style={{ fontSize: 12, opacity: 0.7 }}>
+            {updateInfo.current_version} → {version} ({t(channel === 'pre' ? 'settings.preRelease' : 'settings.stable')})
+          </p>
         </div>
       ),
-      okText: t('settings.updateNow') || 'Update now',
+      okText: action,
       okType: 'primary',
       cancelText: t('common.cancel') || 'Cancel',
       onOk: async () => {
         setUpdateLoading(true);
         try {
-          await runUpdate(updateInfo?.target_channel === 'pre' ? 'pre' : 'stable');
+          await runUpdate(channel);
           message.success(t('settings.updating') || 'Update started. Panel will restart automatically.');
           // Poll health and reload after update (longer timeout — update takes ~60s)
           const startedAt = Date.now();
@@ -2215,60 +2232,6 @@ function SystemOpsCard() {
                 </Space>
               </div>
 
-              {/* Channel switcher */}
-              {updateInfo.latest_stable || updateInfo.latest_pre ? (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                  <Text type="secondary" style={{ fontSize: 13 }}>
-                    {t('settings.channelSwitch') || 'Channel'}:
-                  </Text>
-                  <Segmented
-                    value={updateInfo.target_channel || 'pre'}
-                    onChange={(v) => {
-                      setUpdateInfo({ ...updateInfo, target_channel: v as string });
-                      // Recompute latest_version + update_available for new target
-                      const newLatest = v === 'stable' ? updateInfo.latest_stable : updateInfo.latest_pre;
-                      const cur = updateInfo.current_version?.replace(/^v/, '') || '';
-                      const lat = newLatest?.replace(/^v/, '') || '';
-                      setUpdateInfo({
-                        ...updateInfo,
-                        target_channel: v as string,
-                        latest_version: newLatest || '',
-                        update_available: cur !== lat && cur !== 'dev' && lat !== '',
-                      });
-                    }}
-                    options={[
-                      {
-                        label: (
-                          <span>
-                            {t('settings.stable') || 'Stable'}
-                            {updateInfo.latest_stable ? (
-                              <Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>
-                                {updateInfo.latest_stable}
-                              </Text>
-                            ) : null}
-                          </span>
-                        ),
-                        value: 'stable',
-                      },
-                      {
-                        label: (
-                          <span>
-                            {t('settings.preRelease') || 'Pre-release'}
-                            {updateInfo.latest_pre ? (
-                              <Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>
-                                {updateInfo.latest_pre}
-                              </Text>
-                            ) : null}
-                          </span>
-                        ),
-                        value: 'pre',
-                      },
-                    ]}
-                    size={isMobile ? 'middle' : 'small'}
-                  />
-                </div>
-              ) : null}
-
               {/* Target version display */}
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                 <Space size={4}>
@@ -2319,15 +2282,17 @@ function SystemOpsCard() {
               type="primary"
               icon={<IconUpdate />}
               loading={updateLoading}
-              disabled={!updateInfo?.update_available}
-              onClick={doUpdate}
-              title={updateInfo?.target_channel === 'pre'
-                ? (t('settings.switchToPre') || 'Switch to pre-release channel')
-                : (t('settings.switchToStable') || 'Switch to stable channel')}
+              disabled={!updateInfo?.update_available || updateInfo.target_channel !== currentChannel}
+              onClick={() => doUpdate(currentChannel)}
               block={isMobile}
             >
-              {t('settings.updateNow') || 'Update now'}
+              {t('settings.updateNow')}
             </Button>
+            {otherVersion && (
+              <Button disabled={updateLoading} onClick={() => doUpdate(otherChannel)} block={isMobile}>
+                {switchLabel} ({otherVersion})
+              </Button>
+            )}
           </Space>
 
           {!updateInfo?.update_available && updateInfo?.latest_version && (

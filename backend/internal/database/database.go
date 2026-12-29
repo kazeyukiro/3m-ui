@@ -16,7 +16,7 @@ import (
 
 var GlobalDB *gorm.DB
 
-func InitDB(dbPath string) (*gorm.DB, error) {
+func InitDB(dbPath string) (result *gorm.DB, initErr error) {
 	dir := filepath.Dir(dbPath)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, fmt.Errorf("failed to create database directory: %w", err)
@@ -42,6 +42,12 @@ func InitDB(dbPath string) (*gorm.DB, error) {
 		return nil, fmt.Errorf("failed to connect to sqlite database: %w", err)
 	}
 	if sqlDB, sqErr := db.DB(); sqErr == nil {
+		// Release failed migration handles before boot can roll a restore back.
+		defer func() {
+			if initErr != nil {
+				_ = sqlDB.Close()
+			}
+		}()
 		// Serialize SQLite access; wait up to 8s when config apply holds the lock.
 		sqlDB.SetMaxOpenConns(1)
 		sqlDB.SetMaxIdleConns(1)
@@ -76,6 +82,10 @@ func InitDB(dbPath string) (*gorm.DB, error) {
 		); retryErr != nil {
 			return nil, fmt.Errorf("failed to run database auto-migration: %w (after dedupe retry)", retryErr)
 		}
+	}
+
+	if err := estimateLegacyNodeUsage(db); err != nil {
+		return nil, fmt.Errorf("migrate per-node billing: %w", err)
 	}
 
 	GlobalDB = db
@@ -162,4 +172,17 @@ func randomHexToken(n int) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// Pre-upgrade rows only have raw bytes. Freeze one estimate at the multiplier
+// visible on upgrade; never recalculate it when the multiplier changes. A
+// single statement and NULL check make this safe to retry after interruption.
+func estimateLegacyNodeUsage(db *gorm.DB) error {
+	const multiplier = `COALESCE((SELECT MIN(traffic_multiplier,100)
+		FROM listeners WHERE id = user_node_traffics.listener_id AND traffic_multiplier > 0),1)`
+	return db.Exec(`UPDATE user_node_traffics
+		SET billed_upload = CAST(upload_bytes * ` + multiplier + ` + 0.5 AS INTEGER),
+			billed_download = CAST(download_bytes * ` + multiplier + ` + 0.5 AS INTEGER),
+			billed_estimated = (upload_bytes <> 0 OR download_bytes <> 0)
+		WHERE billed_upload IS NULL OR billed_download IS NULL`).Error
 }

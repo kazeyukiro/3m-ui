@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Card, Table, Button, Space, Modal, Form, Input, Switch, message, Popconfirm, Select, Tag,
+  Alert, Card, Table, Button, Space, Modal, Form, Input, Switch, message, Popconfirm, Select, Tag,
   InputNumber, DatePicker, Progress, Tooltip, Dropdown, Checkbox, Spin, Typography,
 } from 'antd';
 import { IconAddUser, IconDelete, IconEdit, IconLink, IconClear, IconExternal, IconCopy, IconMore, IconChart, IconQuickCreate } from '../icons';
@@ -17,6 +17,12 @@ import PageHeader from '../components/PageHeader';
 import useIsMobile from '../hooks/useIsMobile';
 import { useNavigate } from 'react-router-dom';
 import { formatBytes } from '../utils/format';
+
+function bindingsChanged(original: number[] | null, current: number[]) {
+  if (original === null) return false; // Remote state is unknown, never replace it.
+  const ids = new Set(original);
+  return ids.size !== current.length || current.some(id => !ids.has(id));
+}
 
 const Users: React.FC = () => {
   const navigate = useNavigate();
@@ -48,6 +54,9 @@ const Users: React.FC = () => {
   const [remoteMirrors, setRemoteMirrors] = useState<RemoteNodeMirror[]>([]);
   const [selectedRemoteIds, setSelectedRemoteIds] = useState<number[]>([]);
   const [bindLoading, setBindLoading] = useState(false);
+  const [bindSaving, setBindSaving] = useState(false);
+  const [originalBindings, setOriginalBindings] = useState<{ local: number[]; remote: number[] | null } | null>(null);
+  const bindRequest = useRef(0);
 
   // "Online" is derived from last_seen < 5 min. Reading Date.now() during
   // render is impure and, worse, never expires while the page sits idle. A
@@ -244,44 +253,65 @@ const Users: React.FC = () => {
     setModalOpen(true);
   };
 
+  const closeBind = () => {
+    ++bindRequest.current;
+    setBindOpen(false);
+    setBindLoading(false);
+    setBindUser(null);
+    setOriginalBindings(null);
+    setSelectedNodeIds([]);
+    setSelectedRemoteIds([]);
+  };
+
   const openBind = async (record: ProxyUser) => {
+    const req = ++bindRequest.current;
     setBindUser(record);
     setBindOpen(true);
     setBindLoading(true);
+    setOriginalBindings(null);
+    setSelectedNodeIds([]);
+    setSelectedRemoteIds([]);
     try {
-      const [nodes, bound, mirrors, remoteBound] = await Promise.all([
+      const [nodes, bound, remote] = await Promise.all([
         fetchListeners(),
         fetchUserNodes(record.id),
-        fetchMirroredNodes().catch(() => [] as RemoteNodeMirror[]),
-        fetchUserRemoteNodes(record.id).catch(() => ({ mirror_ids: [] as number[] })),
+        Promise.all([fetchMirroredNodes(), fetchUserRemoteNodes(record.id)]).catch(() => null),
       ]);
+      if (req !== bindRequest.current) return;
+      const localIds = (bound || []).map((n) => n.id);
+      const remoteIds = remote?.[1]?.mirror_ids;
       setAllNodes(nodes || []);
-      setSelectedNodeIds((bound || []).map((n) => n.id));
-      setRemoteMirrors(mirrors || []);
-      setSelectedRemoteIds(remoteBound?.mirror_ids || []);
+      setSelectedNodeIds(localIds);
+      setRemoteMirrors(remote?.[0] || []);
+      setSelectedRemoteIds(remoteIds || []);
+      setOriginalBindings({ local: localIds, remote: Array.isArray(remoteIds) ? remoteIds : null });
     } catch (e: any) {
+      if (req !== bindRequest.current) return;
       message.error(e.message || t('common.error'));
-      setBindOpen(false);
-      setBindUser(null);
+      closeBind();
     } finally {
-      setBindLoading(false);
+      if (req === bindRequest.current) setBindLoading(false);
     }
   };
 
   const onBindSave = async () => {
-    if (!bindUser) return;
-    setBindLoading(true);
+    if (!bindUser || !originalBindings || bindSaving) return;
+    setBindSaving(true);
     try {
-      await bindUserNodes(bindUser.id, selectedNodeIds);
-      await bindUserRemoteNodes(bindUser.id, selectedRemoteIds);
+      if (bindingsChanged(originalBindings.local, selectedNodeIds)) {
+        await bindUserNodes(bindUser.id, selectedNodeIds);
+        // Retrying a remote failure must not replay a successful local write.
+        setOriginalBindings({ ...originalBindings, local: selectedNodeIds });
+      }
+      if (bindingsChanged(originalBindings.remote, selectedRemoteIds)) {
+        await bindUserRemoteNodes(bindUser.id, selectedRemoteIds);
+      }
       message.success(t('users.bindSuccess'));
-      setBindOpen(false);
-      setBindUser(null);
-      setSelectedNodeIds([]);
+      closeBind();
     } catch (e: any) {
       message.error(e.message || t('common.error'));
     } finally {
-      setBindLoading(false);
+      setBindSaving(false);
     }
   };
 
@@ -725,14 +755,11 @@ const Users: React.FC = () => {
       <Modal
         open={bindOpen}
         title={bindUser ? `${t('users.bindNodes')} — ${bindUser.username}` : t('users.bindNodes')}
-        onCancel={() => {
-          setBindOpen(false);
-          setBindUser(null);
-          setSelectedNodeIds([]);
-          setSelectedRemoteIds([]);
-        }}
+        onCancel={() => { if (!bindSaving) closeBind(); }}
         onOk={onBindSave}
-        confirmLoading={bindLoading}
+        okButtonProps={{ disabled: !originalBindings }}
+        cancelButtonProps={{ disabled: bindSaving }}
+        confirmLoading={bindSaving}
         destroyOnHidden
         width={560}
       >
@@ -742,6 +769,7 @@ const Users: React.FC = () => {
           style={{ width: '100%' }}
           placeholder={t('users.selectNodes')}
           loading={bindLoading}
+          disabled={!originalBindings || bindSaving}
           value={selectedNodeIds}
           onChange={(ids: number[]) => setSelectedNodeIds(ids)}
           optionFilterProp="label"
@@ -758,6 +786,7 @@ const Users: React.FC = () => {
           style={{ width: '100%' }}
           placeholder={t('users.selectRemoteNodes') || 'Select remote nodes'}
           optionFilterProp="label"
+          disabled={!originalBindings?.remote || bindSaving}
           value={selectedRemoteIds}
           onChange={(ids: number[]) => setSelectedRemoteIds(ids)}
           options={(remoteMirrors || [])
@@ -774,6 +803,9 @@ const Users: React.FC = () => {
               disabled: m.remote_server_enabled === false,
             }))}
         />
+        {originalBindings?.remote === null && (
+          <Alert type="warning" showIcon title={t('users.remoteUnavailable')} style={{ marginTop: 8 }} />
+        )}
       </Modal>
       <Modal
         open={nodeTrafficOpen}
@@ -791,6 +823,9 @@ const Users: React.FC = () => {
           loading={nodeTrafficLoading}
           rowKey="listener_id"
           dataSource={nodeTrafficRows}
+          footer={nodeTrafficRows.some((row) => row.billed_estimated)
+            ? () => <Typography.Text type="secondary">{t('users.billedEstimateHint')}</Typography.Text>
+            : undefined}
           pagination={false}
           scroll={{ x: 560 }}
           locale={{ emptyText: t('common.empty') || 'No data' }}
@@ -798,7 +833,7 @@ const Users: React.FC = () => {
             { title: t('listeners.name') || 'Node', dataIndex: 'listener_name', ellipsis: true },
             { title: t('users.multiplier') || '×', dataIndex: 'multiplier', width: 56, render: (v: number) => (v != null ? v : 1) },
             { title: t('users.rawUsed') || 'Raw', dataIndex: 'traffic_used', width: 100, render: (v: number) => formatBytes(v || 0) },
-            { title: t('users.billedUsed') || 'Billed', dataIndex: 'billed_used', width: 100, render: (v: number) => formatBytes(v || 0) },
+            { title: t('users.billedUsed') || 'Billed', dataIndex: 'billed_used', width: 100, render: (v: number, row: UserNodeTrafficItem) => (row.billed_estimated ? '≈ ' : '') + formatBytes(v || 0) },
             { title: t('users.upload') || '↑', dataIndex: 'upload_bytes', width: 90, render: (v: number) => formatBytes(v || 0) },
             { title: t('users.download') || '↓', dataIndex: 'download_bytes', width: 90, render: (v: number) => formatBytes(v || 0) },
           ]}

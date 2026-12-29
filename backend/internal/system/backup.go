@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,9 +20,6 @@ type BackupPaths struct {
 	DatabasePath string
 	MihomoConfig string
 }
-
-// WriteZip creates a zip archive containing the SQLite database and Mihomo config
-// when present. The caller owns closing the writer.
 
 // snapshotSQLiteDB produces a crash-consistent copy of the live SQLite database
 // at dbPath into destPath without stopping the running panel.
@@ -46,7 +44,13 @@ func snapshotSQLiteDB(dbPath, destPath string) error {
 	// Go through the same driver name gorm uses, so the snapshot path and the
 	// ORM connection share one registered driver in both build variants
 	// (sqlite_modernc -> modernc "sqlite", default -> mattn "sqlite3").
-	db, err := sql.Open(database.SQLiteDriverName, dbPath)
+	abs, err := filepath.Abs(dbPath)
+	if err != nil {
+		return err
+	}
+	// Refuse to create a fresh empty DB if the original vanished after Stat.
+	uri := url.URL{Scheme: "file", Path: abs, RawQuery: "mode=rw"}
+	db, err := sql.Open(database.SQLiteDriverName, uri.String())
 	if err != nil {
 		return fmt.Errorf("open live database: %w", err)
 	}
@@ -67,32 +71,32 @@ func sqliteQuotePath(p string) string {
 	return "'" + strings.ReplaceAll(p, "'", "''") + "'"
 }
 
-func WriteZip(w io.Writer, paths BackupPaths) error {
-	dbPath := paths.DatabasePath
-	// Snapshot the live database into a temp file so the zip carries a
-	// crash-consistent copy instead of whatever bytes the open file happened to
-	// expose mid-write. If the db file is absent we keep dbPath as-is (addFile
-	// skips a missing file), preserving the previous best-effort behavior.
-	if dbPath != "" {
-		if _, err := os.Stat(dbPath); err == nil {
-			// Unique destination: two concurrent exports used to share
-			// "<db>.backup-snapshot" and delete each other's file mid-VACUUM.
-			snapFile, terr := os.CreateTemp(filepath.Dir(dbPath), ".3m-ui-db-snapshot-*")
-			if terr != nil {
-				return fmt.Errorf("create snapshot path: %w", terr)
-			}
-			snap := snapFile.Name()
-			_ = snapFile.Close()
-			if serr := snapshotSQLiteDB(dbPath, snap); serr != nil {
-				_ = os.Remove(snap)
-				return fmt.Errorf("snapshot database: %w", serr)
-			}
-			defer os.Remove(snap)
-			dbPath = snap
-		}
+// WriteZip snapshots a required database and optional Mihomo configuration.
+// The caller owns w. Even after all entries were copied, Close can still fail
+// while writing the central directory or flushing the last block.
+func WriteZip(w io.Writer, paths BackupPaths) (err error) {
+	info, err := os.Stat(paths.DatabasePath)
+	if err != nil {
+		return fmt.Errorf("database: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return fmt.Errorf("database is empty or not a regular file")
+	}
+	dir, err := os.MkdirTemp(filepath.Dir(paths.DatabasePath), ".3m-ui-db-snapshot-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	dbPath := filepath.Join(dir, "3m-ui.db")
+	if err := snapshotSQLiteDB(paths.DatabasePath, dbPath); err != nil {
+		return fmt.Errorf("snapshot database: %w", err)
 	}
 	zw := zip.NewWriter(w)
-	defer zw.Close()
+	defer func() {
+		if closeErr := zw.Close(); err == nil {
+			err = closeErr
+		}
+	}()
 
 	addFile := func(name, path string) error {
 		if path == "" {
@@ -100,7 +104,7 @@ func WriteZip(w io.Writer, paths BackupPaths) error {
 		}
 		info, err := os.Stat(path)
 		if err != nil {
-			if os.IsNotExist(err) {
+			if os.IsNotExist(err) && path != dbPath {
 				return nil
 			}
 			return err
@@ -143,139 +147,6 @@ func WriteZip(w io.Writer, paths BackupPaths) error {
 	}
 	_, err = fmt.Fprintf(meta, "created_at=%s\nsource=3m-ui\n", time.Now().UTC().Format(time.RFC3339))
 	return err
-}
-
-// RestoreResult carries forward what was actually written so the API layer
-// can surface warnings to the operator (e.g. mihomo config silently dropped
-// when the panel has no mihomo.config path configured).
-type RestoreResult struct {
-	DatabasePath     string // absolute path of the restored SQLite file
-	MihomoConfigPath string // non-empty if mihomo config was restored
-	MihomoSkipped    bool   // true if zip contained mihomo-config.yaml but mihomoCfgPath was empty
-}
-
-// RestoreDatabase replaces the live SQLite file with the provided content.
-// The content may be:
-//   - A raw SQLite database file (e.g. 3m-ui.db)
-//   - A zip archive exported by ExportBackup (containing 3m-ui.db + mihomo-config.yaml)
-//
-// The caller MUST restart the panel process after this returns — the running
-// GORM connection pool still holds the old (now-unlinked) SQLite inode, and
-// every subsequent write goes to that orphaned inode (silently lost on next
-// restart). See api.go RestoreDatabase handler which triggers an os.Exit.
-//
-// Side effects:
-//   - Validates the SQLite magic header ("SQLite format 3\0") before rename
-//     so a corrupt or non-DB upload fails loudly instead of breaking the boot.
-//   - Removes any stale -journal / -wal / -shm siblings of the DB so SQLite
-//     doesn't roll back the just-restored file to a stale transaction state.
-func RestoreDatabase(dbPath, mihomoCfgPath string, r io.Reader) (RestoreResult, error) {
-	result := RestoreResult{DatabasePath: dbPath}
-	if dbPath == "" {
-		return result, fmt.Errorf("database path is empty")
-	}
-	dir := filepath.Dir(dbPath)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return result, err
-	}
-
-	// Read the uploaded content into memory to detect format.
-	// We already enforce a 128 MiB upload limit in the API handler.
-	raw, err := io.ReadAll(io.LimitReader(r, 128<<20))
-	if err != nil {
-		return result, fmt.Errorf("read upload: %w", err)
-	}
-
-	// Check if it's a zip file (PK magic).
-	var dbContent, mihomoCfg []byte
-	if len(raw) >= 4 && raw[0] == 0x50 && raw[1] == 0x4B && raw[2] == 0x03 && raw[3] == 0x04 {
-		// Zip archive — extract 3m-ui.db from it.
-		dbContent, mihomoCfg, err = extractDBFromZip(raw)
-		if err != nil {
-			return result, fmt.Errorf("extract from zip: %w", err)
-		}
-	} else {
-		// Raw SQLite database file.
-		dbContent = raw
-	}
-
-	if len(dbContent) == 0 {
-		return result, fmt.Errorf("backup file is empty or does not contain a database")
-	}
-
-	// A foreign panel backup is a valid SQLite file, but restoring it here
-	// would replace this panel's whole database. Reject it with a clear hint
-	// pointing at the append-only migration endpoint.
-	if err := guardForeignBackup(dbContent); err != nil {
-		return result, err
-	}
-
-	// Validate the SQLite magic header. SQLite files always start with the
-	// 16-byte string "SQLite format 3\0". Rejecting non-DB uploads here
-	// prevents the panel from boot-looping on a corrupt restore.
-	const sqliteMagic = "SQLite format 3\x00"
-	if len(dbContent) < len(sqliteMagic) || string(dbContent[:len(sqliteMagic)]) != sqliteMagic {
-		return result, fmt.Errorf("not a valid SQLite database: missing magic header")
-	}
-
-	tmpFile, terr := os.CreateTemp(dir, ".3m-ui-restore-*")
-	if terr != nil {
-		return result, fmt.Errorf("create restore temp file: %w", terr)
-	}
-	tmp := tmpFile.Name()
-	// Clean up the temp file on any failure path. If Rename succeeds the temp
-	// no longer exists, so Remove is a no-op (its error is intentionally
-	// discarded — the only failure mode is "not found", which is expected).
-	defer os.Remove(tmp)
-	if _, err := tmpFile.Write(dbContent); err != nil {
-		_ = tmpFile.Close()
-		return result, err
-	}
-	if err := tmpFile.Sync(); err != nil {
-		_ = tmpFile.Close()
-		return result, err
-	}
-	if err := tmpFile.Close(); err != nil {
-		return result, err
-	}
-	if err := os.Rename(tmp, dbPath); err != nil {
-		return result, err
-	}
-
-	// Remove stale SQLite auxiliary files so they don't roll back the
-	// just-restored DB. SQLite recreates these on next open as needed.
-	// Errors are ignored — "not exist" is the common case.
-	for _, suffix := range []string{"-journal", "-wal", "-shm"} {
-		_ = os.Remove(dbPath + suffix)
-	}
-
-	// Restore mihomo-config.yaml if the zip contained it and the path is set.
-	if len(mihomoCfg) > 0 {
-		if mihomoCfgPath == "" {
-			result.MihomoSkipped = true
-		} else {
-			cfgDir := filepath.Dir(mihomoCfgPath)
-			_ = os.MkdirAll(cfgDir, 0o750)
-			cfgFile, terr := os.CreateTemp(cfgDir, ".mihomo-restore-*")
-			if terr != nil {
-				return result, fmt.Errorf("create mihomo config temp: %w", terr)
-			}
-			cfgTmp := cfgFile.Name()
-			defer os.Remove(cfgTmp)
-			if _, err := cfgFile.Write(mihomoCfg); err != nil {
-				_ = cfgFile.Close()
-				return result, fmt.Errorf("write mihomo config: %w", err)
-			}
-			if err := cfgFile.Close(); err != nil {
-				return result, fmt.Errorf("close mihomo config: %w", err)
-			}
-			if err := os.Rename(cfgTmp, mihomoCfgPath); err != nil {
-				return result, fmt.Errorf("rename mihomo config: %w", err)
-			}
-			result.MihomoConfigPath = mihomoCfgPath
-		}
-	}
-	return result, nil
 }
 
 // maxRestoreEntryBytes caps a single uncompressed entry inside an uploaded
@@ -331,4 +202,42 @@ func extractDBFromZip(raw []byte) (dbContent, mihomoCfg []byte, err error) {
 		return nil, nil, fmt.Errorf("zip does not contain 3m-ui.db")
 	}
 	return dbContent, mihomoCfg, nil
+}
+
+// writeBackupFile never exposes a partial archive in the list of local backups.
+func writeBackupFile(paths BackupPaths, dir string) (string, error) {
+	f, err := os.CreateTemp(dir, ".3m-ui-backup-*")
+	if err != nil {
+		return "", err
+	}
+	err = WriteZip(f, paths)
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+func saveBackup(paths BackupPaths, prefix string) (string, error) {
+	dir := backupsDirFromDB(paths.DatabasePath)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return "", err
+	}
+	tmp, err := writeBackupFile(paths, dir)
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp)
+	id := strings.TrimPrefix(filepath.Base(tmp), ".3m-ui-backup-")
+	name := prefix + "-" + time.Now().UTC().Format("20060102T150405Z") + "-" + id + ".zip"
+	if err := os.Link(tmp, filepath.Join(dir, name)); err != nil {
+		return "", err
+	}
+	return name, syncDir(dir)
 }

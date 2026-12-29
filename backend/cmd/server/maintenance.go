@@ -18,6 +18,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/certstore"
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database"
+	"github.com/kazeyukiro/3m-ui/backend/internal/system"
 )
 
 func readSSLSettings(cfg *config.Config) (acme.Settings, error) {
@@ -165,6 +166,86 @@ func printResolvedStoragePaths(paths []string, out io.Writer) error {
 			return nil
 		}); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// verifyRestoreSnapshot checks an extracted native snapshot without opening
+// the broken installation. Absolute paths in its YAML refer to the original
+// host, so translate them into the two managed trees before inspecting SQLite.
+func verifyRestoreSnapshot(snapshot, configDir, dataDir string) error {
+	if !filepath.IsAbs(snapshot) || !filepath.IsAbs(configDir) || !filepath.IsAbs(dataDir) {
+		return fmt.Errorf("offline recovery requires absolute managed paths")
+	}
+	roots := map[string]string{configDir: filepath.Join(snapshot, "config"), dataDir: filepath.Join(snapshot, "data")}
+	for _, tree := range roots {
+		// An absolute link could otherwise resolve back into the damaged host.
+		err := filepath.WalkDir(tree, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.Type()&os.ModeSymlink == 0 {
+				return nil
+			}
+			link, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			resolved, err := filepath.EvalSymlinks(path)
+			if err != nil {
+				return err
+			}
+			info, err := os.Stat(resolved)
+			if err != nil {
+				return err
+			}
+			if filepath.IsAbs(link) || !strings.HasPrefix(resolved, tree+string(os.PathSeparator)) || !info.Mode().IsRegular() {
+				return fmt.Errorf("unsupported offline recovery symlink: %s", path)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	cfg, err := config.LoadConfig(filepath.Join(roots[configDir], "config.yaml"))
+	if err != nil {
+		return err
+	}
+	translate := func(path string) (string, error) {
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dataDir, path)
+		}
+		for root, dest := range roots {
+			rel, err := filepath.Rel(root, path)
+			if err != nil || !filepath.IsLocal(rel) {
+				continue
+			}
+			if root == dataDir && (rel == "backups" || strings.HasPrefix(rel, "backups/") || rel == ".tmp" || strings.HasPrefix(rel, ".tmp/")) {
+				break
+			}
+			return filepath.Join(dest, rel), nil
+		}
+		return "", fmt.Errorf("snapshot path outside managed storage: %s", path)
+	}
+	staged := *cfg
+	staged.Database.Path, err = translate(cfg.Database.Path)
+	if err != nil {
+		return err
+	}
+	if err := system.ValidateRestoreDB(staged.Database.Path); err != nil {
+		return fmt.Errorf("invalid recovery database: %w", err)
+	}
+	settings, err := readSSLSettings(&staged)
+	if err != nil {
+		return err
+	}
+	for _, path := range []string{cfg.Mihomo.Config, certstore.Dir(), settings.CacheDir, settings.CertFile, settings.KeyFile} {
+		if path != "" {
+			if _, err := translate(path); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

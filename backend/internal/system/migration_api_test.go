@@ -103,11 +103,11 @@ func mustRead(t *testing.T, path string) []byte {
 // A s-ui / 3x-ui backup must be rejected by the whole-database Restore path
 // with a client-error sentinel, so the handler returns 400 instead of 500.
 func TestGuardForeignBackupIsClientError(t *testing.T) {
-	_, raw := newSQLiteFile(t,
+	path, _ := newSQLiteFile(t,
 		"CREATE TABLE clients (id INTEGER PRIMARY KEY, name TEXT, config TEXT, inbounds TEXT)",
 		"CREATE TABLE inbounds (id INTEGER PRIMARY KEY, type TEXT, options TEXT)",
 	)
-	err := guardForeignBackup(raw)
+	err := ValidateRestoreDB(path)
 	if err == nil {
 		t.Fatal("foreign panel backup was not rejected")
 	}
@@ -116,9 +116,5 @@ func TestGuardForeignBackupIsClientError(t *testing.T) {
 	}
 	if got := err.Error(); !bytes.Contains([]byte(got), []byte("migration import instead of Restore")) {
 		t.Fatalf("error lacks migration hint: %s", got)
-	}
-	// Unrecognised bytes fall through to the existing SQLite magic check.
-	if err := guardForeignBackup([]byte("not a database")); err != nil {
-		t.Fatalf("junk should not be flagged as foreign backup: %v", err)
 	}
 }

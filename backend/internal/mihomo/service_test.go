@@ -58,3 +58,67 @@ func TestApplyConfigDoesNotRequireMihomoProcessManager(t *testing.T) {
 		t.Fatalf("ApplyConfig: %v", err)
 	}
 }
+
+func TestApplyValidationFailurePreservesRollbackPoint(t *testing.T) {
+	dir := t.TempDir()
+	p := dir + "/config.yaml"
+	cm := NewConfigManager(p)
+	if e := cm.SaveConfig("mode: rule\n"); e != nil {
+		t.Fatal(e)
+	}
+	s := &Service{cm: cm}
+	if e := s.ApplyConfig("mode: direct\n"); e != nil {
+		t.Fatal(e)
+	}
+	s.pm = NewProcessManager(dir+"/unavailable", p)
+	if e := s.ApplyConfig("mode: global\n"); e == nil {
+		t.Fatal("expected validation failure")
+	}
+	got, e := os.ReadFile(p + ".bak")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if string(got) != "mode: rule\n" {
+		t.Errorf("failed apply replaced previous rollback point with %q", got)
+	}
+}
+func TestReplayDoesNotReplaceRollbackPoint(t *testing.T) {
+	p := t.TempDir() + "/config.yaml"
+	cm := NewConfigManager(p)
+	if e := cm.SaveConfig("mode: rule\n"); e != nil {
+		t.Fatal(e)
+	}
+	s := &Service{cm: cm}
+	for i := 0; i < 2; i++ {
+		if e := s.ApplyConfig("mode: direct\n"); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if e := s.RollbackConfig(); e != nil {
+		t.Fatal(e)
+	}
+	got, e := cm.ReadConfig()
+	if e != nil {
+		t.Fatal(e)
+	}
+	if got != "mode: rule\n" {
+		t.Errorf("rollback after replay left %q", got)
+	}
+}
+
+func TestBackupCommitFailureRestoresCurrentConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	svc := &Service{cm: NewConfigManager(path)}
+	if err := svc.ApplyConfig("mode: rule\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path+".bak", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ApplyConfig("mode: direct\n"); err == nil {
+		t.Fatal("expected backup commit failure")
+	}
+	if got, err := svc.cm.ReadConfig(); err != nil || got != "mode: rule\n" {
+		t.Fatalf("after failed commit: %q, %v", got, err)
+	}
+}

@@ -139,6 +139,26 @@ func truncateForIssue(s string) string {
 	return s[:max] + "…"
 }
 
+// RuleTargetIndex follows the core's field layout. Options such as src and
+// no-resolve follow the target, except for comma-bearing expressions where
+// the last field is always the target.
+func RuleTargetIndex(fields []string) int {
+	if len(fields) < 2 {
+		return -1
+	}
+	tp := strings.ToUpper(strings.TrimSpace(fields[0]))
+	if tp == "MATCH" {
+		return 1
+	}
+	if len(fields) < 3 {
+		return -1
+	}
+	if ruleCommaPayloadTypes[tp] {
+		return len(fields) - 1
+	}
+	return 2
+}
+
 // parseRuleImportLine validates one rule line and returns its canonical
 // form. The comma split mirrors mihomo's ParseRulePayload exactly.
 func parseRuleImportLine(line string) (string, error) {
@@ -158,26 +178,19 @@ func parseRuleImportLine(line string) (string, error) {
 		return "MATCH," + items[1], nil
 	}
 
-	var payload, target string
-	var params []string
+	targetIdx := RuleTargetIndex(items)
+	if targetIdx < 0 {
+		return "", fmt.Errorf("missing target (syntax: %s,payload,target)", tp)
+	}
+	payload, target := strings.Join(items[1:targetIdx], ","), items[targetIdx]
+	params := items[targetIdx+1:]
 	if ruleCommaPayloadTypes[tp] {
-		// target is the last field; payload keeps its commas (no params).
-		if len(items) < 3 {
-			return "", fmt.Errorf("missing target (syntax: %s,payload,target)", tp)
-		}
-		target = items[len(items)-1]
-		payload = strings.Join(items[1:len(items)-1], ",")
 		if err := validateCommaPayload(tp, payload); err != nil {
 			return "", err
 		}
 		return tp + "," + payload + "," + target, nil
 	}
 
-	if len(items) < 3 {
-		return "", fmt.Errorf("missing target (syntax: %s,payload,target)", tp)
-	}
-	payload, target = items[1], items[2]
-	params = items[3:]
 	if len(params) > 0 && !ruleParamTypes[tp] {
 		if isRangeListType(tp) {
 			// The classic paste mistake: DST-PORT,80,443,DIRECT — commas

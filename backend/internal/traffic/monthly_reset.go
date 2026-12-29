@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
+	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 	"gorm.io/gorm"
 )
 
@@ -84,11 +85,7 @@ func maybeResetMonthlyTrafficAt(db *gorm.DB, now time.Time) {
 			return qerr
 		}
 
-		res := tx.Model(&models.ProxyUser{}).Where("1 = 1").Updates(map[string]interface{}{
-			"traffic_used":   0,
-			"upload_bytes":   0,
-			"download_bytes": 0,
-		})
+		res := tx.Model(&models.ProxyUser{}).Where("1 = 1").Updates(user.TrafficResetFields())
 		if res.Error != nil {
 			return res.Error
 		}

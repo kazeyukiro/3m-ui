@@ -169,20 +169,23 @@ func normalizeServerRouting(cfg *ServerRoutingConfig) {
 	if cfg == nil {
 		return
 	}
-	if len(cfg.Rules) == 0 {
-		cfg.Rules = []string{"MATCH,DIRECT"}
-		return
-	}
-	hasMatch := false
+	// Preserve the first catch-all policy and move it after specific rules.
+	// Build a new slice: callers may still own the original configuration.
+	rules := make([]string, 0, len(cfg.Rules)+1)
+	fallback := ""
 	for _, r := range cfg.Rules {
 		if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(r)), "MATCH,") {
-			hasMatch = true
-			break
+			if fallback == "" {
+				fallback = r
+			}
+			continue
 		}
+		rules = append(rules, r)
 	}
-	if !hasMatch {
-		cfg.Rules = append(cfg.Rules, "MATCH,DIRECT")
+	if fallback == "" {
+		fallback = "MATCH,DIRECT"
 	}
+	cfg.Rules = append(rules, fallback)
 }
 
 // warpDomainRule maps a panel domain line to a Mihomo rule string.

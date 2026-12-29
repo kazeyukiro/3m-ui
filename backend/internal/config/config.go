@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 
@@ -186,6 +187,37 @@ func NormalizeSubPath(p string) string {
 	return strings.TrimRight(p, "/")
 }
 
+// BuiltinSubPath reports aliases already served on both HTTP engines.
+func BuiltinSubPath(prefix string) bool {
+	switch prefix {
+	case "", "/sub", "/api/client/sub", "/api/v1/client/sub":
+		return true
+	}
+	return false
+}
+
+func ValidateSubPath(server ServerConfig) error {
+	p := NormalizeSubPath(server.SubPath)
+	if p == "" {
+		return nil
+	}
+	if path.Clean(p) != p || strings.ContainsAny(p, ":*?#%\\ \t\r\n") {
+		return fmt.Errorf("server.sub_path must be a literal URL path without wildcards or dot segments")
+	}
+	if wp := NormalizeWebPath(server.WebPath); wp != "" && (p == wp || strings.HasPrefix(p, wp+"/")) {
+		return fmt.Errorf("server.sub_path overlaps server.web_path")
+	}
+	if BuiltinSubPath(p) {
+		return nil
+	}
+	for _, reserved := range []string{"/api", "/sub", "/json", "/clash", "/v2ray", "/shadowrocket"} {
+		if p == reserved || strings.HasPrefix(p, reserved+"/") {
+			return fmt.Errorf("server.sub_path %q conflicts with a reserved route", p)
+		}
+	}
+	return nil
+}
+
 // SubscriptionBasePath is the path prefix used in public subscription URLs.
 // Prefer SubPath when set; otherwise the legacy API path.
 func SubscriptionBasePath(cfg *Config) string {
@@ -265,6 +297,12 @@ func UpdateServerFile(path string, port int, listen, publicURL string, setPublic
 func Validate(cfg *Config) error {
 	if cfg == nil {
 		return fmt.Errorf("configuration is nil")
+	}
+	if err := ValidateSubPath(cfg.Server); err != nil {
+		return err
+	}
+	if cfg.Server.SubPort < 0 || cfg.Server.SubPort > 65535 {
+		return fmt.Errorf("server.sub_port must be between 0 and 65535")
 	}
 	if cfg.Server.Port < 1 || cfg.Server.Port > 65535 {
 		return fmt.Errorf("server.port must be between 1 and 65535")

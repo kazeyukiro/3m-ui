@@ -145,6 +145,7 @@ func (s *Service) Update(id uint, in UpdateInput) (*models.ProxyUser, error) {
 	if err != nil {
 		return nil, err
 	}
+	updates := make(map[string]any)
 	if strings.TrimSpace(in.Username) != "" {
 		next := strings.TrimSpace(in.Username)
 		if next != u.Username {
@@ -152,64 +153,69 @@ func (s *Service) Update(id uint, in UpdateInput) (*models.ProxyUser, error) {
 				return nil, err
 			}
 		}
-		u.Username = next
+		updates["username"] = next
 	}
 	if in.Password != "" {
-		u.PasswordEncrypted, err = encryptPassword(in.Password)
+		encrypted, err := encryptPassword(in.Password)
 		if err != nil {
 			return nil, err
 		}
+		updates["password_encrypted"] = encrypted
 	}
 	if in.UUID != "" {
-		u.UUID = in.UUID
+		updates["uuid"] = in.UUID
 	}
 	if in.TrafficLimit != nil {
-		u.TrafficLimit = *in.TrafficLimit
+		updates["traffic_limit"] = *in.TrafficLimit
 	}
 	if in.IPLimit != nil {
-		u.IPLimit = max0(*in.IPLimit)
+		updates["ip_limit"] = max0(*in.IPLimit)
 	}
 	if in.SubPullLimit != nil {
-		u.SubPullLimit = max0(*in.SubPullLimit)
+		updates["sub_pull_limit"] = max0(*in.SubPullLimit)
 	}
 	if in.Remark != nil {
-		u.Remark = strings.TrimSpace(*in.Remark)
+		updates["remark"] = strings.TrimSpace(*in.Remark)
 	}
 	if in.Group != nil {
-		u.Group = strings.TrimSpace(*in.Group)
+		updates["group"] = strings.TrimSpace(*in.Group)
 	}
 	if in.Tags != nil {
-		u.Tags = strings.TrimSpace(*in.Tags)
+		updates["tags"] = strings.TrimSpace(*in.Tags)
 	}
 	if in.TrafficResetDays != nil {
-		u.TrafficResetDays = max0(*in.TrafficResetDays)
+		updates["traffic_reset_days"] = max0(*in.TrafficResetDays)
 	}
 	if in.ExpireRenewDays != nil {
-		u.ExpireRenewDays = max0(*in.ExpireRenewDays)
+		updates["expire_renew_days"] = max0(*in.ExpireRenewDays)
 	}
 	if in.StartOnFirstUse != nil {
-		u.StartOnFirstUse = *in.StartOnFirstUse
+		updates["start_on_first_use"] = *in.StartOnFirstUse
 	}
 	if in.ExpireDaysAfterFirst != nil {
-		u.ExpireDaysAfterFirst = max0(*in.ExpireDaysAfterFirst)
+		updates["expire_days_after_first"] = max0(*in.ExpireDaysAfterFirst)
 	}
 	if in.ExternalLinks != nil {
-		u.ExternalLinks = strings.TrimSpace(*in.ExternalLinks)
+		updates["external_links"] = strings.TrimSpace(*in.ExternalLinks)
 	}
 	if in.ExpireTime != nil {
-		u.ExpireTime = in.ExpireTime.UTC()
+		updates["expire_time"] = in.ExpireTime.UTC()
 	}
 	if in.Enabled != nil {
-		u.Enabled = *in.Enabled
+		updates["enabled"] = *in.Enabled
 	}
 	if in.TelegramID != nil {
-		u.TelegramID = *in.TelegramID
+		updates["telegram_id"] = *in.TelegramID
 	}
 	if in.TelegramName != nil {
-		u.TelegramName = strings.TrimSpace(*in.TelegramName)
+		updates["telegram_name"] = strings.TrimSpace(*in.TelegramName)
 	}
-	if err := s.db.Save(u).Error; err != nil {
-		return nil, fmt.Errorf("update proxy user: %w", err)
+	if err := s.updateFields(id, updates); err != nil {
+		return nil, err
+	}
+	u, err = s.GetByID(id)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.notifyCredentialsChanged(); err != nil {
 		return u, fmt.Errorf("proxy user updated, but Mihomo configuration could not be updated: %w", err)

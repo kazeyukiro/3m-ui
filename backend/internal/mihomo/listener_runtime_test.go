@@ -25,44 +25,77 @@ func TestRealMihomoListenerReadinessAndPortConflict(t *testing.T) {
 	if runtime.GOOS != "linux" || binary == "" {
 		t.Skip("set MIHOMO_TEST_BINARY to run the isolated real-core test on Linux")
 	}
-	reserve, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, port, _ := net.SplitHostPort(reserve.Addr().String())
-	reserve.Close()
-	var secret [24]byte
-	if _, err := rand.Read(secret[:]); err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.yaml")
-	if err := os.WriteFile(path, []byte("listeners: []\nrules: ['MATCH,DIRECT']\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	svc := &Service{pm: NewProcessManager(binary, path), cm: NewConfigManager(path)}
-	t.Cleanup(func() { _ = svc.pm.Stop() })
-	good := fmt.Sprintf("listeners:\n- name: real-ss\n  type: shadowsocks\n  listen: 0.0.0.0\n  port: %s\n  udp: true\n  cipher: aes-128-gcm\n  password: %s\nrules: ['MATCH,DIRECT']\n", port, hex.EncodeToString(secret[:]))
-	if err := svc.ApplyConfig(good); err != nil {
-		t.Fatalf("real-core startup: %v; logs: %v", err, svc.pm.Logs())
-	}
-	status := svc.ListenerRuntime([]models.Listener{{Name: "real-ss", Enabled: true}}, true)
-	if status[0].State != "listening" {
-		t.Fatalf("real-core status: %+v", status)
-	}
-	occupied, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer occupied.Close()
-	_, blockedPort, _ := net.SplitHostPort(occupied.Addr().String())
-	bad := strings.Replace(good, "port: "+port, "port: "+blockedPort, 1)
-	if err := svc.ApplyConfig(bad); err == nil {
-		t.Fatal("accepted a port owned by another process")
-	}
-	status = svc.ListenerRuntime([]models.Listener{{Name: "real-ss", Enabled: true}}, true)
-	if status[0].State != "listening" {
-		t.Fatalf("old real listener not restored: %+v", status)
+	t.Cleanup(AllowBinaryPathPrefixForTesting(filepath.Dir(binary)))
+	for _, listen := range []string{"127.0.0.1", "0.0.0.0"} {
+		t.Run(listen, func(t *testing.T) {
+			reserve, err := net.Listen("tcp4", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, port, _ := net.SplitHostPort(reserve.Addr().String())
+			reserve.Close()
+			var secret [24]byte
+			if _, err := rand.Read(secret[:]); err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.yaml")
+			if err := os.WriteFile(path, []byte("listeners: []\nrules: ['MATCH,DIRECT']\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			svc := &Service{pm: NewProcessManager(binary, path), cm: NewConfigManager(path)}
+			t.Cleanup(func() { _ = svc.pm.Stop() })
+			good := fmt.Sprintf("listeners:\n- name: real-ss\n  type: shadowsocks\n  listen: %s\n  port: %s\n  udp: true\n  cipher: aes-128-gcm\n  password: %s\nrules: ['MATCH,DIRECT']\n", listen, port, hex.EncodeToString(secret[:]))
+			if err := svc.ApplyConfig(good); err != nil {
+				t.Fatalf("real-core startup: %v; logs: %v", err, svc.pm.Logs())
+			}
+			checkReady := func() {
+				t.Helper()
+				status := svc.ListenerRuntime([]models.Listener{{Name: "real-ss", Enabled: true}}, true)[0]
+				if status.State == "listening" {
+					return
+				}
+				if listen != "0.0.0.0" || status.State != "unknown" || status.Reason != "address_family_unverified" {
+					t.Fatalf("real-core status: %+v", status)
+				}
+				// Restricted kernels can omit INET_DIAG_SKV6ONLY. Require evidence
+				// of that restriction, verify both owned IPv6 sockets, then probe
+				// IPv4 in this isolated test. Never infer dual stack in production.
+				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				defer cancel()
+				pid := svc.runtimePID()
+				conns, err := ownedConnections(ctx, pid)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, proto := range []byte{syscall.IPPROTO_TCP, syscall.IPPROTO_UDP} {
+					if _, err := ipv6OnlySockets(ctx, proto); err == nil {
+						t.Fatalf("unexpected unverified family with available diagnostics: %+v", status)
+					}
+				}
+				got := inspectListener(runtimeListener{Type: "shadowsocks", Listen: "::", Port: port, UDP: true}, pid, conns, nil)
+				if got.State != "listening" {
+					t.Fatalf("missing wildcard ownership: %+v", got)
+				}
+				conn, err := net.DialTimeout("tcp4", "127.0.0.1:"+port, time.Second)
+				if err != nil {
+					t.Fatal(err)
+				}
+				conn.Close()
+			}
+			checkReady()
+			occupied, err := net.Listen("tcp4", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer occupied.Close()
+			_, blockedPort, _ := net.SplitHostPort(occupied.Addr().String())
+			bad := strings.Replace(good, "port: "+port, "port: "+blockedPort, 1)
+			if err := svc.ApplyConfig(bad); err == nil {
+				t.Fatal("accepted a port owned by another process")
+			}
+			checkReady()
+		})
 	}
 }
 

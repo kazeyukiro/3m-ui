@@ -20,6 +20,16 @@ type NodeDelta struct {
 	ListenerID uint
 	Up, Down   int64
 	Multiplier float64
+	// When several ticks share a batch, their multipliers and rounding can
+	// differ. Preserve the sum of the actual charges through flush and retry.
+	billed *userDelta
+}
+
+func (p NodeDelta) billedBytes() (int64, int64) {
+	if p.billed != nil {
+		return p.billed.up, p.billed.down
+	}
+	return billable(p.Up, p.Multiplier), billable(p.Down, p.Multiplier)
 }
 
 func clampMultiplier(m float64) float64 {
@@ -45,13 +55,28 @@ func (s *UserService) AddSample(userID uint, up, down int64, online bool) error 
 	return s.AddSampleDetailed(userID, up, down, nil, online)
 }
 
-// AddSampleDetailed updates user billable totals and optional per-node raw counters.
+// AddSampleDetailed updates user billable totals and optional per-node raw and billed counters.
 // up/down must already be billable (after node multipliers). nodeParts carry raw bytes.
 func (s *UserService) AddSampleDetailed(userID uint, billedUp, billedDown int64, nodeParts []NodeDelta, online bool) error {
+	return s.addSampleDetailed(userID, billedUp, billedDown, nodeParts, online, nil)
+}
+
+// Queued samples must still belong to the current billing cycle. Perform the
+// check inside the SQLite write transaction, including on retries.
+func (s *UserService) addSampleDetailed(userID uint, billedUp, billedDown int64, nodeParts []NodeDelta, online bool, epoch *int64) error {
 	if billedUp == 0 && billedDown == 0 && len(nodeParts) == 0 {
 		return nil
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
+		if epoch != nil {
+			var count int64
+			if err := tx.Model(&models.ProxyUser{}).Where("id = ? AND traffic_epoch = ?", userID, *epoch).Count(&count).Error; err != nil {
+				return err
+			}
+			if count == 0 {
+				return nil // reset or deleted after sampling
+			}
+		}
 		if billedUp != 0 || billedDown != 0 {
 			record := &models.TrafficRecord{
 				ProxyUserID:   userID,
@@ -81,15 +106,18 @@ func (s *UserService) AddSampleDetailed(userID uint, billedUp, billedDown int64,
 				continue
 			}
 			raw := p.Up + p.Down
+			up, down := p.billedBytes()
 			var existing models.UserNodeTraffic
 			qerr := tx.Where("proxy_user_id = ? AND listener_id = ?", userID, p.ListenerID).First(&existing).Error
 			if qerr == gorm.ErrRecordNotFound {
 				row := models.UserNodeTraffic{
-					ProxyUserID:   userID,
-					ListenerID:    p.ListenerID,
-					UploadBytes:   p.Up,
-					DownloadBytes: p.Down,
-					TrafficUsed:   raw,
+					ProxyUserID:    userID,
+					ListenerID:     p.ListenerID,
+					UploadBytes:    p.Up,
+					DownloadBytes:  p.Down,
+					TrafficUsed:    raw,
+					BilledUpload:   up,
+					BilledDownload: down,
 				}
 				if cerr := tx.Create(&row).Error; cerr != nil {
 					return cerr
@@ -100,9 +128,11 @@ func (s *UserService) AddSampleDetailed(userID uint, billedUp, billedDown int64,
 				return qerr
 			}
 			if err := tx.Model(&existing).Updates(map[string]any{
-				"upload_bytes":   gorm.Expr("upload_bytes + ?", p.Up),
-				"download_bytes": gorm.Expr("download_bytes + ?", p.Down),
-				"traffic_used":   gorm.Expr("traffic_used + ?", raw),
+				"upload_bytes":    gorm.Expr("upload_bytes + ?", p.Up),
+				"download_bytes":  gorm.Expr("download_bytes + ?", p.Down),
+				"traffic_used":    gorm.Expr("traffic_used + ?", raw),
+				"billed_upload":   gorm.Expr("billed_upload + ?", up),
+				"billed_download": gorm.Expr("billed_download + ?", down),
 			}).Error; err != nil {
 				return err
 			}

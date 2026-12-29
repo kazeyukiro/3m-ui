@@ -38,6 +38,7 @@ import {
   updateRuleProvider,
   parseRulesImport,
   type GroupEntry,
+  type ServerRoutingConfig,
   type RuleProvider,
   type RuleImportResult,
 } from '../api/routing';
@@ -53,6 +54,8 @@ import {
   emptyRule,
   parseRulesText,
   mergeWarpDomainRules,
+  serverRoutingChanges,
+  insertRules,
   serializeRules,
   validateRules,
   applyTemplate,
@@ -68,7 +71,10 @@ const RoutingPage: React.FC = () => {
   const [rules, setRules] = useState<RuleRow[]>([]);
   const [proxyNames, setProxyNames] = useState<string[]>([]);
   const [serverTargets, setServerTargets] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [clientError, setClientError] = useState('');
+  const [serverError, setServerError] = useState('');
+  const [serverBase, setServerBase] = useState<ServerRoutingConfig | null>(null);
   const [saving, setSaving] = useState(false);
   const [applying, setApplying] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
@@ -93,7 +99,7 @@ const RoutingPage: React.FC = () => {
   const [serverRules, setServerRules] = useState<RuleRow[]>([]);
   const [warpDomains, setWarpDomains] = useState<string>('');
   const [warpGlobal, setWarpGlobal] = useState(false);
-  const [ruleProviders, setRuleProviders] = useState<import('../api/routing').RuleProvider[]>([]);
+  const [ruleProviders, setRuleProviders] = useState<RuleProvider[]>([]);
   const [rpOpen, setRpOpen] = useState(false);
   const [rpUpdating, setRpUpdating] = useState<string | null>(null);
   const [rpForm] = Form.useForm();
@@ -113,69 +119,86 @@ const RoutingPage: React.FC = () => {
     return Array.from(set).map((v) => ({ value: v, label: v }));
   }, [scope, groups, proxyNames, serverTargets]);
 
-  const load = useCallback(async () => {
+  const loadClient = useCallback(async () => {
     setLoading(true);
+    setClientError('');
     try {
-      const [g, r, px, sr, outbounds] = await Promise.all([
+      const [g, r, px] = await Promise.all([
         fetchGroups(),
         fetchRules(),
         fetchProxies().catch(() => []),
-        fetchServerRouting().catch(() => ({ rules: ['MATCH,DIRECT'], proxyGroups: [], proxies: [], warpDomains: [], warpGlobal: false, ruleProviders: [] })),
-        fetchOutbounds().catch(() => []),
       ]);
       setGroups(Array.isArray(g) ? g : []);
-      setServerTargets([...outbounds.filter(e => e.enabled).map(e => e.proxy.name), ...(sr.proxyGroups || []).map(g => g.name)]);
       setRules(parseRulesText((Array.isArray(r) ? r : []).join('\n')));
-      setServerRules(parseRulesText((Array.isArray(sr?.rules) ? sr.rules : ['MATCH,DIRECT']).join('\n')));
-      setWarpDomains(Array.isArray(sr?.warpDomains) ? sr.warpDomains.join('\n') : '');
-      setWarpGlobal(!!sr?.warpGlobal);
-      setRuleProviders(Array.isArray(sr?.ruleProviders) ? sr.ruleProviders : []);
-      setProxyNames(
-        (Array.isArray(px) ? px : [])
-          .map((p: any) => String(p?.name || '').trim())
-          .filter(Boolean),
-      );
-    } catch (e: any) {
-      message.error(errMsg(e));
+      setProxyNames((px || []).map(p => p.name?.trim()).filter(Boolean));
+    } catch (e) {
+      setClientError(errMsg(e));
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const showServerConfig = useCallback((sr: ServerRoutingConfig) => {
+    if (!Array.isArray(sr?.rules)) throw new Error('Invalid server routing response');
+    setServerRules(parseRulesText(sr.rules.join('\n')));
+    setWarpDomains((sr.warpDomains || []).join('\n'));
+    setWarpGlobal(!!sr.warpGlobal);
+    setRuleProviders(sr.ruleProviders || []);
+    setServerBase(sr);
+  }, []);
 
-  /** Persist current editor state to the API before generate (otherwise Apply uses stale DB). */
-  const persistRoutingEditor = async () => {
-    if (scope === 'server') {
-      const domains = warpDomains
-        .split(/[\n,，]+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const mergedRuleLines = mergeWarpDomainRules(serializeRules(serverRules), warpDomains);
-      const saved = await saveServerRouting({
-        rules: mergedRuleLines,
-        warpDomains: domains,
-        warpGlobal,
-        ruleProviders,
-      });
-      setServerRules(parseRulesText((Array.isArray(saved?.rules) ? saved.rules : mergedRuleLines).join('\n')));
-      if (Array.isArray(saved?.warpDomains)) {
-        setWarpDomains(saved.warpDomains.join('\n'));
-      }
-      setWarpGlobal(!!saved?.warpGlobal);
-      return;
+  const loadServer = useCallback(async () => {
+    setServerError('');
+    setServerBase(null);
+    try {
+      const [sr, outbounds] = await Promise.all([
+        fetchServerRouting(),
+        fetchOutbounds().catch(() => []),
+      ]);
+      setServerTargets([...(outbounds || []).filter(e => e.enabled).map(e => e.proxy.name), ...(sr.proxyGroups || []).map(g => g.name)]);
+      showServerConfig(sr);
+    } catch (e) {
+      setServerError(errMsg(e));
     }
-    // Client subscription: rules + groups currently edited
-    const savedRules = await saveRules(serializeRules(rules));
-    setRules(parseRulesText((Array.isArray(savedRules) ? savedRules : serializeRules(rules)).join('\n')));
-    if (groups.length) {
-      await saveGroups(groups);
+  }, [showServerConfig]);
+
+  useEffect(() => {
+    void loadClient();
+    void loadServer();
+  }, [loadClient, loadServer]);
+
+  const loadError = scope === 'server' ? serverError : clientError;
+  const ready = scope === 'server' ? serverBase !== null : !loading && !clientError;
+  const activeRules = scope === 'server' ? serverRules : rules;
+  const setActiveRules = scope === 'server' ? setServerRules : setRules;
+
+  const canSave = () => {
+    if (!ready) return false;
+    const issues = validateRules(activeRules);
+    const hard = issues.find(i => !i.recommended);
+    if (hard) {
+      message.error(t('routing.ruleInvalid') + ' #' + (hard.index + 1) + ' ' + t(hard.key, hard.message));
+      return false;
     }
+    if (issues.length) message.warning(t('routing.ruleWarnMatch'));
+    return true;
   };
 
-  const offerApply = () => {
+  const persistRoutingEditor = async () => {
+    if (scope === 'server') {
+      if (!serverBase) throw new Error(t('routing.loadFailed'));
+      const patch = serverRoutingChanges(serverBase, serverRules, warpDomains, warpGlobal, ruleProviders);
+      if (Object.keys(patch).length) showServerConfig(await saveServerRouting(patch));
+      return;
+    }
+    // Group changes are saved by their own handlers. Replaying them here
+    // would overwrite additions or deletions with a previous render's list.
+    const saved = await saveRules(serializeRules(rules));
+    setRules(parseRulesText(saved.join('\n')));
+  };
+
+  const offerApply = (alreadySaved = false) => {
+    if (!ready || (!alreadySaved && !canSave())) return;
     const body =
       scope === 'server'
         ? t('routing.applyPromptBodyServer') ||
@@ -192,29 +215,17 @@ const RoutingPage: React.FC = () => {
       onOk: async () => {
         setApplying(true);
         try {
-          await persistRoutingEditor();
+          if (!alreadySaved) await persistRoutingEditor();
           const res = await generateConfig();
           await applyConfigYAML(res?.config || undefined);
           message.success(t('routing.applyDone') || 'Configuration applied');
         } catch (e: any) {
           message.error(errMsg(e));
-          throw e;
         } finally {
           setApplying(false);
         }
       },
     });
-  };
-
-  const activeRules = scope === 'server' ? serverRules : rules;
-  const setActiveRules = scope === 'server' ? setServerRules : setRules;
-
-  /** Ends-with-MATCH detection that also covers raw (logic/regex) rows. */
-  const endsWithMatch = (rows: RuleRow[]): boolean => {
-    const last = rows[rows.length - 1];
-    if (!last) return false;
-    if (last.raw) return last.raw.trim().toUpperCase().startsWith('MATCH');
-    return (last.type || '').toUpperCase() === 'MATCH';
   };
 
   const onImportParse = async () => {
@@ -248,13 +259,12 @@ const RoutingPage: React.FC = () => {
       return;
     }
     const rows = parseRulesText(fresh.join('\n'));
-    setActiveRules((prev) => {
-      // Rules after a trailing MATCH can never match — insert before it.
-      if (prev.length > 1 && endsWithMatch(prev)) {
-        return [...prev.slice(0, -1), ...rows, prev[prev.length - 1]];
-      }
-      return [...prev, ...rows];
-    });
+    const next = insertRules(activeRules, rows);
+    if (validateRules(next).some(issue => issue.key === 'routing.matchLast')) {
+      message.error(t('routing.matchLast'));
+      return;
+    }
+    setActiveRules(next);
     message.success(
       ((t('routing.importDone') || 'Imported {n} rules (unsaved)') as string).replace(
         '{n}',
@@ -280,50 +290,13 @@ const RoutingPage: React.FC = () => {
   };
 
   const onSaveRules = async () => {
-    const current = scope === 'server' ? serverRules : rules;
-    const issues = validateRules(current);
-    const hard = issues.filter((i) => !i.recommended);
-    if (hard.length) {
-      message.error(
-        (t('routing.ruleInvalid') || 'Invalid rules') +
-          ': #' +
-          (hard[0].index + 1) +
-          ' ' +
-          t(hard[0].key, hard[0].message),
-      );
-      return;
-    }
-    if (issues.length) {
-      message.warning(t('routing.ruleWarnMatch') || 'Last rule should be MATCH (recommended)');
-    }
+    if (!canSave()) return;
     setSaving(true);
     try {
-      if (scope === 'server') {
-        const domains = warpDomains
-          .split(/[\n,，]+/)
-          .map((s) => s.trim())
-          .filter(Boolean);
-        const mergedRuleLines = mergeWarpDomainRules(serializeRules(current), warpDomains);
-        const saved = await saveServerRouting({
-          rules: mergedRuleLines,
-          warpDomains: domains,
-          warpGlobal,
-          ruleProviders,
-        });
-        setServerRules(parseRulesText((Array.isArray(saved?.rules) ? saved.rules : serializeRules(current)).join('\n')));
-        if (Array.isArray(saved?.warpDomains)) {
-          setWarpDomains(saved.warpDomains.join('\n'));
-        }
-        setWarpGlobal(!!saved?.warpGlobal);
-        message.success(t('routing.serverRulesSaved') || 'Server routing saved');
-        offerApply();
-      } else {
-        const saved = await saveRules(serializeRules(current));
-        setRules(parseRulesText((Array.isArray(saved) ? saved : serializeRules(current)).join('\n')));
-        message.success(t('routing.rulesSaved') || 'Rules saved');
-        offerApply();
-      }
-    } catch (e: any) {
+      await persistRoutingEditor();
+      message.success(t(scope === 'server' ? 'routing.serverRulesSaved' : 'routing.rulesSaved'));
+      offerApply(true);
+    } catch (e) {
       message.error(errMsg(e));
     } finally {
       setSaving(false);
@@ -352,7 +325,7 @@ const RoutingPage: React.FC = () => {
       message.success(t('routing.groupAdded') || 'Group added');
       setGroupOpen(false);
       form.resetFields();
-      offerApply();
+      offerApply(true);
     } catch (e: any) {
       message.error(errMsg(e));
     }
@@ -363,15 +336,14 @@ const RoutingPage: React.FC = () => {
     try {
       setGroups(await saveGroups(next));
       message.success(t('common.deleted') || 'Deleted');
-      offerApply();
+      offerApply(true);
     } catch (e: any) {
       message.error(errMsg(e));
     }
   };
 
   const updateRule = (index: number, patch: Partial<RuleRow>) => {
-    const setter = scope === 'server' ? setServerRules : setRules;
-    setter((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch, raw: undefined } : r)));
+    setActiveRules(prev => prev.map((r, i) => i === index ? { ...r, ...patch } : r));
   };
 
   const moveRule = (index: number, dir: -1 | 1) => {
@@ -393,8 +365,7 @@ const RoutingPage: React.FC = () => {
   };
 
   const addRule = () => {
-    const setter = scope === 'server' ? setServerRules : setRules;
-    setter((prev) => [...prev, emptyRule({ type: 'DOMAIN-SUFFIX', target: 'DIRECT' })]);
+    setActiveRules(prev => insertRules(prev, [emptyRule()]));
   };
 
   const onTemplate = async (id: string) => {
@@ -470,23 +441,24 @@ const RoutingPage: React.FC = () => {
   const ruleCardExtra = (
     <Space wrap size="small">
       {scope === 'client' ? (
-        <Dropdown menu={templateMenu}>
+        <Dropdown disabled={!ready} menu={templateMenu}>
           <Button size="small">{t('routing.templates') || 'Templates'}</Button>
         </Dropdown>
       ) : null}
-      <Button size="small" onClick={() => setImportOpen(true)}>
+      <Button size="small" disabled={!ready} onClick={() => setImportOpen(true)}>
         {t('routing.importOpen') || 'Batch import'}
       </Button>
-      <Button size="small" icon={<IconAddRule />} onClick={addRule}>
+      <Button size="small" icon={<IconAddRule />} disabled={!ready} onClick={addRule}>
         {t('routing.addRule') || 'Add rule'}
       </Button>
-      <Button type="primary" size="small" icon={<IconSaveRules />} loading={saving} onClick={onSaveRules}>
+      <Button type="primary" size="small" icon={<IconSaveRules />} loading={saving} disabled={!ready || applying} onClick={onSaveRules}>
         {t('common.save') || 'Save'}
       </Button>
       <Button
         size="small"
         icon={<IconApplyRules />}
         loading={applying}
+        disabled={!ready || saving}
         onClick={() => offerApply()}
       >
         {t('routing.applyNow') || 'Apply'}
@@ -519,7 +491,7 @@ const RoutingPage: React.FC = () => {
         }
       />
 
-      {scope === 'server' && (
+      {scope === 'server' && ready && (
         <Card
           title={t('routing.warpDomains') || 'WARP domains → rules'}
           style={{ marginBottom: 16 }}
@@ -558,7 +530,7 @@ const RoutingPage: React.FC = () => {
 
 
 
-      {scope === 'server' && (
+      {scope === 'server' && ready && (
         <Card
           title={t('routing.ruleProviders') || 'Rule providers (rule-set)'}
           style={{ marginBottom: 16 }}
@@ -728,7 +700,7 @@ const RoutingPage: React.FC = () => {
         </Card>
       )}
 
-      {scope === 'client' && (
+      {scope === 'client' && ready && (
       <Card
         title={t('routing.groups')}
         extra={
@@ -743,7 +715,7 @@ const RoutingPage: React.FC = () => {
           loading={loading}
           pagination={false}
           scroll={isMobile ? { x: 480 } : undefined}
-          rowKey="key"
+          rowKey="name"
           dataSource={groups}
           columns={[
             { title: t('common.name'), dataIndex: 'name', ellipsis: true },
@@ -769,6 +741,16 @@ const RoutingPage: React.FC = () => {
       </Card>
       )}
 
+      {loadError && (
+        <Alert
+          type="error"
+          showIcon
+          title={t('routing.loadFailed')}
+          description={loadError}
+          action={<Button onClick={scope === 'server' ? loadServer : loadClient}>{t('common.refresh')}</Button>}
+          style={{ marginBottom: 12 }}
+        />
+      )}
       <Card title={t('routing.rules')} extra={isMobile ? undefined : ruleCardExtra}>
         {isMobile ? <div style={{ marginBottom: 12 }}>{ruleCardExtra}</div> : null}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -782,7 +764,7 @@ const RoutingPage: React.FC = () => {
                 background: 'var(--ant-color-bg-container, #fff)',
               }}
             >
-              {row.raw ? (
+              {row.raw !== undefined ? (
                 <Space orientation="vertical" style={{ width: '100%' }} size={8}>
                   <Typography.Text type="warning">
                     {t('routing.rawRule') || 'Advanced / unparsed rule (saved as-is)'}
@@ -840,7 +822,7 @@ const RoutingPage: React.FC = () => {
               <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   #{index + 1}
-                  {!row.raw ? ` · ${serializeRules([row])[0] || ''}` : ''}
+                  {row.raw === undefined ? ` · ${serializeRules([row])[0] || ''}` : ''}
                 </Typography.Text>
                 <Space size={4}>
                   <Tooltip title={t('routing.moveUp') || 'Move up'}>

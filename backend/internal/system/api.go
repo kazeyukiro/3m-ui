@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/kazeyukiro/3m-ui/backend/internal/panellog"
 	"log"
 	"net/http"
 	"os"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/kazeyukiro/3m-ui/backend/internal/buildinfo"
+	"github.com/kazeyukiro/3m-ui/backend/internal/panellog"
 	"gorm.io/gorm"
 )
 
@@ -57,6 +57,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.DELETE("/backups/:name", h.DeleteLocalBackup)
 	rg.POST("/backups/cleanup", h.CleanupLocalBackups)
 	rg.POST("/backup/restore-db", h.RestoreDatabase)
+	rg.GET("/backup/restore-status", h.RestoreStatus)
 	h.RegisterMigrationRoutes(rg)
 	rg.POST("/templates/reverse-proxy", h.ReverseProxy)
 	rg.POST("/templates/acme", h.ACME)
@@ -155,44 +156,17 @@ func (h *Handler) RestartPanel(c *gin.Context) {
 	}()
 }
 
-// UpdateInfo checks GitHub for the latest release and compares it to the
-// running version. Returns current_version, latest_version, update_available.
-// UpdateInfo checks GitHub for the latest release (stable and pre) and
-// compares it to the running version. Returns current_version,
-// current_channel, latest_stable, latest_pre, and update_available flags
-// for both channels so the UI can offer switching between stable and pre.
+// UpdateInfo offers an upgrade within the installed channel. Crossing
+// channels requires an explicit choice from the administrator.
 func (h *Handler) UpdateInfo(c *gin.Context) {
-	current := buildinfo.Version
-	if current == "" || current == "dev" {
-		current = "dev"
-	}
-
-	// Detect current channel: read the CHANNEL file alongside the binary.
+	current := buildinfo.Summary()
 	binPath, _ := os.Executable()
-	baseDir := filepath.Dir(binPath)
-	channelFile := filepath.Join(baseDir, "CHANNEL")
-	currentChannel := "stable"
-	if data, err := os.ReadFile(channelFile); err == nil {
-		ch := strings.TrimSpace(string(data))
-		if ch == "pre" || ch == "prerelease" {
-			currentChannel = "pre"
-		}
-	}
-	// If current version is "pre" or starts with a pre tag, detect from version too.
-	if current == "pre" || strings.Contains(current, "-rc") || strings.Contains(current, "-pre") {
-		currentChannel = "pre"
-	}
+	currentChannel := installedChannel(filepath.Dir(binPath), current)
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
 	defer cancel()
 
 	// Query BOTH the stable latest release AND the pre tag simultaneously.
-	type releaseInfo struct {
-		TagName string `json:"tag_name"`
-		Name    string `json:"name"`
-		HTMLURL string `json:"html_url"`
-		Body    string `json:"body"`
-	}
 	fetchRelease := func(url string) (*releaseInfo, error) {
 		req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 		req.Header.Set("Accept", "application/vnd.github+json")
@@ -252,58 +226,7 @@ func (h *Handler) UpdateInfo(c *gin.Context) {
 		}
 	}
 
-	// Determine the "target" channel — the one the user is NOT currently on.
-	// latest_version + update_available reflect the target channel so the
-	// UI can show "switch to pre" or "switch to stable" appropriately.
-	targetChannel := "pre"
-	if currentChannel == "pre" {
-		targetChannel = "stable"
-	}
-
-	var latestTag, latestNotes, latestURL string
-	if targetChannel == "stable" && stable != nil {
-		latestTag = stable.TagName
-		latestNotes = stable.Body
-		latestURL = stable.HTMLURL
-	} else if targetChannel == "pre" && pre != nil {
-		latestTag = pre.TagName
-		latestNotes = pre.Body
-		latestURL = pre.HTMLURL
-	}
-
-	updateAvailable := false
-	if current != "dev" && latestTag != "" {
-		cur := strings.TrimPrefix(current, "v")
-		lat := strings.TrimPrefix(latestTag, "v")
-		updateAvailable = cur != lat
-	}
-
-	// Also include the other channel's version for display.
-	var stableTag, preTag string
-	if stable != nil {
-		stableTag = stable.TagName
-	}
-	if pre != nil {
-		preTag = pre.TagName
-	}
-
-	errMsg := ""
-	if stableErr != nil && preErr != nil {
-		errMsg = "cannot reach GitHub API (both stable and pre queries failed)"
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"current_version":  current,
-		"current_channel":  currentChannel,
-		"target_channel":   targetChannel,
-		"latest_version":   latestTag,
-		"latest_stable":    stableTag,
-		"latest_pre":       preTag,
-		"update_available": updateAvailable,
-		"release_url":      latestURL,
-		"release_notes":    latestNotes,
-		"error":            errMsg,
-	})
+	c.JSON(http.StatusOK, updateSummary(current, currentChannel, stable, pre, stableErr, preErr))
 }
 
 // startDetachedUpdate launches update.sh outside the panel service cgroup so
@@ -356,14 +279,19 @@ func (h *Handler) RunUpdate(c *gin.Context) {
 	var body struct {
 		Channel string `json:"channel"`
 	}
-	_ = c.ShouldBindJSON(&body)
-	channel := strings.TrimSpace(body.Channel)
-	if channel != "stable" && channel != "pre" {
-		channel = ""
+	if c.Request.ContentLength != 0 && c.ShouldBindJSON(&body) != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid update request"})
+		return
 	}
-
 	binPath, _ := os.Executable()
 	baseDir := filepath.Dir(binPath)
+	channel := strings.TrimSpace(body.Channel)
+	if channel == "" {
+		channel = installedChannel(baseDir, buildinfo.Summary())
+	} else if channel != "stable" && channel != "pre" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid update channel"})
+		return
+	}
 	updateScript := filepath.Join(baseDir, "update.sh")
 
 	if _, err := os.Stat(updateScript); err != nil {
@@ -397,9 +325,9 @@ func (h *Handler) RunUpdate(c *gin.Context) {
 
 	msg := "Update started outside the panel process. The service will stop, upgrade, then start again automatically. This page will auto-reload."
 	if channel == "pre" {
-		msg = "Switching to pre-release channel. The panel will download the latest pre build and restart."
+		msg = "The panel will download the latest pre build and restart."
 	} else if channel == "stable" {
-		msg = "Switching to stable channel. The panel will download the latest stable release and restart."
+		msg = "The panel will download the latest stable release and restart."
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -411,12 +339,23 @@ func (h *Handler) RunUpdate(c *gin.Context) {
 
 func (h *Handler) ExportBackup(c *gin.Context) {
 	name := fmt.Sprintf("3m-ui-backup-%s.zip", time.Now().UTC().Format("20060102-150405"))
-	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
-	if err := WriteZip(c.Writer, BackupPaths{DatabasePath: h.dbPath, MihomoConfig: h.mihomoCfg}); err != nil {
-		_ = c.Error(err)
+	file, err := writeBackupFile(BackupPaths{h.dbPath, h.mihomoCfg}, filepath.Dir(h.dbPath))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	defer os.Remove(file)
+	c.Header("Content-Type", "application/zip")
+	c.FileAttachment(file, name)
+}
+
+func (h *Handler) RestoreStatus(c *gin.Context) {
+	status, err := latestRestore(h.dbPath)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, status)
 }
 
 func (h *Handler) RestoreDatabase(c *gin.Context) {
@@ -460,51 +399,35 @@ func (h *Handler) RestoreDatabase(c *gin.Context) {
 		return
 	}
 	defer f.Close()
-	result, err := RestoreDatabase(h.dbPath, h.mihomoCfg, f)
+	result, err := queueRestore(BackupPaths{h.dbPath, h.mihomoCfg}, f)
 	if err != nil {
-		log.Printf("system restore-database failed: %v", err)
-		// Distinguish client errors (bad upload / not SQLite / corrupt zip)
-		// from server errors (disk full / permission denied). Client errors
-		// return 400 so the operator knows to fix the file, not the server.
-		errMsg := err.Error()
 		status := http.StatusInternalServerError
-		if errors.Is(err, ErrForeignBackup) {
-			// A 3x-ui / s-ui backup is a valid SQLite file but would destroy
-			// this installation. Point the operator at the migration endpoint.
-			status = http.StatusBadRequest
-		} else if strings.Contains(errMsg, "not a valid SQLite database") ||
-			strings.Contains(errMsg, "does not contain a database") ||
-			strings.Contains(errMsg, "extract from zip") ||
-			strings.Contains(errMsg, "empty or does not contain") ||
-			strings.Contains(errMsg, "database path is empty") {
+		if errors.Is(err, errInvalidBackup) {
 			status = http.StatusBadRequest
 		}
-		c.JSON(status, gin.H{"error": errMsg})
+		if errors.Is(err, errRestorePending) {
+			status = http.StatusConflict
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
-	log.Printf("[WARNING] Database restored from backup. Panel will exit now so systemd restarts it with the new DB. mihomo_config_skipped=%v", result.MihomoSkipped)
+	log.Printf("Database restore %s queued for next startup", result.ID)
 
 	resp := gin.H{
-		"status":           "ok",
+		"status": "queued", "restore_id": result.ID,
 		"restart_required": true,
-		"message":          "Database restored. The panel is exiting now so systemd (Restart=always) brings it back with the new DB. The browser will auto-reload when the panel is back.",
+		"message":          "Backup validated and queued. Check restore status after the panel restarts.",
 		"path":             filepath.Base(h.dbPath),
-		"mihomo_config":    "",
+		"mihomo_config":    result.MihomoConfigPath,
 	}
-	if result.MihomoConfigPath != "" {
-		resp["mihomo_config"] = result.MihomoConfigPath
-	} else if result.MihomoSkipped {
+	if result.MihomoSkipped {
 		resp["mihomo_config"] = "skipped (panel has no mihomo.config path)"
 	}
-
-	// Flush the response, then exit so systemd's Restart=always reboots the
-	// panel with the freshly-restored DB. Without this, the running GORM
-	// pool keeps writing to the old (now-unlinked) SQLite inode and every
-	// write is silently lost.
-	c.JSON(http.StatusOK, resp)
+	c.JSON(http.StatusAccepted, resp)
+	c.Writer.Flush()
 	go func() {
 		time.Sleep(500 * time.Millisecond) // let gin flush
-		log.Printf("[WARNING] Panel exiting for post-restore restart.")
+		log.Printf("[WARNING] Panel exiting to activate queued restore.")
 		os.Exit(0)
 	}()
 }

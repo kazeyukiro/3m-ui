@@ -31,7 +31,7 @@ info:
     Cross-machine subscription: sync remote nodes via `/cluster/{id}/sync-nodes`,
     bind with `/users/{id}/remote-nodes`, then the user's sub URL merges local + remote.
 
-    Async core apply: Listener create/update/delete (and user create/update that changes credentials) persist to the panel DB and return as soon as the write succeeds. Mihomo config application is debounced in the background (~400ms); a successful HTTP response does not mean the core has finished reloading. Use POST /nodes/{id}/reload or the core restart endpoints if you need a synchronous apply. Activation failures are logged server-side and do not roll back the panel record.
+    Async core apply: Listener create/update/delete (and user create/update that changes credentials) persist to the panel DB and return as soon as the write succeeds. Mihomo config application is debounced in the background (~400ms); a successful HTTP response does not mean the core has finished reloading. Use POST /nodes/{id}/reload or the core restart endpoints if you need a synchronous apply. User synchronization failures are retried with exponential backoff. Check GET /config/sync-status or use POST /config/sync-retry. Activation failures are logged server-side and do not roll back the panel record.
 
     Proxy users support group/tags, per-user traffic reset cycle (`traffic_reset_days`)
     and post-expiry renew (`expire_renew_days`). Export all share links via
@@ -786,6 +786,10 @@ paths:
       tags: [nodes]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - in: query
+          name: user_id
+          description: Restrict export to one active user bound to this node. Omit for a node-wide export.
+          schema: { type: integer, minimum: 1 }
       summary: Export share URI / client_yaml
       responses:
         "200":
@@ -1281,10 +1285,36 @@ paths:
   /config:
     get:
       tags: [config]
-      summary: Current generated / stored config view
+      summary: Read a database preview or the committed Mihomo file
+      parameters:
+        - in: query
+          name: source
+          schema: { type: string, enum: [generated, active], default: generated }
       responses:
         "200":
           description: Config payload
+  /config/sync-status:
+    get:
+      tags: [config]
+      summary: Check for pending user credential changes
+      responses:
+        "200":
+          description: Pending state and the last synchronization error, if any
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending]
+                properties:
+                  pending: { type: boolean }
+                  error: { type: string }
+  /config/sync-retry:
+    post:
+      tags: [config]
+      summary: Retry pending changes using the latest database state
+      responses:
+        "202":
+          description: Current synchronization state. Clean revisions are not applied again.
   /config/generate:
     post:
       tags: [config]
@@ -1437,16 +1467,54 @@ paths:
   /system/backup/restore-db:
     post:
       tags: [system]
-      summary: Restore SQLite from multipart field `database`
+      summary: Validate and queue a SQLite database or panel ZIP for restart
       description: |
-        Replaces the whole database (the panel exits so systemd restarts it).
-        Backups exported by other panels are rejected with 400 — use the
-        append-only migration import endpoints instead.
+        A 202 response acknowledges staging only. On restart, before opening
+        the database, the panel saves a pre-restore ZIP and replaces the
+        database and optional Mihomo config. A failed or interrupted switch
+        rolls back. Check restore-status after restart using restore_id.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [database]
+              properties:
+                database: { type: string, format: binary }
+      responses:
+        "202":
+          description: Queued for restart
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [queued] }
+                  restore_id: { type: string }
+                  restart_required: { type: boolean }
+                  path: { type: string }
+                  mihomo_config: { type: string }
+        "400":
+          description: Invalid or incompatible backup. Other panels use migration import.
+        "409":
+          description: A restore request is already pending.
+  /system/backup/restore-status:
+    get:
+      tags: [system]
+      summary: Get the latest restore status and pre-restore archive name
       responses:
         "200":
-          description: Restored (restart required)
-        "400":
-          description: Not a valid backup, or a foreign panel backup
+          description: Most recent restore on this installation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [none, queued, succeeded, failed] }
+                  restore_id: { type: string }
+                  backup: { type: string }
+                  error: { type: string }
   /system/backup/migrate/preview:
     post:
       tags: [system]
@@ -1551,8 +1619,9 @@ paths:
         (`/releases/latest`) and the pre-release tag (`/releases/tags/pre`)
         simultaneously. Returns the current panel version + channel, the
         latest version for each channel, and whether an update is available
-        for the target (opposite) channel — so the UI can offer switching
-        between stable and pre-release.
+        for the current channel. A channel switch requires explicit selection.
+        Stable builds use semantic version order. Rolling builds compare
+        the revision in the release name or notes.
 
         Channel detection reads the `CHANNEL` file alongside the binary
         (written by `install.sh`). Falls back to checking the version
@@ -1580,20 +1649,20 @@ paths:
                   target_channel:
                     type: string
                     enum: [stable, pre]
-                    example: pre
-                    description: The channel you are NOT currently on (for switch prompt)
+                    example: stable
+                    description: Same as current_channel
                   latest_version:
                     type: string
-                    example: pre
-                    description: Latest version in the target channel
+                    example: v1.4.0
+                    description: Latest version in the installed channel
                   latest_stable:
                     type: string
                     example: v1.3.0
                     description: Latest stable release tag from GitHub /releases/latest
                   latest_pre:
                     type: string
-                    example: pre
-                    description: Latest pre-release tag from GitHub /releases/tags/pre
+                    example: pre-0123456789ab
+                    description: Rolling pre-release revision
                   update_available:
                     type: boolean
                     example: true
@@ -1620,6 +1689,16 @@ paths:
         with a 120-second timeout and auto-reloads when the panel is back.
       security:
         - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel:
+                  type: string
+                  enum: [stable, pre]
+                  description: Defaults to the installed channel
       responses:
         "200":
           description: Update started

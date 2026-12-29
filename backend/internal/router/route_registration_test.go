@@ -105,3 +105,32 @@ func TestServerOutboundRoutesRequireAuthentication(t *testing.T) {
 		}
 	}
 }
+
+func TestSubscriptionPathAliasesAreUnique(t *testing.T) {
+	for _, prefix := range []string{"", "/sub", "sub/", "/api/client/sub", "/api/v1/client/sub/", "custom/links/"} {
+		cfg := &config.Config{}
+		cfg.Server.SubPath = prefix
+		cfg.Server.Mode = "test"
+		if err := config.ValidateSubPath(cfg.Server); err != nil {
+			t.Fatal(err)
+		}
+		r := router.SetupRouterWithDeps(router.Deps{Config: cfg})
+		for _, suffix := range []string{"/:token", "/:token/", "/:token/traffic/history", "/:token/traffic/history/"} {
+			want := config.SubscriptionBasePath(cfg) + suffix
+			count := 0
+			for _, route := range r.Routes() {
+				if route.Method == "GET" && route.Path == want {
+					count++
+				}
+			}
+			if count != 1 {
+				t.Fatalf("sub_path=%q: got %d registrations of %s", prefix, count, want)
+			}
+		}
+	}
+	for _, prefix := range []string{"/clash", "/api/v1", "/api/v1/users", "/sub/download", "/foo/:id", "/test/*x", "/x/../sub", "/secret/links"} {
+		if config.ValidateSubPath(config.ServerConfig{SubPath: prefix, WebPath: "/secret"}) == nil {
+			t.Errorf("accepted conflicting sub_path %q", prefix)
+		}
+	}
+}

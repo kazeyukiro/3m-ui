@@ -75,6 +75,14 @@ export const downloadBackup = async () => {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
+export type RestoreStatus = {
+  status: 'none' | 'queued' | 'succeeded' | 'failed';
+  restore_id?: string;
+  error?: string;
+};
+export const fetchRestoreStatus = () =>
+  client.get<RestoreStatus>('/system/backup/restore-status').then(r => r.data);
+
 export const restoreDatabase = (file: File) => {
   const fd = new FormData();
   fd.append('database', file);
@@ -210,9 +218,9 @@ export const registerWarp = (mode: 'wireguard' | 'masque' | 'both' = 'wireguard'
 
 export interface UpdateInfo {
   current_version: string;
-  current_channel: string;   // 'stable' | 'pre'
-  target_channel: string;    // the channel you're NOT on (for switch prompt)
-  latest_version: string;    // latest version in target_channel
+  current_channel: 'stable' | 'pre';
+  target_channel: 'stable' | 'pre';
+  latest_version: string;
   latest_stable: string;     // latest stable release tag
   latest_pre: string;         // latest pre release tag
   update_available: boolean;

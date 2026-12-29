@@ -418,15 +418,16 @@ func (h *Handler) ListNodeTraffic(c *gin.Context) {
 		return
 	}
 	type item struct {
-		ListenerID     uint    `json:"listener_id"`
-		ListenerName   string  `json:"listener_name"`
-		UploadBytes    int64   `json:"upload_bytes"`
-		DownloadBytes  int64   `json:"download_bytes"`
-		TrafficUsed    int64   `json:"traffic_used"`
-		Multiplier     float64 `json:"multiplier"`
-		BilledUpload   int64   `json:"billed_upload"`
-		BilledDownload int64   `json:"billed_download"`
-		BilledUsed     int64   `json:"billed_used"`
+		ListenerID      uint    `json:"listener_id"`
+		ListenerName    string  `json:"listener_name"`
+		UploadBytes     int64   `json:"upload_bytes"`
+		DownloadBytes   int64   `json:"download_bytes"`
+		TrafficUsed     int64   `json:"traffic_used"`
+		Multiplier      float64 `json:"multiplier"`
+		BilledUpload    int64   `json:"billed_upload"`
+		BilledDownload  int64   `json:"billed_download"`
+		BilledUsed      int64   `json:"billed_used"`
+		BilledEstimated bool    `json:"billed_estimated"`
 	}
 	seen := make(map[uint]struct{}, len(rows))
 	out := make([]item, 0, len(rows)+4)
@@ -441,12 +442,11 @@ func (h *Handler) ListNodeTraffic(c *gin.Context) {
 				mult = lis.TrafficMultiplier
 			}
 		}
-		bu := int64(float64(r.UploadBytes)*mult + 0.5)
-		bd := int64(float64(r.DownloadBytes)*mult + 0.5)
 		out = append(out, item{
 			ListenerID: r.ListenerID, ListenerName: name,
 			UploadBytes: r.UploadBytes, DownloadBytes: r.DownloadBytes, TrafficUsed: r.TrafficUsed,
-			Multiplier: mult, BilledUpload: bu, BilledDownload: bd, BilledUsed: bu + bd,
+			Multiplier: mult, BilledUpload: r.BilledUpload, BilledDownload: r.BilledDownload,
+			BilledUsed: r.BilledUpload + r.BilledDownload, BilledEstimated: r.BilledEstimated,
 		})
 	}
 	// Include bound listeners with zero traffic so the UI lists expected nodes.

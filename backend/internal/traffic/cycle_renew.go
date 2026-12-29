@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
+	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 	"gorm.io/gorm"
 )
 
@@ -21,7 +22,8 @@ func MaybeApplyUserCycles(db *gorm.DB) {
 	}
 	now := time.Now().UTC()
 	for _, u := range users {
-		updates := map[string]interface{}{}
+		updates := map[string]any{}
+		reset := false
 		if u.TrafficResetDays > 0 {
 			if u.LastTrafficCycleReset == nil {
 				// Enabling the cycle must not wipe current counters on the first tick.
@@ -29,10 +31,8 @@ func MaybeApplyUserCycles(db *gorm.DB) {
 			} else {
 				next := u.LastTrafficCycleReset.Add(time.Duration(u.TrafficResetDays) * 24 * time.Hour)
 				if !now.Before(next) {
-					updates["traffic_used"] = 0
-					_ = db.Unscoped().Where("proxy_user_id = ?", u.ID).Delete(&models.UserNodeTraffic{})
-					updates["upload_bytes"] = 0
-					updates["download_bytes"] = 0
+					reset = true
+					updates = user.TrafficResetFields()
 					updates["last_traffic_cycle_reset"] = now
 				}
 			}
@@ -45,7 +45,17 @@ func MaybeApplyUserCycles(db *gorm.DB) {
 		if len(updates) == 0 {
 			continue
 		}
-		if err := db.Model(&models.ProxyUser{}).Where("id = ?", u.ID).Updates(updates).Error; err != nil {
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			// An intervening reset invalidates this snapshot; retry next tick.
+			res := tx.Model(&models.ProxyUser{}).Where("id = ? AND traffic_epoch = ?", u.ID, u.TrafficEpoch).Updates(updates)
+			if res.Error != nil || res.RowsAffected == 0 {
+				return res.Error
+			}
+			if reset {
+				return tx.Unscoped().Where("proxy_user_id = ?", u.ID).Delete(&models.UserNodeTraffic{}).Error
+			}
+			return nil
+		}); err != nil {
 			log.Printf("traffic: cycle update user %d failed: %v", u.ID, err)
 		}
 	}

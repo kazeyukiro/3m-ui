@@ -94,3 +94,42 @@ func TestClientSubscriptionIncludesVisualProxy(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultAndExplicitDirectRouting(t *testing.T) {
+	v := mihomocfg.DefaultVisualConfig()
+	last := func() string {
+		doc := clientSubscriptionDocument(nil, []string{"node"}, &v)
+		rules := doc["rules"].([]string)
+		return rules[len(rules)-1]
+	}
+	if got := last(); got != "MATCH,PROXY" {
+		t.Fatalf("fresh layout: %s", got)
+	}
+	v.DefaultClientRules = false
+	if got := last(); got != "MATCH,DIRECT" {
+		t.Fatalf("explicit direct: %s", got)
+	}
+}
+
+func TestClientRuleImportRoundTrip(t *testing.T) {
+	for _, line := range []string{
+		"IP-CIDR,10.0.0.0/8,DIRECT,src",
+		"IP-CIDR,10.0.0.0/8,DIRECT,src,no-resolve",
+		"GEOIP,cn,DIRECT,no-resolve",
+		"AND,((NETWORK,TCP),(DST-PORT,80)),DIRECT",
+		"DOMAIN-REGEX,foo{2,3},DIRECT",
+	} {
+		parsed := mihomocfg.ParseRulesText(line)
+		if len(parsed.Issues) != 0 {
+			t.Fatalf("import %q: %+v", line, parsed.Issues)
+		}
+		got := filterClientRules(parsed.Rules, nil, nil)
+		if len(got) != 1 || got[0] != line {
+			t.Fatalf("export %q: %v", line, got)
+		}
+	}
+	got := filterClientRules([]string{"IP-CIDR,10.0.0.0/8,MISSING,src,no-resolve"}, nil, nil)
+	if len(got) != 1 || got[0] != "IP-CIDR,10.0.0.0/8,DIRECT,src,no-resolve" {
+		t.Fatal(got)
+	}
+}

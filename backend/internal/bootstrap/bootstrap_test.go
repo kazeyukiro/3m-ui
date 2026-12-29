@@ -124,3 +124,23 @@ func TestExplicitPasswordAndReset(t *testing.T) {
 		t.Fatal("empty reset must not restore admin/admin")
 	}
 }
+
+func TestInitializeServiceExcludesAnotherPanel(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("THREE_M_UI_DATA_DIR", dir)
+	config := filepath.Join(dir, "config.yaml")
+	first, err := InitializeService(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second, err := InitializeService(config); err == nil {
+		second.Close()
+		t.Fatal("a second process could consume a pending restore")
+	}
+	first.Close()
+	next, err := InitializeService(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next.Close()
+}

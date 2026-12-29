@@ -21,9 +21,11 @@ CHANNEL="${THREE_M_UI_CHANNEL:-}"
 REQUESTED_VERSION=""
 INSTALL_MIHOMO=1
 OPERATION=install
+OFFLINE=0
 YES=0
 SNAPSHOT=""
 TRANSACTION=0
+START_ATTEMPTED=0
 STOPPED=0
 WAS_RUNNING=0
 WORK=""
@@ -78,7 +80,10 @@ usage(){ cat <<USAGE
 Usage: install.sh [VERSION] [--yes] [--no-mihomo]
        3m-ui update [VERSION] [--yes] [--no-mihomo]
        3m-ui backup
-       3m-ui restore /absolute/path/to/snapshot.tar.gz [--yes]
+       3m-ui restore /absolute/path/to/snapshot.tar.gz [--offline] [--yes]
+
+Use --offline with restore when the current database is missing or unreadable.
+It checks the saved database and keeps a rescue copy of the current files.
 
 The default channel is stable. Complete panel + Mihomo bundles support amd64
 and arm64. Other release architectures require --no-mihomo and a custom core.
@@ -106,6 +111,7 @@ for arg in "$@"; do
     --update) OPERATION=update;;
     --backup) OPERATION=backup;;
     --restore) OPERATION=restore;;
+    --offline) OFFLINE=1;;
     -h|--help) usage; exit 0;;
     v[0-9]*|manual-[0-9]*|test-[0-9a-zA-Z._-]*|pre)
       [ -z "$REQUESTED_VERSION" ] || err 'Only one version may be specified.'
@@ -114,6 +120,8 @@ for arg in "$@"; do
     *) err "Unknown argument: $arg";;
   esac
 done
+
+[ "$OFFLINE" = 0 ] || [ "$OPERATION" = restore ] || err '--offline is only valid for restore.'
 
 # If this update was started as a child of 3m-ui.service (e.g. panel web UI),
 # systemd will kill the whole cgroup on "systemctl stop 3m-ui" — including us —
@@ -188,9 +196,7 @@ arch(){
 compute_mem_tuning() {
   TOTAL_KB=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 524288)
   TOTAL_MB=$((TOTAL_KB / 1024))
-  if [ -n "${THREE_M_UI_GOMEMLIMIT:-}" ]; then
-    PANEL_GOMEMLIMIT="$THREE_M_UI_GOMEMLIMIT"
-  elif [ "$TOTAL_MB" -le 128 ]; then
+  if [ "$TOTAL_MB" -le 128 ]; then
     PANEL_GOMEMLIMIT="48MiB"
     PANEL_GOGC="20"
   elif [ "$TOTAL_MB" -le 256 ]; then
@@ -203,7 +209,8 @@ compute_mem_tuning() {
     PANEL_GOMEMLIMIT="off"
     PANEL_GOGC="100"
   fi
-  [ -n "${THREE_M_UI_GOGC:-}" ] && PANEL_GOGC="$THREE_M_UI_GOGC"
+  PANEL_GOMEMLIMIT="${THREE_M_UI_GOMEMLIMIT:-$PANEL_GOMEMLIMIT}"
+  PANEL_GOGC="${THREE_M_UI_GOGC:-$PANEL_GOGC}"
   case "$PANEL_GOMEMLIMIT" in
     off) PANEL_MEMORYMAX="infinity" ;;
     *MiB)
@@ -422,7 +429,10 @@ validate_storage(){
     case "$path" in "$CONFIG_DIR"|"$CONFIG_DIR"/*|"$DATA_DIR"|"$DATA_DIR"/*) :;;
       *) err "Storage outside the managed configuration/data directories: $path. Move it into $CONFIG_DIR or $DATA_DIR before using automatic install/update/backup.";;
     esac
-    case "$path" in "$DATA_DIR/backups"|"$DATA_DIR/backups"/*) err "Active storage cannot live in the backup directory: $path";; esac
+    case "$path" in
+      "$DATA_DIR/backups"|"$DATA_DIR/backups"/*|"$DATA_DIR/.tmp"|"$DATA_DIR/.tmp"/*)
+        err "Active storage cannot live in a directory excluded from snapshots: $path";;
+    esac
   done < "$WORK/storage-paths"
 }
 
@@ -500,8 +510,10 @@ cleanup(){
   trap - EXIT HUP INT TERM
   if [ "$TRANSACTION" = 1 ]; then
     say 'Operation failed; restoring the previous installation and data.' >&2
-    service_action stop >/dev/null 2>&1 || true
-    if [ -d "$WORK/snapshot" ] && restore_files "$WORK/snapshot"; then
+    # Never unlink a running panel's DB and service lock during rollback.
+    if [ "$START_ATTEMPTED" = 1 ] && ! service_action stop >/dev/null 2>&1; then
+      say "Could not stop the service safely. Recovery snapshot: $SNAPSHOT" >&2
+    elif [ -d "$WORK/snapshot" ] && restore_files "$WORK/snapshot"; then
       if [ "$WAS_RUNNING" = 1 ]; then service_action start || say 'Could not restart the restored service; inspect 3m-ui logs.' >&2; fi
     else
       say "Automatic restore failed. Recovery snapshot: $SNAPSHOT" >&2
@@ -661,31 +673,44 @@ wait_healthy(){
   err 'Service health check failed after 30 attempts.'
 }
 manual_restore(){
-  [ -f "$SNAPSHOT" ] || err 'Usage: 3m-ui restore /absolute/path/to/snapshot.tar.gz [--yes]'
+  [ -f "$SNAPSHOT" ] || err 'Usage: 3m-ui restore /absolute/path/to/snapshot.tar.gz [--offline] [--yes]'
   mkdir -p "$WORK/restore"
   # Only archives produced by this installer are accepted; never source metadata.
   tar -tzf "$SNAPSHOT" > "$WORK/members"
   while IFS= read -r member; do
     case "$member" in /*|../*|*/../*|*/..) err 'Unsafe snapshot member.';; esac
+    case "${member#./}" in data/backups|data/backups/*|data/.tmp|data/.tmp/*) err 'Snapshot contains reserved directories.';; esac
     case "${member#./}" in ''|FORMAT|PATHS|RUNNING|ENABLED|base|base/*|config|config/*|data|data/*|entry|service) :;; *) err 'Unrecognized snapshot layout.';; esac
   done < "$WORK/members"
   tar -xzf "$SNAPSHOT" -C "$WORK/restore"
   [ "$(cat "$WORK/restore/FORMAT")" = '3m-ui-snapshot-v1' ] || err 'Unsupported snapshot format.'
   printf '%s\n' "$BASE" "$CONFIG_DIR" "$DATA_DIR" "$ENTRY" "$UNIT" > "$WORK/expected-paths"
   cmp -s "$WORK/expected-paths" "$WORK/restore/PATHS" || err 'Snapshot paths differ from this installation; restore on the original host paths.'
+  # Verify the candidate in both modes. Do not run the archived binary
+  # to inspect its own contents or allow a missing database to bootstrap empty.
+  for name in base/3m-ui-bin config/config.yaml entry service; do
+    [ -s "$WORK/restore/$name" ] && [ ! -L "$WORK/restore/$name" ] || err "Incomplete recovery snapshot: $name"
+  done
+  (cd "$DATA_DIR" && THREE_M_UI_CONFIG="$CONFIG_FILE" THREE_M_UI_DATA_DIR="$DATA_DIR" \
+    THREE_M_UI_SNAPSHOT_DIR="$WORK/restore" "$APP_BIN" verify-restore)
+  if [ "$OFFLINE" = 1 ]; then
+    say 'Offline recovery: checked the snapshot instead of the existing database. A rescue copy will be saved before replacement.'
+  fi
   if [ "$YES" != 1 ]; then
     [ -t 0 ] || err 'Non-interactive restore requires --yes.'
     printf 'Replace the installation and data with this snapshot? [y/N] '
     read -r answer
     case "$answer" in y|Y|yes|YES) :;; *) exit 0;; esac
   fi
-  validate_storage "$APP_BIN"
+  if [ "$OFFLINE" = 0 ]; then validate_storage "$APP_BIN"; fi
   service_active && WAS_RUNNING=1 || true
   stop_existing
   # Keep a snapshot of the current installation so a failed restore is reversible.
   create_snapshot
   TRANSACTION=1
   restore_files "$WORK/restore"
+  if [ "$OFFLINE" = 1 ]; then validate_storage "$APP_BIN"; fi
+  START_ATTEMPTED=1
   service_action start
   wait_healthy
   TRANSACTION=0
@@ -761,6 +786,7 @@ main(){
     THREE_M_UI_CONFIG="$CONFIG_FILE" THREE_M_UI_DATA_DIR="$DATA_DIR" \
     THREE_M_UI_MIHOMO_BINARY="${THREE_M_UI_MIHOMO_BINARY:-$MIHOMO_BIN}" "$APP_BIN" init)
   write_service
+  START_ATTEMPTED=1
   service_action start
   wait_healthy
   TRANSACTION=0

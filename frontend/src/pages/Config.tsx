@@ -10,6 +10,7 @@ import {
 } from '../api/config';
 import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
+import ConfigSyncAlert from '../components/ConfigSyncAlert';
 import PageHeader from '../components/PageHeader';
 import DNSSettingsFields from '../components/DNSSettingsFields';
 import { cleanFormValue } from '../utils/formValues';
@@ -30,6 +31,7 @@ const ConfigPage: React.FC = () => {
   const [generalCfg, setGeneralCfg] = useState<VisualConfig | null>(null);
   const [genSaving, setGenSaving] = useState(false);
   const [yaml, setYaml] = useState('');
+  const [source, setSource] = useState<'preview' | 'draft' | 'active' | 'unverified'>('preview');
   const [searchParams, setSearchParams] = useSearchParams();
   const tabFromUrl = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState(tabFromUrl === 'yaml' ? 'yaml' : 'visual');
@@ -55,6 +57,7 @@ const ConfigPage: React.FC = () => {
     try {
       const [p, y] = await Promise.all([fetchProxies(), fetchConfigYAML()]);
       setProxies(p || []);
+      setSource('preview');
       setYaml(typeof y?.config === 'string' ? y.config : '');
       // General kernel settings (mode / allow-lan / ipv6 / inbound-tfo / mptcp)
       // live on the same VisualConfig that drives the serving Mihomo process.
@@ -169,6 +172,7 @@ const ConfigPage: React.FC = () => {
         const y = await fetchConfigYAML();
         setYaml(typeof y?.config === 'string' ? y.config : '');
       }
+      setSource('preview');
       message.success(t('config.generateSuccess') || 'Generated (not applied)');
     } catch (e: any) {
       message.error(e.message || t('common.error'));
@@ -177,28 +181,31 @@ const ConfigPage: React.FC = () => {
     }
   };
 
-  const handleApply = async () => {
+  const readActive = async () => {
     setYamlLoading(true);
     try {
-      await applyConfigYAML(yaml || undefined);
-      message.success(t('config.applySuccess') || 'Applied');
-      const y = await fetchConfigYAML();
-      setYaml(typeof y?.config === 'string' ? y.config : yaml);
+      const result = await fetchConfigYAML('active');
+      if (typeof result?.config !== 'string') throw new Error(t('config.unverified'));
+      setYaml(result.config);
+      setSource('active');
     } catch (e: any) {
+      // Preserve the draft but never present it as the current disk file.
+      setSource('unverified');
       message.error(e.message || t('common.error'));
     } finally {
       setYamlLoading(false);
     }
   };
 
-  const handleRollback = async () => {
+  const changeConfig = async (action: 'apply' | 'rollback') => {
     setYamlLoading(true);
     try {
-      await rollbackConfig();
-      message.success(t('config.rollbackSuccess') || 'Rolled back');
-      const y = await fetchConfigYAML();
-      setYaml(typeof y?.config === 'string' ? y.config : '');
+      if (action === 'apply') await applyConfigYAML(yaml);
+      else await rollbackConfig();
+      message.success(t(action === 'apply' ? 'config.applySuccess' : 'config.rollbackSuccess'));
+      await readActive();
     } catch (e: any) {
+      setSource('unverified');
       message.error(e.message || t('common.error'));
     } finally {
       setYamlLoading(false);
@@ -248,24 +255,33 @@ const ConfigPage: React.FC = () => {
   ];
 
   const yamlEditor = (
-    <TextArea
-      value={yaml}
-      onChange={(e) => setYaml(e.target.value)}
-      placeholder={yamlLoading ? (t('common.loading') || 'Loading…') : 'proxies:\n  - name: ...'}
-      disabled={yamlLoading}
-      style={{
-        width: '100%',
-        minHeight: activeTab === 'yaml' ? 560 : 300,
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        fontSize: 13,
-        lineHeight: 1.45,
-      }}
-    />
+    <>
+      <Alert
+        type={source === 'unverified' ? 'warning' : 'info'}
+        title={t(`config.${source}`)}
+        action={<Button size="small" disabled={yamlLoading} onClick={readActive}>{t('config.readActive')}</Button>}
+        style={{ marginBottom: 8 }}
+      />
+      <TextArea
+        value={yaml}
+        onChange={(e) => { setYaml(e.target.value); setSource('draft'); }}
+        placeholder={yamlLoading ? (t('common.loading') || 'Loading…') : 'proxies:\n  - name: ...'}
+        disabled={yamlLoading}
+        style={{
+          width: '100%',
+          minHeight: activeTab === 'yaml' ? 560 : 300,
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+          fontSize: 13,
+          lineHeight: 1.45,
+        }}
+      />
+    </>
   );
 
   return (
     <div>
       <PageHeader title={t('config.title')} subtitle={t('config.subtitle')} />
+      <ConfigSyncAlert />
       <Tabs
         activeKey={activeTab}
         onChange={selectTab}
@@ -383,10 +399,10 @@ const ConfigPage: React.FC = () => {
               <Button icon={<IconCheck />} onClick={handleValidate}>
                 {t('config.validate') || 'Validate'}
               </Button>
-              <Button type="primary" loading={yamlLoading} onClick={handleApply}>
+              <Button type="primary" loading={yamlLoading} disabled={!yaml.trim()} onClick={() => changeConfig('apply')}>
                 {t('config.apply') || 'Apply'}
               </Button>
-              <Button danger loading={yamlLoading} onClick={handleRollback}>
+              <Button danger loading={yamlLoading} onClick={() => changeConfig('rollback')}>
                 {t('config.rollback') || 'Rollback'}
               </Button>
               <Button
@@ -423,10 +439,10 @@ const ConfigPage: React.FC = () => {
             <Button icon={<IconCheck />} onClick={handleValidate}>
               {t('config.validate') || 'Validate'}
             </Button>
-            <Button type="primary" loading={yamlLoading} onClick={handleApply}>
+            <Button type="primary" loading={yamlLoading} disabled={!yaml.trim()} onClick={() => changeConfig('apply')}>
               {t('config.apply') || 'Apply'}
             </Button>
-            <Button danger loading={yamlLoading} onClick={handleRollback}>
+            <Button danger loading={yamlLoading} onClick={() => changeConfig('rollback')}>
               {t('config.rollback') || 'Rollback'}
             </Button>
             <Button

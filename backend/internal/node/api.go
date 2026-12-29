@@ -3,6 +3,7 @@ package node
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"log"
 	"net"
 	"net/http"
@@ -170,7 +171,27 @@ func (h *Handler) ExportNodeURI(c *gin.Context) {
 	}
 
 	credentials := []user.Credential{}
-	if h.user != nil {
+	if values, scoped := c.GetQueryArray("user_id"); scoped {
+		uid, err := strconv.ParseUint(values[0], 10, 32)
+		if len(values) != 1 || err != nil || uid == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user id"})
+			return
+		}
+		if h.user == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "user service unavailable"})
+			return
+		}
+		credential, err := h.user.BoundCredential(uint(uid), listener.ID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "active user binding not found"})
+			return
+		}
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "cannot load user credential"})
+			return
+		}
+		credentials = []user.Credential{credential}
+	} else if h.user != nil {
 		byListener, err := h.user.ActiveCredentialsByListener()
 		if err != nil {
 			log.Printf("export-node-uri load credentials failed: %v", err)

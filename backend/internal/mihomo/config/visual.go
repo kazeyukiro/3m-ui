@@ -14,10 +14,13 @@ import (
 const visualConfigName = "visual-config"
 
 type VisualConfig struct {
-	Mode     string `json:"mode" yaml:"mode"`
-	LogLevel string `json:"logLevel" yaml:"log-level"`
-	AllowLAN bool   `json:"allowLan" yaml:"allow-lan"`
-	IPv6     bool   `json:"ipv6" yaml:"ipv6"`
+	// New and legacy layouts start with a placeholder MATCH,DIRECT. A rule
+	// save clears this flag, even when the user chose the identical rule.
+	DefaultClientRules bool   `json:"defaultClientRules" yaml:"default-client-rules"`
+	Mode               string `json:"mode" yaml:"mode"`
+	LogLevel           string `json:"logLevel" yaml:"log-level"`
+	AllowLAN           bool   `json:"allowLan" yaml:"allow-lan"`
+	IPv6               bool   `json:"ipv6" yaml:"ipv6"`
 	// InboundTfo / InboundMPTCP map to Mihomo's top-level `inbound-tfo` /
 	// `inbound-mptcp` general keys: a GLOBAL switch applied to every inbound
 	// listener's listening socket (TCP Fast Open / Multipath TCP). They are NOT
@@ -133,7 +136,7 @@ type GroupEntry struct {
 
 func DefaultVisualConfig() VisualConfig {
 	return VisualConfig{
-		Mode: "rule", LogLevel: "info", AllowLAN: true,
+		DefaultClientRules: true, Mode: "rule", LogLevel: "info", AllowLAN: true,
 		DNS: VisualDNS{
 			Enable: false, EnhancedMode: "fake-ip", Listen: "0.0.0.0:1053",
 			Nameserver: []string{

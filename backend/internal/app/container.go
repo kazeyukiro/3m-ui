@@ -46,9 +46,9 @@ func NewContainer(db *gorm.DB, cfg *config.Config) *Container {
 	nodeSvc.SetRegenerator(listenerSvc)
 	userSvc := user.NewService(db)
 	systemSvc := system.NewService()
-	userSvc.SetCredentialsChangedHandler(func() error {
-		return mihomoSvc.SyncCredentials(nodeSvc.RegenerateConfig)
-	})
+	// One queue owns both transient failures and core-update contention.
+	// Regenerate on each attempt, never replay a stale YAML snapshot.
+	userSvc.SetCredentialsChangedHandler(nodeSvc.RegenerateConfig)
 
 	trafficSvc := traffic.NewService()
 	userTraffic := traffic.NewUserService(db)
@@ -123,6 +123,9 @@ func (c *Container) RouterDeps() router.Deps {
 func (c *Container) Shutdown() {
 	if c == nil {
 		return
+	}
+	if c.User != nil {
+		c.User.SetCredentialsChangedHandler(nil)
 	}
 	if c.TrafficScheduler != nil {
 		c.TrafficScheduler.Stop()

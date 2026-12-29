@@ -62,6 +62,7 @@ func registerRoutingRoutes(api *gin.RouterGroup, db *gorm.DB, svc *mihomo.Servic
 			return
 		}
 		visual.Rules = rules
+		visual.DefaultClientRules = false
 		if err = mihomoConfig.SaveVisualConfig(db, visual); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return

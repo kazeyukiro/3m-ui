@@ -47,7 +47,7 @@ func main() {
 				log.Fatalf("set config path: %v", err)
 			}
 			i++
-		case "reset-admin", "init", "healthcheck", "storage-paths", "reset-config", "panel-info":
+		case "reset-admin", "init", "healthcheck", "storage-paths", "verify-restore", "reset-config", "panel-info":
 			cmd = args[i]
 		default:
 			if cmd == "" && !hasPrefixDash(args[i]) {
@@ -89,6 +89,12 @@ func main() {
 	}
 	if cmd == "healthcheck" {
 		if err := runHealthcheck(configPath); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if cmd == "verify-restore" {
+		if err := verifyRestoreSnapshot(os.Getenv("THREE_M_UI_SNAPSHOT_DIR"), filepath.Dir(configPath), os.Getenv("THREE_M_UI_DATA_DIR")); err != nil {
 			log.Fatal(err)
 		}
 		return

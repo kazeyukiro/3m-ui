@@ -5,10 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/kazeyukiro/3m-ui/backend/internal/migration"
@@ -194,56 +191,5 @@ func (h *Handler) parseMigrationUpload(c *gin.Context) (*migration.Snapshot, err
 // snapshotBeforeMigration writes a zip snapshot of the live database into the
 // backups directory so an import can always be rolled back.
 func (h *Handler) snapshotBeforeMigration() (string, error) {
-	dir := backupsDirFromDB(h.dbPath)
-	if dir == "" {
-		return "", fmt.Errorf("backup directory is not configured")
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	// The timestamp has second precision, so two imports in the same second
-	// used to collide on O_EXCL and abort the second import (with nothing
-	// written). Retry with an incrementing suffix until a free name is found.
-	stamp := time.Now().UTC().Format("20060102T150405Z")
-	for i := 0; i < 1000; i++ {
-		name := fmt.Sprintf("pre-migration-%s.zip", stamp)
-		if i > 0 {
-			name = fmt.Sprintf("pre-migration-%s-%d.zip", stamp, i)
-		}
-		path := filepath.Join(dir, name)
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if errors.Is(err, os.ErrExist) {
-			continue
-		}
-		if err != nil {
-			return "", err
-		}
-		err = WriteZip(f, BackupPaths{DatabasePath: h.dbPath, MihomoConfig: h.mihomoCfg})
-		closeErr := f.Close()
-		if err != nil {
-			_ = os.Remove(path)
-			return "", err
-		}
-		if closeErr != nil {
-			_ = os.Remove(path)
-			return "", closeErr
-		}
-		return name, nil
-	}
-	return "", fmt.Errorf("could not allocate a unique pre-migration backup name")
-}
-
-// guardForeignBackup returns an error when an uploaded database belongs to a
-// different panel. Restore replaces the whole database, so accepting such a
-// file would silently destroy the current installation. Unrecognised files
-// fall through to the existing SQLite magic check, which rejects them.
-func guardForeignBackup(raw []byte) error {
-	source, err := migration.DetectBytes(raw)
-	if err != nil {
-		return nil
-	}
-	if source == migration.SourceXUI || source == migration.SourceSUI {
-		return fmt.Errorf("%w: this file is a %s panel backup; use migration import instead of Restore (Restore would replace the whole database)", ErrForeignBackup, source)
-	}
-	return nil
+	return saveBackup(BackupPaths{DatabasePath: h.dbPath, MihomoConfig: h.mihomoCfg}, "pre-migration")
 }

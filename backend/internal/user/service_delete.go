@@ -30,32 +30,36 @@ func (s *Service) Delete(id uint) error {
 // (remove expired or over-quota users). Merely disabled users are kept so admins
 // can re-enable them. Returns the number of deleted rows.
 func (s *Service) DeleteDepleted() (int, error) {
-	var users []models.ProxyUser
-	if err := s.db.Find(&users).Error; err != nil {
-		return 0, err
-	}
-	ids := make([]uint, 0)
-	now := time.Now()
-	for _, u := range users {
-		expired := !u.ExpireTime.IsZero() && !u.ExpireTime.After(now)
-		overQuota := u.TrafficLimit > 0 && u.TrafficUsed >= u.TrafficLimit
-		if expired || overQuota {
-			ids = append(ids, u.ID)
+	var deleted int64
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		// Select candidates inside the same SQLite transaction as the deletes.
+		// A renewal or reset committed before this transaction must be honored.
+		var users []models.ProxyUser
+		if err := tx.Select("id", "start_on_first_use", "first_connected_at", "expire_time", "traffic_used", "traffic_limit").Find(&users).Error; err != nil {
+			return err
 		}
-	}
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		now := time.Now()
+		var ids []uint
+		for _, u := range users {
+			if depleted(u, now) {
+				ids = append(ids, u.ID)
+			}
+		}
+		if len(ids) == 0 {
+			return nil
+		}
 		if err := tx.Unscoped().Where("proxy_user_id IN ?", ids).Delete(&models.ListenerUser{}).Error; err != nil {
 			return err
 		}
-		return tx.Unscoped().Where("id IN ?", ids).Delete(&models.ProxyUser{}).Error
-	}); err != nil {
+		res := tx.Unscoped().Where("id IN ?", ids).Delete(&models.ProxyUser{})
+		deleted = res.RowsAffected
+		return res.Error
+	})
+	if err != nil || deleted == 0 {
 		return 0, err
 	}
 	if err := s.notifyCredentialsChanged(); err != nil {
 		log.Printf("warning: credentials changed notification failed: %v", err)
 	}
-	return len(ids), nil
+	return int(deleted), nil
 }

@@ -81,6 +81,7 @@ func TestRealMihomoConnectionCheckMTLSClientCertificate(t *testing.T) {
 	if binary == "" {
 		t.Skip("set MIHOMO_TEST_BINARY for isolated real-core tests")
 	}
+	t.Cleanup(AllowBinaryPathPrefixForTesting(filepath.Dir(binary)))
 	caPEM, serverCert, serverKey, clientCert, clientKey := mTLSTestMaterial(t)
 
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -118,6 +119,9 @@ func TestRealMihomoConnectionCheckMTLSClientCertificate(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = pm.Stop() })
 
+	if err := (&Service{pm: pm}).waitForListeners(string(raw)); err != nil {
+		t.Fatal(err)
+	}
 	baseProxy := func() map[string]any {
 		return map[string]any{
 			"name": "node-check", "type": "hysteria2", "server": "127.0.0.1", "port": port,

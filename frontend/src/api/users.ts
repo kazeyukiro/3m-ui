@@ -112,6 +112,7 @@ export interface UserNodeTrafficItem {
   billed_upload: number;
   billed_download: number;
   billed_used: number;
+  billed_estimated?: boolean;
 }
 
 export const fetchUserNodeTraffic = (userId: number) =>

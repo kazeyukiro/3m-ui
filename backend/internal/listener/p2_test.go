@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/acme"
+	"github.com/kazeyukiro/3m-ui/backend/internal/certutil"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 )
@@ -277,11 +278,31 @@ func TestResolveCertificatePairFormPathsStayAllowlisted(t *testing.T) {
 
 // Real-machine check: set REAL_PANEL_DB to a *copy* of a live panel DB. It
 // reads the saved panel_ssl settings and the real acme cache, then verifies the
-// returned pair is a loadable X.509 keypair. Skipped in normal unit-test runs.
+// returned pair is a loadable X.509 keypair. Without an operator-supplied
+// snapshot, exercise the same read-only path using a disposable panel DB.
 func TestResolveCertificatePairRealPanelDB(t *testing.T) {
 	dbPath := os.Getenv("REAL_PANEL_DB")
 	if dbPath == "" {
-		t.Skip("set REAL_PANEL_DB to a copy of the live panel DB")
+		const domain = "panel.example.test"
+		svc, dir := testPanelService(t, acme.Settings{Domain: domain, Challenge: "http-01"})
+		cert, key, err := certutil.GenerateSelfSigned(domain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for filename, content := range map[string]string{"http-" + domain + ".crt": cert, "http-" + domain + ".key": key} {
+			if err := os.WriteFile(filepath.Join(dir, filename), []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pool, err := svc.db.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.Close(); err != nil {
+			t.Fatal(err)
+		}
+		dbPath = filepath.Join(dir, "panel.db")
+		t.Log("using isolated panel database with a generated TLS pair")
 	}
 	db, err := database.OpenReadOnly(dbPath)
 	if err != nil {

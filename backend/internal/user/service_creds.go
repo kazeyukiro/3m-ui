@@ -7,7 +7,27 @@ import (
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/credentials"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
+	"gorm.io/gorm"
 )
+
+// BoundCredential returns just the selected user's credential. A scoped
+// share must never fall back to another binding or to the listener defaults.
+func (s *Service) BoundCredential(userID, listenerID uint) (Credential, error) {
+	var u models.ProxyUser
+	err := s.db.Joins("JOIN listener_users lu ON lu.proxy_user_id = proxy_users.id AND lu.deleted_at IS NULL").
+		Where("lu.listener_id = ? AND proxy_users.id = ?", listenerID, userID).First(&u).Error
+	if err != nil {
+		return Credential{}, err
+	}
+	if !IsCredentialActive(u) {
+		return Credential{}, gorm.ErrRecordNotFound
+	}
+	password, err := decryptPassword(u.PasswordEncrypted)
+	if err != nil {
+		return Credential{}, err
+	}
+	return Credential{Username: u.Username, Password: password, UUID: u.UUID}, nil
+}
 
 func (s *Service) ActiveCredentialsByListener() (map[uint][]Credential, error) {
 	return s.activeCredentialsByListener(true)

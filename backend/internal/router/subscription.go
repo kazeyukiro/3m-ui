@@ -92,20 +92,6 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 				return
 			}
 			isProxyUser = true
-			user.TouchFirstUse(db, pu.ID)
-			if err := subpull.Enforce(db, pu.ID, pu.SubPullLimit); err != nil {
-				if errors.Is(err, subpull.ErrLimitReached) {
-					c.Header("Retry-After", "3600")
-					c.JSON(http.StatusTooManyRequests, gin.H{
-						"error": "subscription pull limit reached (per 24h)",
-						"limit": pu.SubPullLimit,
-					})
-					return
-				}
-				log.Printf("subpull enforce: %v", err)
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "subscription pull limit check failed"})
-				return
-			}
 			if wantsHTML {
 				writeSubHTML(c, db, cfg, pu, tok)
 				return
@@ -141,6 +127,9 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 						raw = decoded
 					}
 				}
+				if !commitSubscription(c, db, &pu, nil) {
+					return
+				}
 				writeSubHeaders(c, db, &pu)
 				c.Header("Cache-Control", "no-store")
 				c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(pu.Username)+`.txt"`)
@@ -153,6 +142,9 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 				if err != nil {
 					log.Printf("subscription error: %v", err)
 					c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+					return
+				}
+				if !commitSubscription(c, db, &pu, nil) {
 					return
 				}
 				writeSubHeaders(c, db, &pu)
@@ -179,6 +171,9 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 			}
 			switch target {
 			case "loon", "surge", "quanx", "quantumult", "qx":
+				if !commitSubscription(c, db, &pu, nil) {
+					return
+				}
 				writeSubHeaders(c, db, &pu)
 				c.Header("Cache-Control", "no-store")
 				c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(pu.Username)+`.conf"`)
@@ -198,6 +193,9 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 
 		if c.Query("raw") == "true" || target == "" || target == "mihomo" || target == "clash" || target == "meta" {
 			if isProxyUser {
+				if !commitSubscription(c, db, &pu, nil) {
+					return
+				}
 				writeSubHeaders(c, db, &pu)
 			} else {
 				c.Header("Content-Disposition", "attachment; filename=3m-ui.yaml")
@@ -215,6 +213,56 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 			"error": "unsupported subscription target: " + target,
 		})
 	}
+}
+
+// commitSubscription is called only after generating a supported response.
+// Recheck the latest account, reserve the pull and start the clock atomically.
+// HTML also needs the new expiry while rendering; roll back on template errors.
+func commitSubscription(c *gin.Context, db *gorm.DB, pu *models.ProxyUser, render func(*gorm.DB) error) bool {
+	inactive := errors.New("user is not active")
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var current models.ProxyUser
+		if err := tx.Where("id = ? AND sub_token = ?", pu.ID, pu.SubToken).First(&current).Error; err != nil {
+			return err
+		}
+		if !user.IsCredentialActive(current) {
+			return inactive
+		}
+		*pu = current
+		if err := subpull.Enforce(tx, pu.ID, pu.SubPullLimit); err != nil {
+			return err
+		}
+		if pu.FirstConnectedAt == nil {
+			if err := user.TouchFirstUse(tx, pu.ID); err != nil {
+				return err
+			}
+			if err := tx.First(pu, pu.ID).Error; err != nil {
+				return err
+			}
+		}
+		if render != nil {
+			return render(tx)
+		}
+		return nil
+	})
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, subpull.ErrLimitReached):
+		c.Header("Retry-After", "3600")
+		c.JSON(http.StatusTooManyRequests, gin.H{
+			"error": "subscription pull limit reached (per 24h)",
+			"limit": pu.SubPullLimit,
+		})
+	case errors.Is(err, inactive):
+		c.JSON(http.StatusForbidden, gin.H{"error": inactive.Error()})
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "subscription not found"})
+	default:
+		log.Printf("subscription finalization: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to finalize subscription"})
+	}
+	return false
 }
 
 // writeSubHeaders emits the standard subscription response headers that
@@ -340,7 +388,7 @@ func RegisterCustomSubPathRoutes(r *gin.Engine, db *gorm.DB, cfg *config.Config)
 		return
 	}
 	prefix := config.NormalizeSubPath(cfg.Server.SubPath)
-	if prefix == "" {
+	if config.BuiltinSubPath(prefix) || config.ValidateSubPath(cfg.Server) != nil {
 		return
 	}
 	handler := subscriptionHandler(db, cfg)
@@ -560,10 +608,12 @@ func writeSubHTML(c *gin.Context, db *gorm.DB, cfg *config.Config, pu models.Pro
 			}
 		}
 	}
-	html, err := subpage.RenderHTML(db, pu, base, links)
-	if err != nil {
-		log.Printf("subscription error: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	var html []byte
+	if !commitSubscription(c, db, &pu, func(tx *gorm.DB) error {
+		var err error
+		html, err = subpage.RenderHTML(tx, pu, base, links)
+		return err
+	}) {
 		return
 	}
 	// The page is a single-file template whose interactive layer lives in an

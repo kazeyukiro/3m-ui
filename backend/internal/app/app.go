@@ -28,10 +28,11 @@ import (
 // Run boots the application and serves the embedded frontend.
 func Run(frontendFS fs.FS) error {
 	configPath := defaultConfigPath()
-	initialized, err := bootstrap.Initialize(configPath)
+	initialized, err := bootstrap.InitializeService(configPath)
 	if err != nil {
 		return err
 	}
+	defer initialized.Close()
 	cfg, db := initialized.Config, initialized.DB
 	initialized.PrintCredentials(os.Stdout)
 	security.InitCredentialKey(cfg.Security.CredentialKey)
@@ -134,7 +135,7 @@ func Run(frontendFS fs.FS) error {
 			EntryURL:   acme.EffectiveEntryURL(sslSettings, publicURL, webPath, sslSettings.ListenTLS, cfg.Server.Port, true),
 			Detail:     "SSL enabled in settings; HTTPS listener not started yet (restart required after changes)",
 		})
-		if err := serveWithSSL(handler, sslSettings, cfg.Server.Port); err != nil {
+		if err := serveWithSSL(handler, sslSettings, cfg, db); err != nil {
 			// Fall back to plain HTTP so the panel remains reachable when TLS
 			// bind / ACME fails (port in use, missing domain, permission, …).
 			log.Printf("[WARNING] panel SSL failed (%v); falling back to HTTP on :%d", err, cfg.Server.Port)
@@ -159,15 +160,15 @@ func Run(frontendFS fs.FS) error {
 		})
 	}
 
-	if cfg.Server.SubPort > 0 && cfg.Server.SubPort != cfg.Server.Port {
-		go startSubscriptionServer(db, cfg)
-	}
-
 	if wp := config.NormalizeWebPath(cfg.Server.WebPath); wp != "" {
 		log.Printf("3m-ui panel base path: %s (the panel UI/API is only reachable at /<host>%s/ and the bare domain returns 404)", wp, wp)
 	}
-	log.Printf("3m-ui listening on %s (IPv4/IPv6)", addr)
-	if err := http.ListenAndServe(addr, handler); err != nil {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("panel HTTP listen: %w", err)
+	}
+	log.Printf("3m-ui listening on %s (IPv4/IPv6)", ln.Addr())
+	if err := servePanel(&http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}, ln, db, cfg); err != nil {
 		return fmt.Errorf("run server: %w", err)
 	}
 	return nil
@@ -180,7 +181,8 @@ func Run(frontendFS fs.FS) error {
 // serving BEFORE first-time certificate issuance. Otherwise the CA fetches
 // /.well-known/acme-challenge/<token> while nothing is listening on :80 and
 // the panel silently falls back to plain HTTP with "Connection refused".
-func serveWithSSL(handler http.Handler, s acme.Settings, fallbackPort int) error {
+func serveWithSSL(handler http.Handler, s acme.Settings, cfg *config.Config, db *gorm.DB) error {
+	fallbackPort := cfg.Server.Port
 	mgr, err := acme.NewManager(s)
 	if err != nil {
 		return fmt.Errorf("panel SSL: %w", err)
@@ -242,10 +244,7 @@ func serveWithSSL(handler http.Handler, s acme.Settings, fallbackPort int) error
 		Detail:     fmt.Sprintf("HTTPS on %s; HTTP-01 / redirect on %s", tlsAddr, httpAddr),
 	})
 	log.Printf("3m-ui HTTPS listening on %s", tlsAddr)
-	if s.CertFile != "" && s.KeyFile != "" {
-		return srv.ServeTLS(tlsLn, s.CertFile, s.KeyFile)
-	}
-	return srv.ServeTLS(tlsLn, "", "")
+	return servePanel(srv, tlsLn, db, cfg)
 }
 
 // prepareChallengeListener binds the HTTP-01 listener before any ACME
@@ -348,10 +347,26 @@ func panelListenAddr(listen string, port int) string {
 	return net.JoinHostPort(listen, strconv.Itoa(port))
 }
 
-func startSubscriptionServer(db *gorm.DB, cfg *config.Config) {
-	if db == nil || cfg == nil {
-		return
+// The panel binds first so a conflicting sub_port cannot displace HTTPS.
+// Start the optional listener before either blocking Serve call and release
+// it when the panel stops, including when TLS falls back to plain HTTP.
+func servePanel(panel *http.Server, ln net.Listener, db *gorm.DB, cfg *config.Config) error {
+	if cfg.Server.SubPort > 0 && cfg.Server.SubPort != cfg.Server.Port {
+		sub, err := startSubscriptionServer(db, cfg)
+		if err != nil {
+			log.Printf("[WARNING] subscription server unavailable: %v", err)
+		} else {
+			defer sub.Close()
+		}
 	}
+	if panel.TLSConfig != nil {
+		// The manager already loaded the certificate (and completed its chain).
+		return panel.ServeTLS(ln, "", "")
+	}
+	return panel.Serve(ln)
+}
+
+func startSubscriptionServer(db *gorm.DB, cfg *config.Config) (*http.Server, error) {
 	engine := gin.New()
 	engine.Use(gin.Recovery())
 	router.RegisterPublicSubscriptionRoutes(engine.Group("/api/v1"), db, cfg)
@@ -362,9 +377,16 @@ func startSubscriptionServer(db *gorm.DB, cfg *config.Config) {
 		listen = cfg.Server.Listen
 	}
 	addr := panelListenAddr(listen, cfg.Server.SubPort)
-	log.Printf("3m-ui subscription listener on %s (path %s)", addr, config.SubscriptionBasePath(cfg))
-	srv := &http.Server{Addr: addr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Printf("subscription server stopped: %v", err)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
 	}
+	log.Printf("3m-ui subscription listener on %s (path %s)", ln.Addr(), config.SubscriptionBasePath(cfg))
+	srv := &http.Server{Addr: addr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Printf("subscription server stopped: %v", err)
+		}
+	}()
+	return srv, nil
 }

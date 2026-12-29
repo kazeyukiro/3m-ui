@@ -293,3 +293,57 @@ func TestCollectorCreditsConnectionsStartedDuringOutage(t *testing.T) {
 		t.Fatalf("user totals = up %d down %d used %d, want 60/70/130", got.UploadBytes, got.DownloadBytes, got.TrafficUsed)
 	}
 }
+
+func TestCollectorResolvesExactNamesBeforeAliases(t *testing.T) {
+	for _, first := range []string{"alice", "Alice"} {
+		t.Run(first, func(t *testing.T) {
+			db := newResetTestDB(t)
+			names := []string{"alice", "Alice"}
+			if first == "Alice" {
+				names[0], names[1] = names[1], names[0]
+			}
+			ids := map[string]uint{}
+			for i, name := range names {
+				u := models.ProxyUser{Username: name, UUID: []string{"a1-11", "b2-22"}[i], SubToken: name, Enabled: true}
+				if err := db.Create(&u).Error; err != nil {
+					t.Fatal(err)
+				}
+				ids[name] = u.ID
+			}
+			_, index, err := (&Collector{db: db}).loadUserIdentities()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for name, want := range ids {
+				if got, ok := resolveProxyUser(index, name); !ok || got != want {
+					t.Errorf("name %s resolved to %d, expected %d", name, got, want)
+				}
+			}
+			if _, ok := resolveProxyUser(index, "ALICE"); ok {
+				t.Fatal("ambiguous folded name should remain unattributed")
+			}
+		})
+	}
+}
+
+func TestCollectorChecksListenerBinding(t *testing.T) {
+	db := newResetTestDB(t)
+	u, _ := seedCollectorFixture(t, db, 1)
+	other := models.ProxyUser{Username: "other", UUID: "0a-12-34", SubToken: "other", Enabled: true}
+	if err := db.Create(&other).Error; err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeMihomo{payloads: [][]byte{
+		connectionsJSON(t, 0, 0),
+		connectionsJSON(t, 123, 0, snapshotConn{ID: "a", Upload: 123, User: "0A1234"}),
+	}}
+	c := newTestCollector(t, db, f)
+	for i := 0; i < 2; i++ {
+		if err := c.CollectOnce(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c.CurrentConnections()[0].ProxyUserID != nil || loadUser(t, db, u.ID).TrafficUsed != 0 || loadUser(t, db, other.ID).TrafficUsed != 0 {
+		t.Fatal("inbound UUID not bound to this listener was charged")
+	}
+}

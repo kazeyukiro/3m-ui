@@ -412,6 +412,7 @@ func TestCoreUpdateReconcilesCommittedCredentials(t *testing.T) {
 				}
 				return s.SaveConfig(string(content))
 			}
+			t.Cleanup(func() { users.SetCredentialsChangedHandler(nil) })
 			queued := make(chan error, 3)
 			users.SetCredentialsChangedHandler(func() error {
 				err := s.SyncCredentials(regenerate)

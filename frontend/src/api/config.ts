@@ -67,15 +67,22 @@ export const fetchVisualConfig = () =>
   client.get<VisualConfig>('/config/visual').then((r) => r.data);
 export const saveVisualConfig = (payload: VisualConfig) =>
   client.post('/config/visual', payload).then((r) => r.data);
-export const fetchConfigYAML = () => client.get<{ config: string }>('/config').then((r) => r.data);
+export const fetchConfigYAML = (source?: 'active') =>
+  client.get<{ config: string }>('/config', { params: { source } }).then((r) => r.data);
+
+export type ConfigSyncStatus = { pending: boolean; error?: string };
+export const fetchConfigSync = (signal: AbortSignal) =>
+  client.get<ConfigSyncStatus>('/config/sync-status', { signal }).then(r => r.data);
+export const retryConfigSync = () =>
+  client.post<ConfigSyncStatus>('/config/sync-retry').then(r => r.data);
+
 export const generateConfig = () =>
   withNetworkRetry(() =>
     client.post<{ status: string; config?: string; message?: string }>('/config/generate').then((r) => r.data),
   );
+// A dropped response can follow a successful restart and backup rotation.
 export const applyConfigYAML = (config?: string) =>
-  withNetworkRetry(() =>
-    client.post('/config/apply', config != null ? { config } : {}).then((r) => r.data),
-  );
+  client.post('/config/apply', config != null ? { config } : {}).then((r) => r.data);
 export const rollbackConfig = () => client.post('/config/rollback').then((r) => r.data);
 export const validateConfigYAML = (config: string) =>
   client.post<{ valid: boolean; error?: string }>('/config/validate', { config }).then((r) => r.data);

@@ -329,7 +329,9 @@ func runClientCheck(ctx context.Context, binary string, proxies, groups []map[st
 			return
 		default:
 		}
-		req, _ := http.NewRequestWithContext(readyCtx, http.MethodGet, "http://local/version", nil)
+		// The controller can answer /version before the core has installed
+		// the selected proxy. Wait for that proxy before starting URL tests.
+		req, _ := http.NewRequestWithContext(readyCtx, http.MethodGet, "http://local/proxies/"+url.PathEscape(proxyName), nil)
 		resp, err := client.Do(req)
 		if err == nil {
 			resp.Body.Close()
