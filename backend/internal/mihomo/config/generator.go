@@ -72,6 +72,12 @@ func (ce *ConfigEngine) GenerateFinalConfig() (string, error) {
 			return "", fmt.Errorf("custom config %q defines proxies — move these entries to 出站管理 and remove the fragment's proxies before applying", fragment.Name)
 		}
 		for k, v := range fragMap {
+			// The controller address and its secret are the panel↔core
+			// contract; a fragment overriding either breaks traffic
+			// collection and routing control with 401 errors.
+			if k == "secret" || k == "external-controller" {
+				continue
+			}
 			merged[k] = v
 		}
 	}

@@ -36,6 +36,10 @@ func Run(frontendFS fs.FS) error {
 	cfg, db := initialized.Config, initialized.DB
 	initialized.PrintCredentials(os.Stdout)
 	security.InitCredentialKey(cfg.Security.CredentialKey)
+	// Align the external-controller secret with the committed core config
+	// before generating YAML. A panel restart must not rotate the secret under
+	// a core that is still running with the previous config.yaml.
+	dbconfig.InitControllerSecret(cfg.Mihomo.Config)
 	if err := cluster.MigrateAPITokens(db); err != nil {
 		log.Printf("[WARNING] encrypt legacy cluster api tokens: %v", err)
 	}

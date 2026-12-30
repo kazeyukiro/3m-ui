@@ -32,6 +32,9 @@ type ProcessManager struct {
 	// initiated by an admin-issued Stop). Wired in app/container.go to forward
 	// to telegram.NotifyCrash. May be nil — callers must guard.
 	crashHandler func(exitErr error)
+	// applyMutex serializes crash-recovery restarts with Service.ApplyConfig
+	// and rollback, so a background restart cannot race config replacement.
+	applyMutex *sync.Mutex
 }
 
 var globalPM *ProcessManager
@@ -65,6 +68,15 @@ func NewProcessManager(binary, config string) *ProcessManager {
 func (pm *ProcessManager) SetCrashHandler(fn func(exitErr error)) {
 	pm.mu.Lock()
 	pm.crashHandler = fn
+	pm.mu.Unlock()
+}
+
+// SetApplyMutex shares the Service config-apply lock with the crash-recovery
+// goroutine. Lock order is always applyMutex → lifecycleMu → mu; waitProcess
+// closes done before taking applyMutex so Stop() never deadlocks.
+func (pm *ProcessManager) SetApplyMutex(mu *sync.Mutex) {
+	pm.mu.Lock()
+	pm.applyMutex = mu
 	pm.mu.Unlock()
 }
 
@@ -338,6 +350,15 @@ func processAlive(pid int) bool {
 		return false
 	}
 
+	// A zombie still answers signal(0) but has already released its sockets.
+	if raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat")); err == nil {
+		if i := strings.LastIndexByte(string(raw), ')'); i >= 0 && i+2 < len(raw) {
+			if raw[i+2] == 'Z' {
+				return false
+			}
+		}
+	}
+
 	process, err := os.FindProcess(pid)
 	if err != nil {
 		return false
@@ -379,6 +400,24 @@ func (pm *ProcessManager) adoptExistingLocked(
 				keep,
 			),
 		)
+	}
+
+	// Wait for duplicate cores to release their listener sockets before
+	// adopting the keeper. Otherwise a replacement core can keep failing to
+	// bind the same port on every apply.
+	deadline := time.Now().Add(3 * time.Second)
+	for _, pid := range pids {
+		if pid == keep {
+			continue
+		}
+		for processAlive(pid) && time.Now().Before(deadline) {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if processAlive(pid) {
+			if process, err := os.FindProcess(pid); err == nil {
+				_ = process.Kill()
+			}
+		}
 	}
 
 	pm.pid = keep
@@ -605,6 +644,14 @@ func (pm *ProcessManager) waitProcess(
 	}
 
 	time.Sleep(2 * time.Second)
+
+	// Serialize crash recovery with config replacement/rollback so a
+	// background restart cannot resurrect an outdated core or overwrite a
+	// candidate config while ApplyConfig is still validating listeners.
+	if pm.applyMutex != nil {
+		pm.applyMutex.Lock()
+		defer pm.applyMutex.Unlock()
+	}
 
 	// A stopped/replaced process must not revive after an updater rolls back.
 	pm.lifecycleMu.Lock()

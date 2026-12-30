@@ -4,22 +4,17 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+
+	"gopkg.in/yaml.v3"
 )
 
-// controllerSecret is a process-scoped random secret applied to Mihomo's
-// external-controller. Binding the controller to 127.0.0.1 already keeps it
-// off the public network, but without a secret any local user (including a
-// compromised less-privileged service running on the same host) could drive
-// Mihomo via its REST API. The secret is regenerated on every panel start;
-// both the config that we hand to Mihomo and the traffic collector that
-// polls Mihomo read this same value via GetDefaultTemplate, so the two
-// sides always agree within a single process lifetime.
-var (
-	controllerSecretOnce sync.Once
-	controllerSecret     string
-)
+// controllerSecretFileName keeps the external-controller secret stable across
+// panel restarts. It lives beside the core config because both are written by
+// the panel and are covered by the service unit's ReadWritePaths.
+const controllerSecretFileName = ".controller_secret"
 
 // geodataLoaderMemConservative is the core loader built for memory-constrained
 // devices. It must be re-applied after user config fragments merge (see
@@ -27,20 +22,137 @@ var (
 // could otherwise put the whole GEO dataset back into resident memory.
 const geodataLoaderMemConservative = "memconservative"
 
-// ControllerSecret returns the process-scoped external-controller secret,
-// generating it on first use. The value is 32 hex chars (128 bits of
-// entropy) which matches the strength Mihomo itself recommends.
+var (
+	controllerSecretMu    sync.RWMutex
+	controllerSecretValue string
+	controllerSecretFile  string
+)
+
+// ControllerSecret returns the external-controller secret applied to Mihomo's
+// API. Binding the controller to loopback keeps it off the public network, but
+// a secret is still needed so a co-located unprivileged process cannot drive
+// the REST API. The value is 32 hex chars (128 bits of entropy).
+//
+// The secret is persisted next to the core config and reconciled with the
+// committed config.yaml on panel start. A panel restart must never rotate the
+// secret underneath a still-running core: that left the traffic collector and
+// routing API receiving 401 while the core kept working with the old value.
 func ControllerSecret() string {
-	controllerSecretOnce.Do(func() {
-		b := make([]byte, 16)
-		if _, err := rand.Read(b); err != nil {
-			// crypto/rand should never fail on Linux. If it does, we still
-			// want a non-empty secret rather than silently disabling auth.
-			panic("mihomo/config: crypto/rand failed: " + err.Error())
-		}
-		controllerSecret = hex.EncodeToString(b)
-	})
-	return controllerSecret
+	controllerSecretMu.RLock()
+	value := controllerSecretValue
+	controllerSecretMu.RUnlock()
+	if value != "" {
+		return value
+	}
+
+	controllerSecretMu.Lock()
+	defer controllerSecretMu.Unlock()
+	if controllerSecretValue != "" {
+		return controllerSecretValue
+	}
+	if persisted := readControllerSecretFile(controllerSecretFile); persisted != "" {
+		controllerSecretValue = persisted
+		return persisted
+	}
+	value = newControllerSecret()
+	controllerSecretValue = value
+	persistControllerSecret(controllerSecretFile, value)
+	return value
+}
+
+// InitControllerSecret binds the secret store to the core config directory and
+// aligns the process with the committed config.yaml before generating config.
+// The committed file wins when it already contains a secret, because an
+// existing core adopted on startup is still serving that value.
+func InitControllerSecret(configPath string) {
+	configPath = strings.TrimSpace(configPath)
+	if configPath == "" {
+		return
+	}
+	file := filepath.Join(filepath.Dir(configPath), controllerSecretFileName)
+	controllerSecretMu.Lock()
+	controllerSecretFile = file
+	controllerSecretValue = ""
+	controllerSecretMu.Unlock()
+
+	if value := secretFromConfigFile(configPath); value != "" {
+		SetControllerSecret(value)
+		return
+	}
+	if value := readControllerSecretFile(file); value != "" {
+		SetControllerSecret(value)
+		return
+	}
+	_ = ControllerSecret()
+}
+
+// SetControllerSecret pins the active secret and persists it for subsequent
+// panel starts.
+func SetControllerSecret(secret string) {
+	secret = strings.TrimSpace(secret)
+	if secret == "" {
+		return
+	}
+	controllerSecretMu.Lock()
+	controllerSecretValue = secret
+	file := controllerSecretFile
+	controllerSecretMu.Unlock()
+	persistControllerSecret(file, secret)
+}
+
+// SyncControllerSecretFromConfig aligns the in-memory secret with a config
+// body that is about to become (or has just become) the committed file, such
+// as when ApplyConfig rolls back to the previous config.yaml.
+func SyncControllerSecretFromConfig(content string) {
+	if value := secretFromYAML([]byte(content)); value != "" {
+		SetControllerSecret(value)
+	}
+}
+
+func newControllerSecret() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		// crypto/rand should never fail on Linux. If it does, we still want a
+		// non-empty secret rather than silently disabling auth.
+		panic("mihomo/config: crypto/rand failed: " + err.Error())
+	}
+	return hex.EncodeToString(b)
+}
+
+func readControllerSecretFile(path string) string {
+	if path == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+func persistControllerSecret(path, value string) {
+	if path == "" {
+		return
+	}
+	_ = os.WriteFile(path, []byte(value+"\n"), 0600)
+}
+
+func secretFromConfigFile(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return secretFromYAML(raw)
+}
+
+func secretFromYAML(raw []byte) string {
+	var doc struct {
+		Secret string `yaml:"secret"`
+	}
+	if yaml.Unmarshal(raw, &doc) != nil {
+		return ""
+	}
+	return strings.TrimSpace(doc.Secret)
 }
 
 // CoreLowMemory reports whether the core should be configured for a

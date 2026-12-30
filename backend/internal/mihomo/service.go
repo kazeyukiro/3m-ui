@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
+	dbconfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 )
 
 type Service struct {
@@ -28,6 +29,9 @@ func NewService(cfg *config.Config) *Service {
 		return &Service{}
 	}
 	svc := &Service{pm: NewProcessManager(cfg.Mihomo.Binary, cfg.Mihomo.Config), cm: NewConfigManager(cfg.Mihomo.Config)}
+	// Crash-recovery restarts must be serialized with config replacement and
+	// rollback so they cannot race an apply and leave the core on a stale YAML.
+	svc.pm.SetApplyMutex(&svc.applyMu)
 	svc.initCoreUpdater(cfg.Mihomo.Config)
 	return svc
 }
@@ -136,6 +140,7 @@ func (s *Service) SaveConfig(content string) error {
 	if err := s.pm.ValidateConfig(); err != nil {
 		if hadOld {
 			_ = s.cm.SaveConfig(old)
+			dbconfig.SyncControllerSecretFromConfig(old)
 		} else {
 			_ = os.Remove(s.cm.configPath)
 		}
@@ -185,8 +190,13 @@ func (s *Service) applyConfigLocked(content string) error {
 		}
 	}
 	wasRunning := s.pm != nil && s.pm.IsRunning()
+	hadCore := wasRunning
 	undo := func(cause error, activated bool) error {
-		if activated && (!wasRunning || readErr != nil) {
+		// The rollback commits `old` back to disk (or leaves it there). Align
+		// the controller secret with that file before any restart so the panel
+		// API never starts returning 401 against the restored core.
+		dbconfig.SyncControllerSecretFromConfig(old)
+		if activated && (!wasRunning || readErr != nil) && !hadCore {
 			cause = errors.Join(cause, s.pm.Stop())
 		}
 		if previous != "" {
@@ -198,7 +208,7 @@ func (s *Service) applyConfigLocked(content string) error {
 		} else if readErr != nil {
 			cause = errors.Join(cause, os.Remove(s.cm.configPath))
 		}
-		if activated && wasRunning && readErr == nil {
+		if activated && hadCore && readErr == nil {
 			if err := s.startAndCheckListeners(old, true); err != nil {
 				return errors.Join(cause, fmt.Errorf("restart previous configuration: %w", err))
 			}
@@ -211,6 +221,10 @@ func (s *Service) applyConfigLocked(content string) error {
 		}
 		// An identical file may have been saved without starting the core.
 		if err := s.startAndCheckListeners(content, wasRunning); err != nil {
+			// Start() may have adopted a surviving core even though no core
+			// was running before this apply; roll back to a live core instead
+			// of leaving the panel started without one.
+			hadCore = hadCore || s.pm.IsRunning()
 			return undo(fmt.Errorf("apply Mihomo configuration: %w", err), true)
 		}
 	}
@@ -219,6 +233,9 @@ func (s *Service) applyConfigLocked(content string) error {
 			return undo(fmt.Errorf("commit Mihomo config backup: %w", err), s.pm != nil)
 		}
 	}
+	// Adopt the secret from the committed YAML so a manual edit submitted via
+	// the config editor cannot leave the panel calling the core with 401.
+	dbconfig.SyncControllerSecretFromConfig(content)
 	return nil
 }
 

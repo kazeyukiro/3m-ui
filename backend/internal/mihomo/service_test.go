@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	dbconfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 )
 
 func TestApplyConfigCreatesBackupAndRollbackRestoresPreviousConfig(t *testing.T) {
@@ -120,5 +122,41 @@ func TestBackupCommitFailureRestoresCurrentConfig(t *testing.T) {
 	}
 	if got, err := svc.cm.ReadConfig(); err != nil || got != "mode: rule\n" {
 		t.Fatalf("after failed commit: %q, %v", got, err)
+	}
+}
+
+func TestApplyConfigAndRollbackKeepControllerSecretAligned(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	oldSecret := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	old := "secret: " + oldSecret + "\nlisteners: []\n"
+	if err := os.WriteFile(path, []byte(old), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dbconfig.InitControllerSecret(path)
+	if got := dbconfig.ControllerSecret(); got != oldSecret {
+		t.Fatalf("startup did not adopt committed secret: %q", got)
+	}
+
+	svc := &Service{cm: NewConfigManager(path)}
+	newSecret := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	if err := svc.ApplyConfig("secret: " + newSecret + "\nlisteners: []\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := dbconfig.ControllerSecret(); got != newSecret {
+		t.Fatalf("applied secret not adopted: %q, want %q", got, newSecret)
+	}
+	if got := dbconfig.GetDefaultTemplate().Secret; got != newSecret {
+		t.Fatalf("template still uses stale secret: %q", got)
+	}
+
+	if err := svc.RollbackConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if got := dbconfig.ControllerSecret(); got != oldSecret {
+		t.Fatalf("rollback secret not adopted: %q, want %q", got, oldSecret)
+	}
+	if got := dbconfig.GetDefaultTemplate().Secret; got != oldSecret {
+		t.Fatalf("template still uses applied secret after rollback: %q", got)
 	}
 }
