@@ -125,7 +125,7 @@ paths:
   /auth/oauth/github/callback:
     get:
       tags: [auth]
-      summary: OAuth callback; redirects to /login with oauth_token or oauth_error
+      summary: OAuth callback; redirects to the panel login (including web_path) with oauth_code or oauth_error
       security: []
       parameters:
         - in: query

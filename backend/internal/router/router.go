@@ -73,7 +73,8 @@ func WebPathHandler(webPath, subPath string, inner http.Handler) http.Handler {
 		}
 		// Public, prefix-less endpoints stay reachable.
 		if strings.HasPrefix(path, "/api/v1/client/") || strings.HasPrefix(path, "/api/client/") ||
-			path == "/api/v1/health" || path == "/healthz" {
+			path == "/api/v1/health" || path == "/healthz" ||
+			path == "/api/v1/auth/oauth/github/callback" {
 			inner.ServeHTTP(w, r)
 			return
 		}

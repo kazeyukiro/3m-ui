@@ -379,6 +379,7 @@ func TestWebPathHidesPanel(t *testing.T) {
 		{"/", 404, false},
 		{"/api/v1/health", 200, false},
 		{"/api/v1/auth/login", 404, false},
+		{"/login", 404, false},
 		{"/secret/api/v1/health", 200, false},
 		{"/secret/assets/index.js", 200, false},
 		{"/assets/index.js", 404, false},
@@ -408,5 +409,17 @@ func TestWebPathHidesPanel(t *testing.T) {
 				}
 			}
 		})
+	}
+
+	// GitHub sends the browser to the callback URL registered on the OAuth App.
+	// That URL is documented without the hidden panel prefix, so it must stay
+	// reachable, and the failure redirect must return to the prefixed login page.
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/github/callback?code=x&state=y", nil))
+	if w.Code != http.StatusFound {
+		t.Fatalf("prefix-less oauth callback: got %d, want 302; body %s", w.Code, w.Body.String())
+	}
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "/secret/login") {
+		t.Fatalf("oauth callback redirected to %q, want the panel login under /secret/", loc)
 	}
 }
