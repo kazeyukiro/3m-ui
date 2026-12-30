@@ -403,6 +403,9 @@ func TestWebPathHidesPanel(t *testing.T) {
 				if strings.Contains(w.Body.String(), "window.__WEB_PATH__") {
 					t.Fatalf("path %q: must not inject a <script> (blocked by page CSP)", tc.path)
 				}
+				if !strings.Contains(w.Body.String(), "<html>") || !strings.Contains(w.Body.String(), "</html>") {
+					t.Fatalf("path %q: injected index lost its HTML body/shell:\n%s", tc.path, w.Body.String())
+				}
 			}
 		})
 	}

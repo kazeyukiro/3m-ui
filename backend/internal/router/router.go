@@ -331,6 +331,7 @@ func buildFrontendAsset(name string, data []byte) *frontendAsset {
 	}
 	asset := &frontendAsset{
 		name:         name,
+		data:         data,
 		contentType:  contentType,
 		etag:         fmt.Sprintf(`"%x"`, sha256.Sum256(data)),
 		cacheControl: "no-cache",
