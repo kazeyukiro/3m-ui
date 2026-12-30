@@ -837,7 +837,7 @@ func mapMihomoTypeToSingbox(t string) string {
 		return "shadowsocks"
 	case "hysteria2":
 		return "hysteria2"
-	case "socks", "socks5":
+	case "socks", "socks5", "mixed":
 		return "socks"
 	case "mieru", "sudoku", "shadowquic", "trusttunnel":
 		// No stable 1:1 outbound in stock sing-box for these panel types.

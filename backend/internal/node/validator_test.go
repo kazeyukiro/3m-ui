@@ -139,8 +139,8 @@ func TestValidateNodeRejectsTuicV5WithToken(t *testing.T) {
 
 func TestValidateProtocolSpecificSudokuOfficialValues(t *testing.T) {
 	valid := []map[string]interface{}{
-		{"aead-method": "chacha20-poly1305", "table-type": "prefer_ascii", "padding-min": float64(1), "padding-max": float64(15)},
-		{"aead-method": "aes-128-gcm", "table-type": "up_entropy_down_ascii", "padding-min": float64(0), "padding-max": float64(100)},
+		{"aead-method": "chacha20-poly1305", "table-type": "prefer_ascii", "padding-rate": float64(0.2)},
+		{"aead-method": "aes-128-gcm", "table-type": "up_entropy_down_ascii", "padding-rate": float64(0)},
 		{"aead-method": "none"},
 	}
 	for i, cfg := range valid {
@@ -151,8 +151,7 @@ func TestValidateProtocolSpecificSudokuOfficialValues(t *testing.T) {
 	invalid := []map[string]interface{}{
 		{"aead-method": "aes-256-gcm"},
 		{"table-type": "invalid"},
-		{"padding-min": float64(101)},
-		{"padding-min": float64(20), "padding-max": float64(10)},
+		{"padding-rate": float64(1.5)},
 		{"httpmask": map[string]interface{}{"mode": "invalid"}},
 	}
 	for i, cfg := range invalid {

@@ -1,9 +1,10 @@
 package config
 
 // MihomoListenerProtocols is the set of listener protocols exposed by the
-// unified 3m-ui Node page. Tunnel, TUN, tproxy/redir/mixed and similar
-// local-capture-only endpoints stay excluded. HTTP and SOCKS are included as
-// standard Mihomo listeners (wiki: inbound/listeners/http|socks).
+// unified 3m-ui Node page. TUN, tproxy and redir stay excluded: they are
+// host packet-capture endpoints, not proxy listeners a panel user shares.
+// HTTP, SOCKS, mixed, tunnel and hysteria2-realm are Mihomo Alpha inbound
+// types (listener/parse.go) and are included.
 var MihomoListenerProtocols = []string{
 	"shadowsocks",
 	"snell",
@@ -23,6 +24,9 @@ var MihomoListenerProtocols = []string{
 	"tsubasa",
 	"http",
 	"socks",
+	"mixed",
+	"tunnel",
+	"hysteria2-realm",
 }
 
 func IsMihomoListenerProtocol(protocol string) bool {

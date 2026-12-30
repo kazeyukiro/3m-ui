@@ -829,7 +829,7 @@ func protocolNeedsServerCertificate(proto string, cfg map[string]interface{}) bo
 		return dbconfig.NaiveListenerHasUDP(cfg)
 	}
 	switch strings.ToLower(strings.TrimSpace(proto)) {
-	case "hysteria2", "anytls", "tuic", "tuic-v4", "tuic-v5", "trusttunnel", "trojan", "vless", "vmess":
+	case "hysteria2", "hysteria2-realm", "anytls", "tuic", "tuic-v4", "tuic-v5", "trusttunnel", "trojan", "vless", "vmess":
 		// VLESS/VMess need cert when using plain TLS (security_layer=tls, no Reality/wrappers).
 		return true
 	default:

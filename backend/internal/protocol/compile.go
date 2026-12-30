@@ -74,6 +74,9 @@ func DefaultCompileRegistry() Registry {
 		TsubasaCompiler{},
 		HTTPCompiler{},
 		SocksCompiler{},
+		MixedCompiler{},
+		TunnelCompiler{},
+		Hysteria2RealmCompiler{},
 	)
 }
 

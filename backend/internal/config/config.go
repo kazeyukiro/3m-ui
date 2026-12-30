@@ -97,7 +97,7 @@ func UpdateGlobalServer(port int, listen string, publicURL string, setPublic boo
 
 func IsMihomoListenerProtocol(protocol string) bool {
 	switch protocol {
-	case "shadowsocks", "snell", "vmess", "vless", "trojan", "hysteria2", "hysteria2-realm", "tuic", "shadowquic", "anytls", "mieru", "sudoku", "trusttunnel", "naive", "tsubasa":
+	case "shadowsocks", "snell", "vmess", "vless", "trojan", "hysteria2", "hysteria2-realm", "tuic", "tuic-v4", "tuic-v5", "shadowquic", "anytls", "mieru", "sudoku", "trusttunnel", "naive", "tsubasa", "http", "socks", "mixed", "tunnel":
 		return true
 	default:
 		return false

@@ -23,22 +23,22 @@ export const SS_CIPHERS = [
 ];
 
 const TLS_PROTOCOLS = new Set([
-  'vmess', 'vless', 'trojan', 'hysteria2', 'tuic', 'anytls', 'trusttunnel', 'naive', 'http', 'socks',
+  'vmess', 'vless', 'trojan', 'hysteria2', 'hysteria2-realm', 'tuic', 'anytls', 'trusttunnel', 'naive', 'http', 'socks', 'mixed',
 ]);
 /** TLS material is optional for tcp-only Naive (plaintext HTTP/1.1 on trusted networks). */
 const NAIVE_PROTOCOLS = new Set(['naive']);
 /** Always require server TLS material (cert or autofilled self-signed). No Security=None. */
-const ALWAYS_TLS_PROTOCOLS = new Set(['hysteria2', 'tuic', 'tuic-v4', 'tuic-v5', 'anytls', 'trusttunnel']);
+const ALWAYS_TLS_PROTOCOLS = new Set(['hysteria2', 'hysteria2-realm', 'tuic', 'tuic-v4', 'tuic-v5', 'anytls', 'trusttunnel']);
 /** Optional None / TLS / Reality security selector. */
-const OPTIONAL_SECURITY_PROTOCOLS = new Set(['vmess', 'vless', 'trojan', 'http', 'socks']);
-const REALITY_PROTOCOLS = new Set(['vmess', 'vless', 'trojan']);
+const OPTIONAL_SECURITY_PROTOCOLS = new Set(['vmess', 'vless', 'trojan', 'http', 'socks', 'mixed']);
+const REALITY_PROTOCOLS = new Set(['vmess', 'vless', 'trojan', 'http', 'socks', 'mixed']);
 const TRANSPORT_PROTOCOLS = new Set(['vmess', 'vless', 'trojan']);
-const UDP_PROTOCOLS = new Set(['shadowsocks', 'snell', 'socks']);
+const UDP_PROTOCOLS = new Set(['shadowsocks', 'snell', 'socks', 'mixed']);
 /** Protocols that support shadow-tls / res-tls / jls-config wrappers */
 const WRAPPER_TLS_PROTOCOLS = new Set([
   'shadowsocks', 'snell', 'vmess', 'vless', 'trojan', 'anytls',
 ]);
-const MUX_PROTOCOLS = new Set(['shadowsocks', 'vmess', 'vless', 'trojan']);
+const MUX_PROTOCOLS = new Set(['shadowsocks', 'vmess', 'vless', 'trojan', 'hysteria2', 'tuic', 'tuic-v4', 'tuic-v5', 'shadowquic']);
 const SIMPLE_OBFS_PROTOCOLS = new Set(['shadowsocks']);
 const KCP_TUN_PROTOCOLS = new Set(['shadowsocks']);
 // XHTTP is VLESS-only (MetaCubeX listener schema). Do NOT add vmess/trojan here.
@@ -108,7 +108,7 @@ const TLSMIRROR_PROTOCOLS = new Set(['vmess']);
 /** Protocols that support allow-insecure (plain TLS offload behind nginx/caddy). */
 const ALLOW_INSECURE_PROTOCOLS = new Set(['vmess', 'vless', 'trojan', 'anytls']);
 /** Protocols with a fixed native transport that show an explanatory hint instead of transport toggles. */
-const FIXED_TRANSPORT_HINT_PROTOCOLS = new Set(['tuic', 'tuic-v4', 'tuic-v5', 'shadowquic', 'anytls', 'http', 'socks', 'tsubasa']);
+const FIXED_TRANSPORT_HINT_PROTOCOLS = new Set(['tuic', 'tuic-v4', 'tuic-v5', 'shadowquic', 'anytls', 'http', 'socks', 'mixed', 'tunnel', 'hysteria2-realm', 'tsubasa']);
 
 /**
  * Single source of truth for which inbound form tabs have real content for a
@@ -345,6 +345,9 @@ export function configToFormValues(raw: string | undefined | null): Record<strin
   if (cfg['mekya-config'] && typeof cfg['mekya-config'] === 'object') {
     const m = cfg['mekya-config'];
     values.mekya_enabled = m.enable !== false;
+    if (m.url) values.mekya_url = m.url;
+    if (m['max-write-delay'] != null) values.mekya_max_write_delay = m['max-write-delay'];
+    if (m['max-request-size'] != null) values.mekya_max_request_size = m['max-request-size'];
     values.mekya_max_write_size = m['max-write-size'];
     values.mekya_max_write_duration_ms = m['max-write-duration-ms'];
     values.mekya_max_simultaneous_write_connection = m['max-simultaneous-write-connection'];
@@ -540,7 +543,9 @@ const FORM_OWNED_KEYS = new Set([
   'certificate', 'private-key', 'client-auth-type', 'client-auth-cert', 'ech-key', 'allow-insecure',
   'reality-config', 'users', 'simple-obfs', 'shadow-tls', 'res-tls', 'jls-config', 'tlsmirror-config', 'mux-option',
   'kcp-tun', 'xhttp-config', 'mkcp-config', 'mekya-config', 'obfs-opts', 'jls-upstream', 'realm-opts',
-  'network', 'bbr-profile', 'quic-versions', 'cwnd', 'max-datagram-frame-size', 'recv-window-conn', 'recv-window', 'disable-mtu-discovery', 'traffic-pattern', 'user-hint-is-mandatory',
+  'network', 'bbr-profile', 'quic-versions', 'cwnd', 'max-datagram-frame-size', 'recv-window-conn', 'recv-window', 'disable-mtu-discovery', 'traffic-pattern', 'user-hint-is-mandatory', 'tcp-idle-timeout',
+  'udp-mtu', 'initial-stream-receive-window', 'max-stream-receive-window', 'initial-connection-receive-window', 'max-connection-receive-window',
+  'target', 'max-realms', 'max-realms-per-ip', 'trusted-proxy-header', 'realm-name-pattern',
   'mtu', 'policy', 'max-rate', 'obfs-prefix', 'fec',
   // Tsubasa v2 Streams — every field in MihomoListenerSchemas["tsubasa"].Fields.
   'users', 'refuse', 'peers', 'idle', 'window', 'conn-window', 'stream-window',
@@ -699,11 +704,32 @@ export function formValuesToConfig(
       }
       set('masquerade', values.masquerade);
       set('alpn', values.alpn);
-      // HIGH-1 / HIGH-2: max-idle-time + handshake-timeout removed from hy2 —
-      // backend hy2 schema (listener_schema_registry.go:161-163) does NOT
-      // whitelist them and HARD-REJECTs every save. They are CLIENT-side or
-      // TUIC/Sudoku-only fields per wiki + fix-A HIGH-5.
+      set('max-idle-time', values['max-idle-time']);
+      set('cwnd', values.cwnd);
+      set('udp-mtu', values['udp-mtu']);
+      set('initial-stream-receive-window', values['initial-stream-receive-window']);
+      set('max-stream-receive-window', values['max-stream-receive-window']);
+      set('initial-connection-receive-window', values['initial-connection-receive-window']);
+      set('max-connection-receive-window', values['max-connection-receive-window']);
       set('bbr-profile', values['bbr-profile']);
+      break;
+    case 'hysteria2-realm':
+      set('token', values.token);
+      set('max-realms', values['max-realms']);
+      set('max-realms-per-ip', values['max-realms-per-ip']);
+      set('trusted-proxy-header', values['trusted-proxy-header']);
+      set('realm-name-pattern', values['realm-name-pattern']);
+      set('alpn', values.alpn);
+      break;
+    case 'tunnel': {
+      const nets = Array.isArray(values.network) ? values.network : [];
+      if (nets.length > 0) set('network', nets);
+      set('target', values.target);
+      break;
+    }
+    case 'mixed':
+    case 'http':
+    case 'socks':
       break;
     case 'tuic-v4':
       // Wiki inbound tuic-v4: token only (array).
@@ -718,6 +744,7 @@ export function formValuesToConfig(
       set('max-idle-time', values['max-idle-time']);
       set('authentication-timeout', values['authentication-timeout']);
       set('max-udp-relay-packet-size', values['max-udp-relay-packet-size']);
+      set('cwnd', values.cwnd);
       set('bbr-profile', values['bbr-profile']);
       break;
     case 'tuic-v5':
@@ -728,6 +755,7 @@ export function formValuesToConfig(
       set('max-idle-time', values['max-idle-time']);
       set('authentication-timeout', values['authentication-timeout']);
       set('max-udp-relay-packet-size', values['max-udp-relay-packet-size']);
+      set('cwnd', values.cwnd);
       set('bbr-profile', values['bbr-profile']);
       break;
     case 'shadowquic':
@@ -753,6 +781,7 @@ export function formValuesToConfig(
       set('transport', values.transport);
       set('traffic-pattern', values['traffic-pattern']);
       if (values['user-hint-is-mandatory'] === true) cfg['user-hint-is-mandatory'] = true;
+      set('tcp-idle-timeout', values['tcp-idle-timeout']);
       break;
     case 'sudoku': {
       set('key', values.key);
@@ -806,6 +835,7 @@ export function formValuesToConfig(
         if (values['congestion-controller'] === 'bbr' || values['congestion-controller'] === 'bbr_meta_v2') {
           set('bbr-profile', values['bbr-profile']);
         }
+        set('cwnd', values.cwnd);
       }
       break;
     }
@@ -1131,6 +1161,9 @@ export function formValuesToConfig(
     });
     cfg['mekya-config'] = cleanObj({
       enable: true,
+      url: values.mekya_url,
+      'max-write-delay': values.mekya_max_write_delay,
+      'max-request-size': values.mekya_max_request_size,
       'max-write-size': values.mekya_max_write_size,
       'max-write-duration-ms': values.mekya_max_write_duration_ms,
       'max-simultaneous-write-connection': values.mekya_max_simultaneous_write_connection,
@@ -1383,9 +1416,9 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
 
   return (
     <Space orientation="vertical" style={{ width: '100%' }} size="middle">
-      {sec('protocol') && <Alert type="info" showIcon title={t('listeners.usersHint')} />}
+      {sec('protocol') && protocol !== 'tunnel' && protocol !== 'hysteria2-realm' && <Alert type="info" showIcon title={t('listeners.usersHint')} />}
 
-      {sec('protocol') && (protocol === 'http' || protocol === 'socks') && (
+      {sec('protocol') && (protocol === 'http' || protocol === 'socks' || protocol === 'mixed') && (
         <Alert
           type="info"
           showIcon
@@ -1393,7 +1426,9 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
             protocol === 'socks'
               ? (t('listeners.socksHint') ||
                 'SOCKS inbound (wiki: type socks). Auth uses bound panel users (username/password). Enable UDP for UDP associate. Optional TLS via Security → TLS.')
-              : (t('listeners.httpHint') ||
+              : protocol === 'mixed'
+                ? t('listeners.mixedHint')
+                : (t('listeners.httpHint') ||
                 'HTTP inbound (wiki: type http). Auth uses bound panel users (username/password). Optional TLS via Security → TLS (certificate + private-key).')
           }
         />
@@ -1705,9 +1740,15 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                 {/* Mekya params (VMess): owned by transport_layer === 'mekya' */}
                 {transportLayer === 'mekya' && MEKYA_PROTOCOLS.has(protocol) && (
                   <Card size="small" title={t('listeners.sectionMekya')} style={{ marginBottom: 16 }}>
-                    <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-                      {t('listeners.mekyaClientUrlNote', 'Mekya 入站基于 TCP/HTTP 监听。注意：客户端订阅导出的 mekya-opts 中 url 字段没有对应的入站配置项，转换器会留空，使用前需在客户端手动补齐。')}
-                    </Text>
+                    <Form.Item name="mekya_url" label={t('listeners.mekyaUrl')} tooltip={fieldTip(t, 'listeners.mekyaUrlHint')}>
+                      <Input placeholder="https://example.com/mekya" />
+                    </Form.Item>
+                    <Form.Item name="mekya_max_write_delay" label={t('listeners.mekyaMaxWriteDelay')} tooltip={fieldTip(t, 'listeners.mekyaMaxWriteDelayHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} />
+                    </Form.Item>
+                    <Form.Item name="mekya_max_request_size" label={t('listeners.mekyaMaxRequestSize')} tooltip={fieldTip(t, 'listeners.mekyaMaxRequestSizeHint')}>
+                      <InputNumber min={0} style={{ width: '100%' }} />
+                    </Form.Item>
                     <Form.Item name="mekya_max_write_size" label={t('listeners.mekyaMaxWriteSize')} tooltip={fieldTip(t, 'listeners.mekyaMaxWriteSizeHint')}>
                       <InputNumber min={0} style={{ width: '100%' }} placeholder="10485760" />
                     </Form.Item>
@@ -1794,6 +1835,65 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           <Form.Item name="bbr-profile" label={t('listeners.bbrProfile')} tooltip={fieldTip(t, 'listeners.bbr-profileHint')}>
             <Input />
           </Form.Item>
+          <Form.Item name="max-idle-time" label={t('listeners.maxIdleTime')} tooltip={fieldTip(t, 'listeners.max-idle-timeHint')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="cwnd" label={t('listeners.cwnd')} tooltip={fieldTip(t, 'listeners.cwndHint')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="udp-mtu" label={t('listeners.udpMtu')} tooltip={fieldTip(t, 'listeners.udpMtuHint')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="initial-stream-receive-window" label={t('listeners.initialStreamReceiveWindow')} tooltip={fieldTip(t, 'listeners.quicWindowHint')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="max-stream-receive-window" label={t('listeners.maxStreamReceiveWindow')} tooltip={fieldTip(t, 'listeners.quicWindowHint')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="initial-connection-receive-window" label={t('listeners.initialConnectionReceiveWindow')} tooltip={fieldTip(t, 'listeners.quicWindowHint')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="max-connection-receive-window" label={t('listeners.maxConnectionReceiveWindow')} tooltip={fieldTip(t, 'listeners.quicWindowHint')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+        </>
+      )}
+
+      {sec('protocol') && protocol === 'hysteria2-realm' && (
+        <>
+          <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
+          <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('listeners.realmServerHint')} />
+          <Form.Item name="token" label={t('listeners.token')} rules={[{ required: true, whitespace: true }]} tooltip={fieldTip(t, 'listeners.realmTokenHint')}>
+            <Input.Password />
+          </Form.Item>
+          <Form.Item name="max-realms" label={t('listeners.maxRealms')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="max-realms-per-ip" label={t('listeners.maxRealmsPerIp')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="trusted-proxy-header" label={t('listeners.trustedProxyHeader')}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="realm-name-pattern" label={t('listeners.realmNamePattern')}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="alpn" label={t('listeners.alpn')}>
+            <Select mode="tags" tokenSeparators={[',']} />
+          </Form.Item>
+        </>
+      )}
+
+      {sec('protocol') && protocol === 'tunnel' && (
+        <>
+          <Divider titlePlacement="start" plain>{t('listeners.sectionProtocol')}</Divider>
+          <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('listeners.tunnelHint')} />
+          <Form.Item name="network" label={t('listeners.network')} initialValue={['tcp', 'udp']} rules={[{ required: true }]}>
+            <Select mode="multiple" options={['tcp', 'udp'].map((v) => ({ value: v, label: v }))} />
+          </Form.Item>
+          <Form.Item name="target" label={t('listeners.tunnelTarget')} rules={[{ required: true, whitespace: true }]} tooltip={fieldTip(t, 'listeners.tunnelTargetHint')}>
+            <Input placeholder="127.0.0.1:8080" />
+          </Form.Item>
         </>
       )}
 
@@ -1819,6 +1919,9 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           </Form.Item>
           <Form.Item name="max-udp-relay-packet-size" label={t('listeners.maxUdpRelayPacketSize')} tooltip={fieldTip(t, 'listeners.max-udp-relay-packet-sizeHint')}>
             <InputNumber min={0} style={{ width: '100%' }} placeholder="1500" />
+          </Form.Item>
+          <Form.Item name="cwnd" label={t('listeners.cwnd')} tooltip={fieldTip(t, 'listeners.cwndHint')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item name="bbr-profile" label={t('listeners.bbrProfile')} tooltip={fieldTip(t, 'listeners.bbr-profileHint')}>
             <Input />
@@ -1891,6 +1994,9 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
           </Form.Item>
           <Form.Item name="user-hint-is-mandatory" label={t('listeners.userHintMandatory')} valuePropName="checked" tooltip={t('listeners.userHintMandatoryHint')}>
             <Switch />
+          </Form.Item>
+          <Form.Item name="tcp-idle-timeout" label={t('listeners.tcpIdleTimeout')} tooltip={fieldTip(t, 'listeners.tcpIdleTimeoutHint')}>
+            <InputNumber min={0} style={{ width: '100%' }} />
           </Form.Item>
         </>
       )}
@@ -2292,6 +2398,9 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                   <Select allowClear options={['standard', 'conservative', 'aggressive'].map((v) => ({ value: v, label: v }))} placeholder="standard" />
                 </Form.Item>
               )}
+              <Form.Item name="cwnd" label={t('listeners.cwnd')} tooltip={fieldTip(t, 'listeners.cwndHint')}>
+                <InputNumber min={0} style={{ width: '100%' }} />
+              </Form.Item>
             </>
           )}
         </>
@@ -2346,8 +2455,14 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                   ? t('listeners.sqTransportHint', 'ShadowQUIC 入站固定基于 QUIC 传输（使用自身握手与 jls-upstream 伪装，无 TLS 证书字段），不支持 WS / gRPC / XHTTP。QUIC 版本、拥塞控制、ALPN 等在「协议」页签配置。')
                   : protocol === 'anytls'
                     ? t('listeners.anytlsTransportHint', 'AnyTLS 入站直接运行于 TLS 之上的自有流协议，不提供 WebSocket / gRPC / XHTTP 传输层切换。padding-scheme 在「协议」页签配置，TLS 证书与外层伪装在「安全」页签配置。')
-                    : protocol === 'http'
+                      : protocol === 'http'
                       ? t('listeners.httpTransportHint', 'HTTP 入站直接提供标准 HTTP 代理服务（TCP，可在「安全」页签配置证书升级为 HTTPS），不支持 WS / gRPC / XHTTP 隧道传输层。')
+                      : protocol === 'mixed'
+                        ? t('listeners.mixedTransportHint')
+                        : protocol === 'tunnel'
+                          ? t('listeners.tunnelTransportHint')
+                          : protocol === 'hysteria2-realm'
+                            ? t('listeners.realmTransportHint')
                       : protocol === 'tsubasa'
                         ? t('listeners.tsubasaTransportHint', 'Tsubasa v2 Streams 使用固定 UDP 流传输（需 mihomo Alpha 核心），同一端口承载 Streams TCP 与 UDP，并自动识别普通 UDP、obfs 与 QUIC 外观，不支持 WS / gRPC / XHTTP。凭据、窗口与混淆在「协议」页签配置；可靠性与 UDP 纠错在下方配置。')
                         : t('listeners.socksTransportHint', 'SOCKS 入站提供标准 SOCKS5 代理（TCP 连接代理；UDP associate 开关在「基础」页签），可选 TLS 证书在「安全」页签配置，不支持 WS / gRPC / XHTTP 隧道传输层。')

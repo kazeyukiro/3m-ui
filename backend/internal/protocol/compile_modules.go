@@ -584,3 +584,68 @@ func (SocksCompiler) Compile(in CompileInput) (map[string]interface{}, error) {
 	}
 	return m, nil
 }
+
+// MixedCompiler emits a Mihomo mixed (HTTP+SOCKS) inbound.
+// Fields: listener/inbound/mixed.go MixedOption.
+type MixedCompiler struct{}
+
+func (MixedCompiler) Kind() string { return "mixed" }
+func (MixedCompiler) Capability() ProtocolCapability {
+	return ProtocolCapability{Kind: "mixed", Label: "Mixed", Features: []string{"tcp", "udp"}}
+}
+func (MixedCompiler) Compile(in CompileInput) (map[string]interface{}, error) {
+	m := baseMap(in)
+	copyConfigPassthrough(m, in.Config, managedKeys())
+	delete(m, "tls")
+	if in.UDP {
+		m["udp"] = true
+	}
+	users := asUsersArray(in.Config, in.Users, "password", in.HasCredentialState)
+	if in.HasCredentialState || len(in.Users) > 0 {
+		if users == nil {
+			users = []map[string]interface{}{}
+		}
+		m["users"] = users
+	} else if raw, ok := in.Config["users"]; ok {
+		m["users"] = raw
+	}
+	return m, nil
+}
+
+// TunnelCompiler emits a Mihomo tunnel inbound (listener/inbound/tunnel.go).
+type TunnelCompiler struct{}
+
+func (TunnelCompiler) Kind() string { return "tunnel" }
+func (TunnelCompiler) Capability() ProtocolCapability {
+	return ProtocolCapability{Kind: "tunnel", Label: "Tunnel"}
+}
+func (TunnelCompiler) Compile(in CompileInput) (map[string]interface{}, error) {
+	m := baseMap(in)
+	copyConfigPassthrough(m, in.Config, managedKeys())
+	delete(m, "tls")
+	delete(m, "udp")
+	delete(m, "users")
+	if raw, ok := in.Config["network"]; ok && raw != nil {
+		m["network"] = raw
+	}
+	if target, ok := in.Config["target"].(string); ok && strings.TrimSpace(target) != "" {
+		m["target"] = strings.TrimSpace(target)
+	}
+	return m, nil
+}
+
+// Hysteria2RealmCompiler emits a Mihomo hysteria2-realm server inbound.
+type Hysteria2RealmCompiler struct{}
+
+func (Hysteria2RealmCompiler) Kind() string { return "hysteria2-realm" }
+func (Hysteria2RealmCompiler) Capability() ProtocolCapability {
+	return ProtocolCapability{Kind: "hysteria2-realm", Label: "Hysteria2 Realm"}
+}
+func (Hysteria2RealmCompiler) Compile(in CompileInput) (map[string]interface{}, error) {
+	m := baseMap(in)
+	copyConfigPassthrough(m, in.Config, managedKeys())
+	delete(m, "tls")
+	delete(m, "udp")
+	delete(m, "users")
+	return m, nil
+}

@@ -28,8 +28,8 @@ import { useListenerRuntimeMessages } from '../i18n/listenerRuntime';
 import { listenerAvailability } from '../utils/listenerAvailability';
 import { ListenerRuntimeTag, ListenerRuntimeDrawer } from '../components/ListenerRuntime';
 
-const PROTOCOLS = ['shadowsocks', 'snell', 'vmess', 'vless', 'trojan', 'hysteria2', 'tuic-v4', 'tuic-v5', 'shadowquic', 'anytls', 'mieru', 'sudoku', 'trusttunnel', 'naive', 'tsubasa', 'http', 'socks'];
-const REALITY_PROTOCOLS = new Set(['vmess', 'vless', 'trojan']);
+const PROTOCOLS = ['shadowsocks', 'snell', 'vmess', 'vless', 'trojan', 'hysteria2', 'hysteria2-realm', 'tuic-v4', 'tuic-v5', 'shadowquic', 'anytls', 'mieru', 'sudoku', 'trusttunnel', 'naive', 'tsubasa', 'http', 'socks', 'mixed', 'tunnel'];
+const REALITY_PROTOCOLS = new Set(['vmess', 'vless', 'trojan', 'http', 'socks', 'mixed']);
 const parseConfig = (raw?: string) => { try { return raw ? JSON.parse(raw) : {}; } catch { return {}; } };
 const firstNonEmpty = (...values: any[]) => values.find((v) => v !== undefined && v !== null && String(v).trim() !== '');
 
@@ -218,7 +218,7 @@ const Listeners: React.FC = () => {
         message.error(t('listeners.wrappersExclusive') || 'shadow-tls, res-tls and jls-config are mutually exclusive');
         return;
       }
-      const payload: Partial<Listener> = { name: String(values.name).trim(), protocol: proto, port: String(values.port).trim(), bind_address: values.bind_address || '0.0.0.0', enabled: values.enabled !== false, udp: protocolSupportsUDP(proto) ? !!values.udp : false, config: JSON.stringify(config), public_host: values.public_host || '', public_port: values.public_port || '', access_sni: (proto === 'http' || proto === 'socks') ? '' : (values.access_sni || ''), client_fingerprint: (proto === 'http' || proto === 'socks') ? '' : (values.client_fingerprint || ''), access_alpn: (proto === 'http' || proto === 'socks') ? '' : (values.access_alpn || ''), traffic_multiplier: values.traffic_multiplier != null && values.traffic_multiplier !== '' ? Number(values.traffic_multiplier) : 1, diag_client_cert: String(values.diag_client_cert || '').trim(), diag_client_key: String(values.diag_client_key || '').trim() };
+      const payload: Partial<Listener> = { name: String(values.name).trim(), protocol: proto, port: String(values.port).trim(), bind_address: values.bind_address || '0.0.0.0', enabled: values.enabled !== false, udp: protocolSupportsUDP(proto) ? !!values.udp : false, config: JSON.stringify(config), public_host: values.public_host || '', public_port: values.public_port || '', access_sni: (proto === 'http' || proto === 'socks' || proto === 'mixed' || proto === 'tunnel') ? '' : (values.access_sni || ''), client_fingerprint: (proto === 'http' || proto === 'socks' || proto === 'mixed' || proto === 'tunnel') ? '' : (values.client_fingerprint || ''), access_alpn: (proto === 'http' || proto === 'socks' || proto === 'mixed' || proto === 'tunnel') ? '' : (values.access_alpn || ''), traffic_multiplier: values.traffic_multiplier != null && values.traffic_multiplier !== '' ? Number(values.traffic_multiplier) : 1, diag_client_cert: String(values.diag_client_cert || '').trim(), diag_client_key: String(values.diag_client_key || '').trim() };
       let saved: Listener;
       if (editing) {
         saved = await updateListener(normalizeId(editing), payload);
@@ -513,7 +513,7 @@ const columns = [
     <Modal open={quickModal} title={t('listeners.quickCreate', 'Quick create')} onCancel={() => setQuickModal(false)} onOk={doQuickCreate} confirmLoading={quickSubmitting} okText={t('common.create', 'Create')} destroyOnHidden width={isMobile ? '100%' : 480} style={isMobile ? { top: 12 } : undefined} className={isMobile ? 'mobile-full-modal' : undefined}>
       <p style={{ marginBottom: 12, opacity: 0.75, fontSize: 13 }}>{t('listeners.quickCreateHint', 'Select protocol and name only. Port, credentials and REALITY/TLS are generated automatically.')}</p>
       <Form form={quickForm} layout="vertical" requiredMark={false}>
-        <Form.Item name="protocol" label={t('listeners.protocol')} rules={[{ required: true }]} tooltip={t('listeners.protocolHint')}><Select options={PROTOCOLS.map(p => ({ value: p, label: p }))} size={isMobile ? 'large' : 'middle'} showSearch optionFilterProp="label" /></Form.Item>
+        <Form.Item name="protocol" label={t('listeners.protocol')} rules={[{ required: true }]} tooltip={t('listeners.protocolHint')}><Select options={PROTOCOLS.map(p => ({ value: p, label: p }))} size={isMobile ? 'large' : 'middle'} showSearch optionFilterProp="label" listHeight={360} /></Form.Item>
         <Form.Item name="name" label={t('listeners.name')} rules={[{ required: true }]} tooltip={t('listeners.nameHint')}><Input size={isMobile ? 'large' : 'middle'} maxLength={64} placeholder="my-node" /></Form.Item>
       </Form>
     </Modal>
@@ -535,7 +535,7 @@ const columns = [
                   <Form.Item label={t('listeners.deployTo', 'Deploy to')} tooltip={t('listeners.deployToHint', '3m-ui runs one panel per host, so every inbound is created locally.')}>
                     <Select value="local" disabled options={[{ value: 'local', label: t('listeners.deployLocal', 'Local panel') }]} />
                   </Form.Item>
-                  <Form.Item name="protocol" label={t('listeners.protocol')} rules={[{ required: true }]} tooltip={t('listeners.protocolHint')}><Select options={PROTOCOLS.map(p => ({ value: p, label: p }))} onChange={(nextProto: string) => {
+                  <Form.Item name="protocol" label={t('listeners.protocol')} rules={[{ required: true }]} tooltip={t('listeners.protocolHint')}><Select options={PROTOCOLS.map(p => ({ value: p, label: p }))} listHeight={360} onChange={(nextProto: string) => {
                     // Switching protocol resets every protocol-specific field, but the
                     // access profile (public host/port, SNI, fingerprint, ALPN) and the
                     // identity fields belong to the node, not to the protocol — keep

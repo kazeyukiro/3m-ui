@@ -89,7 +89,7 @@ func listenerProtocolNeedsCert(proto string, cfg map[string]interface{}) bool {
 		return naiveListenerNeedsCert(cfg)
 	}
 	switch proto {
-	case "hysteria2", "anytls", "tuic", "tuic-v4", "tuic-v5", "trusttunnel", "trojan", "vless", "vmess":
+	case "hysteria2", "hysteria2-realm", "anytls", "tuic", "tuic-v4", "tuic-v5", "trusttunnel", "trojan", "vless", "vmess":
 		return true
 	default:
 		return false
