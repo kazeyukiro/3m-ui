@@ -112,8 +112,9 @@ func TestListenerSubscriptionGeneration(t *testing.T) {
 
 	req, _ := http.NewRequest("GET", "http://127.0.0.1:8080/api/v1/client/sub/listener-token-xyz", nil)
 	req.Host = "vps-public-domain.com:8080"
-	config.GlobalConfig = &config.Config{}
-	config.GlobalConfig.Server.Port = 8080
+	cfg := &config.Config{}
+	cfg.Server.Port = 8080
+	config.SetGlobalConfig(cfg)
 
 	data, err := converter.GenerateRawConfig(db, token, req)
 	if err != nil {

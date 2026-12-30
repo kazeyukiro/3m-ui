@@ -3,8 +3,10 @@ package system
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -169,23 +171,32 @@ func validateNodeConfigs(snap *migration.Snapshot) {
 }
 
 func (h *Handler) parseMigrationUpload(c *gin.Context) (*migration.Snapshot, error) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxRestoreDatabaseBytes)
-	if err := c.Request.ParseMultipartForm(maxRestoreDatabaseBytes); err != nil {
-		return nil, fmt.Errorf("parse upload: %w", err)
-	}
-	file, err := c.FormFile("database")
+	// Stream the uploaded part to a disk temp file (under the database
+	// directory so a tmpfs /tmp cannot absorb large uploads) and parse from
+	// disk without reading the whole archive into memory.
+	mr, err := c.Request.MultipartReader()
 	if err != nil {
-		return nil, fmt.Errorf("read upload: %w", err)
+		return nil, fmt.Errorf("parse upload: invalid multipart request")
 	}
-	if file.Size > maxRestoreDatabaseBytes {
-		return nil, fmt.Errorf("upload exceeds 128 MiB limit")
+	for {
+		part, nextErr := mr.NextPart()
+		if nextErr == io.EOF {
+			break
+		}
+		if nextErr != nil {
+			return nil, fmt.Errorf("parse upload: %w", nextErr)
+		}
+		if part.FormName() == "database" {
+			defer part.Close()
+			tempDir := ""
+			if h.dbPath != "" {
+				tempDir = filepath.Dir(h.dbPath)
+			}
+			return migration.ParseWithTempDir(part, tempDir)
+		}
+		_ = part.Close()
 	}
-	f, err := file.Open()
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return migration.Parse(f)
+	return nil, fmt.Errorf("read upload: no database file selected")
 }
 
 // snapshotBeforeMigration writes a zip snapshot of the live database into the

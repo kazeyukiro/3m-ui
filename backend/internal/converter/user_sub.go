@@ -102,14 +102,14 @@ func GenerateUserRawConfig(db *gorm.DB, pu models.ProxyUser, req *http.Request) 
 	if err != nil {
 		listeners, filtered = nil, map[uint][]user.Credential{}
 	}
-	serverHost := ResolveServerAddress(config.GlobalConfig, req)
+	serverHost := ResolveServerAddress(config.Current(), req)
 
 	var allProxies []map[string]interface{}
 	var names []string
 	var skipReasons []string
 	for _, listener := range listeners {
 		creds := filtered[listener.ID]
-		host := ResolveListenerServer(config.GlobalConfig, req, listener)
+		host := ResolveListenerServer(config.Current(), req, listener)
 		if host == "" {
 			host = serverHost
 		}
@@ -203,13 +203,13 @@ func GenerateUserBase64Subscription(db *gorm.DB, pu models.ProxyUser, req *http.
 		// The mirror merge below supplies the links; bail out later if empty.
 		listeners, filtered = nil, map[uint][]user.Credential{}
 	}
-	serverHost := ResolveServerAddress(config.GlobalConfig, req)
+	serverHost := ResolveServerAddress(config.Current(), req)
 
 	var links []string
 	var skipReasons []string
 	for _, listener := range listeners {
 		creds := filtered[listener.ID]
-		host := ResolveListenerServer(config.GlobalConfig, req, listener)
+		host := ResolveListenerServer(config.Current(), req, listener)
 		if host == "" {
 			host = serverHost
 		}

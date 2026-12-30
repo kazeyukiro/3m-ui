@@ -12,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 )
 
 type ProcessManager struct {
@@ -35,6 +37,55 @@ type ProcessManager struct {
 	// applyMutex serializes crash-recovery restarts with Service.ApplyConfig
 	// and rollback, so a background restart cannot race config replacement.
 	applyMutex *sync.Mutex
+
+	// versionMu guards the cached output of `mihomo -v`. The dashboard polls
+	// status every second; re-execing the binary on every poll was a major
+	// source of CPU/RSS spikes. The cache is keyed by path + mtime + size so a
+	// replaced binary is re-probed automatically.
+	versionMu    sync.Mutex
+	versionCache *versionCacheEntry
+
+	// consecutiveCrashes drives exponential backoff and a circuit breaker for
+	// automatic restarts after an unexpected exit. Guarded by mu.
+	consecutiveCrashes int
+}
+
+type versionCacheEntry struct {
+	path    string
+	modTime time.Time
+	size    int64
+	info    VersionInfo
+}
+
+// childProcessEnv returns the environment for Mihomo child processes. Panel
+// runtime tuning variables must never leak into the core: GOMEMLIMIT/GOGC
+// would force Mihomo onto the panel's small heap budget, and THREE_M_UI_*
+// belongs to the panel only.
+func filterChildEnv(env []string, prefixes ...string) []string {
+	out := make([]string, 0, len(env))
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		drop := false
+		for _, prefix := range prefixes {
+			if strings.HasSuffix(prefix, "_") {
+				if strings.HasPrefix(key, prefix) {
+					drop = true
+					break
+				}
+			} else if key == prefix {
+				drop = true
+				break
+			}
+		}
+		if !drop {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
+func childProcessEnv() []string {
+	return filterChildEnv(os.Environ(), "GOMEMLIMIT", "GOGC", "THREE_M_UI_")
 }
 
 var globalPM *ProcessManager
@@ -162,9 +213,21 @@ func (pm *ProcessManager) GetVersion() (*VersionInfo, error) {
 		return nil, fmt.Errorf("mihomo binary path is not in allowed list: %s", binaryPath)
 	}
 
+	pm.versionMu.Lock()
+	defer pm.versionMu.Unlock()
+
+	if cached := pm.versionCache; cached != nil &&
+		cached.path == binaryPath &&
+		cached.modTime.Equal(info.ModTime()) &&
+		cached.size == info.Size() {
+		copy := cached.info
+		return &copy, nil
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binaryPath, "-v")
+	cmd.Env = childProcessEnv()
 
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -188,11 +251,19 @@ func (pm *ProcessManager) GetVersion() (*VersionInfo, error) {
 		}
 	}
 
-	return &VersionInfo{
+	parsed := VersionInfo{
 		Version: version,
 		Commit:  "official-build",
 		Build:   output,
-	}, nil
+	}
+	pm.versionCache = &versionCacheEntry{
+		path:    binaryPath,
+		modTime: info.ModTime(),
+		size:    info.Size(),
+		info:    parsed,
+	}
+	copy := parsed
+	return &copy, nil
 }
 
 func (pm *ProcessManager) ValidateConfig() error {
@@ -237,6 +308,7 @@ func (pm *ProcessManager) ValidateConfig() error {
 		"-f",
 		configPath,
 	)
+	cmd.Env = childProcessEnv()
 
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -424,6 +496,8 @@ func (pm *ProcessManager) adoptExistingLocked(
 	pm.startTime = time.Now()
 	pm.desired = true
 	pm.external = true
+	pm.cmd = nil
+	pm.done = make(chan struct{})
 
 	return keep
 }
@@ -431,6 +505,9 @@ func (pm *ProcessManager) adoptExistingLocked(
 func (pm *ProcessManager) Start() error {
 	pm.lifecycleMu.Lock()
 	defer pm.lifecycleMu.Unlock()
+	pm.mu.Lock()
+	pm.consecutiveCrashes = 0
+	pm.mu.Unlock()
 	return pm.start()
 }
 
@@ -519,6 +596,7 @@ func (pm *ProcessManager) start() error {
 
 	if len(existing) > 0 {
 		pid := pm.adoptExistingLocked(existing)
+		done := pm.done
 
 		pm.appendLogLocked(
 			fmt.Sprintf(
@@ -528,6 +606,8 @@ func (pm *ProcessManager) start() error {
 		)
 
 		pm.mu.Unlock()
+
+		safego.Go("mihomo watch-adopted", func() { pm.watchAdopted(pid, done) })
 
 		return nil
 	}
@@ -541,6 +621,7 @@ func (pm *ProcessManager) start() error {
 		"-f",
 		configPath,
 	)
+	cmd.Env = childProcessEnv()
 
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Setpgid: true,
@@ -573,7 +654,7 @@ func (pm *ProcessManager) start() error {
 
 	pm.mu.Unlock()
 
-	go pm.waitProcess(cmd, done)
+	safego.Go("mihomo wait-process", func() { pm.waitProcess(cmd, done) })
 
 	select {
 	case <-done:
@@ -603,7 +684,51 @@ func (pm *ProcessManager) waitProcess(
 	done chan struct{},
 ) {
 	err := cmd.Wait()
+	pm.handleProcessExit(cmd, done, err)
+}
 
+// watchAdopted monitors a pre-existing Mihomo process that was adopted rather
+// than spawned by this panel. Without it an adopted core could die silently
+// and never trigger crash recovery or status refresh.
+func (pm *ProcessManager) watchAdopted(pid int, done chan struct{}) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		if !processAlive(pid) {
+			pm.handleProcessExit(nil, done, fmt.Errorf("adopted process PID %d exited", pid))
+			return
+		}
+	}
+}
+
+const (
+	stableRunDuration   = 30 * time.Second
+	maxCrashRestarts    = 8
+	maxCrashBackoff     = 5 * time.Minute
+	initialCrashBackoff = 2 * time.Second
+)
+
+func crashBackoff(consecutive int) time.Duration {
+	delay := initialCrashBackoff
+	for i := 1; i < consecutive && delay < maxCrashBackoff; i++ {
+		delay *= 2
+	}
+	if delay > maxCrashBackoff {
+		delay = maxCrashBackoff
+	}
+	return delay
+}
+
+func (pm *ProcessManager) handleProcessExit(
+	cmd *exec.Cmd,
+	done chan struct{},
+	err error,
+) {
 	close(done)
 
 	pm.mu.Lock()
@@ -625,32 +750,63 @@ func (pm *ProcessManager) waitProcess(
 		pm.desired &&
 			pm.cmd == cmd
 
+	crashes := 0
+	if pm.cmd == cmd {
+		if time.Since(pm.startTime) >= stableRunDuration {
+			pm.consecutiveCrashes = 0
+		}
+		if err != nil {
+			pm.consecutiveCrashes++
+		}
+		crashes = pm.consecutiveCrashes
+		if crashes > maxCrashRestarts {
+			pm.desired = false
+			restart = false
+			pm.appendLogLocked(
+				fmt.Sprintf(
+					"automatic restart suspended after %d consecutive crashes",
+					crashes,
+				),
+			)
+		}
+	}
+
 	// Crash notification: only fire on a non-zero exit while desired == true
 	// (intentional Stop sets desired=false first). Captured inside the lock
 	// so the handler invocation is consistent with the exit verdict and does
-	// not race a concurrent Stop. Invoked outside the lock to avoid
-	// deadlocks if the handler calls back into pm.
+	// not race a concurrent Stop. Dispatched asynchronously so a slow or
+	// unreachable Telegram endpoint can never delay process recovery.
 	crashed := err != nil && pm.desired
 	crashHandler := pm.crashHandler
+	applyMu := pm.applyMutex
 
 	pm.mu.Unlock()
 
-	if crashed && crashHandler != nil {
-		crashHandler(err)
+	if crashed && crashHandler != nil && crashes <= 3 {
+		go func() {
+			defer func() {
+				if r := recover(); r != nil {
+					pm.mu.Lock()
+					pm.appendLogLocked(fmt.Sprintf("crash handler panic: %v", r))
+					pm.mu.Unlock()
+				}
+			}()
+			crashHandler(err)
+		}()
 	}
 
 	if !restart {
 		return
 	}
 
-	time.Sleep(2 * time.Second)
+	time.Sleep(crashBackoff(crashes))
 
 	// Serialize crash recovery with config replacement/rollback so a
 	// background restart cannot resurrect an outdated core or overwrite a
 	// candidate config while ApplyConfig is still validating listeners.
-	if pm.applyMutex != nil {
-		pm.applyMutex.Lock()
-		defer pm.applyMutex.Unlock()
+	if applyMu != nil {
+		applyMu.Lock()
+		defer applyMu.Unlock()
 	}
 
 	// A stopped/replaced process must not revive after an updater rolls back.
@@ -696,9 +852,56 @@ func (pm *ProcessManager) waitProcess(
 }
 
 func (pm *ProcessManager) Stop() error {
+	pm.mu.Lock()
+	pm.consecutiveCrashes = 0
+	pm.mu.Unlock()
 	pm.lifecycleMu.Lock()
 	defer pm.lifecycleMu.Unlock()
 	return pm.stop()
+}
+
+// matchesMihomoExe guards external/adopted PIDs against PID reuse: the process
+// executable must still resolve to the configured Mihomo binary.
+func (pm *ProcessManager) matchesMihomoExe(pid int) bool {
+	binary, err := filepath.EvalSymlinks(pm.BinaryPath())
+	if err != nil {
+		return false
+	}
+	exe, err := filepath.EvalSymlinks(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
+	if err != nil {
+		return false
+	}
+	return exe == binary
+}
+
+// signalProcess sends sig to the managed process without ever signalling our
+// own process group. Managed children were started with Setpgid=true so their
+// PGID equals their PID; only that dedicated group may be signalled. Adopted
+// external processes are signalled by single PID after verifying their exe.
+func (pm *ProcessManager) signalProcess(pid int, cmd *exec.Cmd, external bool, sig syscall.Signal) {
+	if pid <= 0 {
+		return
+	}
+	if external || cmd == nil {
+		if external && !pm.matchesMihomoExe(pid) {
+			return
+		}
+		_ = syscall.Kill(pid, sig)
+		return
+	}
+	if pgid, err := syscall.Getpgid(pid); err == nil && pgid > 0 &&
+		pgid == pid && pgid != syscall.Getpgrp() {
+		if err := syscall.Kill(-pgid, sig); err == nil {
+			return
+		}
+	}
+	if cmd.Process != nil {
+		if sig == syscall.SIGKILL {
+			_ = cmd.Process.Kill()
+		} else {
+			_ = cmd.Process.Signal(sig)
+		}
+	}
 }
 
 func (pm *ProcessManager) stop() error {
@@ -706,6 +909,7 @@ func (pm *ProcessManager) stop() error {
 
 	if !pm.isRunning() {
 		pm.desired = false
+		pm.consecutiveCrashes = 0
 
 		pm.mu.Unlock()
 
@@ -717,47 +921,28 @@ func (pm *ProcessManager) stop() error {
 	pid := pm.pid
 	cmd := pm.cmd
 	done := pm.done
+	external := pm.external
 
 	pm.desired = false
+	pm.consecutiveCrashes = 0
 
 	pm.mu.Unlock()
 
-	if pgid, err := syscall.Getpgid(pid); err == nil &&
-		pgid > 0 {
-
-		_ = syscall.Kill(
-			-pgid,
-			syscall.SIGTERM,
-		)
-
-	} else if process, err := os.FindProcess(pid); err == nil {
-		_ = process.Signal(syscall.SIGTERM)
-	}
+	pm.signalProcess(pid, cmd, external, syscall.SIGTERM)
 
 	if done != nil {
 		select {
 		case <-done:
 
 		case <-time.After(5 * time.Second):
+			pm.signalProcess(pid, cmd, external, syscall.SIGKILL)
 
-			if pgid, err := syscall.Getpgid(pid); err == nil &&
-				pgid > 0 {
-
-				_ = syscall.Kill(
-					-pgid,
-					syscall.SIGKILL,
-				)
-			}
-
-			if cmd != nil &&
-				cmd.Process != nil {
-
+			if cmd != nil && cmd.Process != nil {
 				_ = cmd.Process.Kill()
 			}
 
 			<-done
 		}
-
 	} else {
 		deadline :=
 			time.Now().Add(5 * time.Second)
@@ -771,9 +956,7 @@ func (pm *ProcessManager) stop() error {
 		}
 
 		if processAlive(pid) {
-			if process, err := os.FindProcess(pid); err == nil {
-				_ = process.Kill()
-			}
+			pm.signalProcess(pid, cmd, external, syscall.SIGKILL)
 		}
 	}
 
@@ -803,11 +986,30 @@ func (pm *ProcessManager) Restart() error {
 				err,
 			)
 		}
+	} else if pids := pm.findExistingProcesses(); len(pids) > 0 {
+		// The panel restarted and has not adopted the surviving core yet.
+		// Adopt it just long enough to stop it; otherwise start() would adopt
+		// the old process instead of applying the new config/secret.
+		pm.mu.Lock()
+		pid := pm.adoptExistingLocked(pids)
+		done := pm.done
+		pm.mu.Unlock()
+		safego.Go("mihomo watch-adopted", func() { pm.watchAdopted(pid, done) })
+		if err := pm.stop(); err != nil {
+			return fmt.Errorf(
+				"failed to stop existing mihomo before restart: %w",
+				err,
+			)
+		}
 	}
 
 	if err := pm.ValidateConfig(); err != nil {
 		return err
 	}
+
+	pm.mu.Lock()
+	pm.consecutiveCrashes = 0
+	pm.mu.Unlock()
 
 	return pm.start()
 }

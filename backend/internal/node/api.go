@@ -125,8 +125,8 @@ func (h *Handler) ExportNodeURI(c *gin.Context) {
 	}
 
 	publicURL := ""
-	if config.GlobalConfig != nil {
-		publicURL = strings.TrimSpace(config.GlobalConfig.Server.PublicURL)
+	if config.Current() != nil {
+		publicURL = strings.TrimSpace(config.Current().Server.PublicURL)
 	}
 	ap := protocol.LoadAccessProfile(h.db)
 	if ap.PublicHost != "" {
@@ -387,7 +387,7 @@ func (h *Handler) CreateClientAccess(c *gin.Context) {
 }
 
 func (h *Handler) clientAccessResponse(c *gin.Context, token models.AccessToken) gin.H {
-	cfg := config.GlobalConfig
+	cfg := config.Current()
 	return gin.H{
 		"id":                token.ID,
 		"name":              token.Name,

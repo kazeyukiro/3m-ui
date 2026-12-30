@@ -96,8 +96,26 @@ function normalizeLocale(raw: string | null | undefined): Locale | null {
   return byShort ? byShort.key : null;
 }
 
+function safeGetItem(key: string): string | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetItem(key: string, value: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(key, value);
+  } catch {
+    // Private mode / blocked storage: keep the in-memory locale only.
+  }
+}
+
 function detectLocale(): Locale {
-  const saved = normalizeLocale(localStorage.getItem('3m-ui-locale'));
+  const saved = normalizeLocale(safeGetItem('3m-ui-locale'));
   if (saved) return saved;
   if (typeof navigator !== 'undefined') {
     const list = navigator.languages?.length ? navigator.languages : [navigator.language];
@@ -121,7 +139,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [locale, setLocaleState] = useState<Locale>(() => detectLocale());
 
   const setLocale = useCallback((l: Locale) => {
-    localStorage.setItem('3m-ui-locale', l);
+    safeSetItem('3m-ui-locale', l);
     setLocaleState(l);
   }, []);
 
@@ -156,7 +174,7 @@ export const useI18n = () => {
  * as the hook: active locale -> en -> explicit fallback -> key.
  */
 export function tStatic(key: string, fallback?: string): string {
-  const locale = (typeof localStorage !== 'undefined' && normalizeLocale(localStorage.getItem('3m-ui-locale'))) || 'en';
+  const locale = normalizeLocale(safeGetItem('3m-ui-locale')) || 'en';
   return (
     resolveKey(translations[locale], key) ??
     (locale !== 'en' ? resolveKey(translations.en, key) : undefined) ??

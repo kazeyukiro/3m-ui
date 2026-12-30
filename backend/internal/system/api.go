@@ -5,22 +5,50 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/kazeyukiro/3m-ui/backend/internal/buildinfo"
 	"github.com/kazeyukiro/3m-ui/backend/internal/panellog"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"gorm.io/gorm"
 )
 
 const maxRestoreDatabaseBytes = 128 << 20
+
+var (
+	restartReqMu   sync.Mutex
+	restartRequest func()
+)
+
+// SetRestartRequest registers the application's graceful-restart hook. In
+// production it signals the panel HTTP server to shut down cleanly; without a
+// hook (tests) the request is only logged.
+func SetRestartRequest(fn func()) {
+	restartReqMu.Lock()
+	restartRequest = fn
+	restartReqMu.Unlock()
+}
+
+func requestPanelRestart() {
+	restartReqMu.Lock()
+	fn := restartRequest
+	restartReqMu.Unlock()
+	if fn != nil {
+		fn()
+		return
+	}
+	log.Printf("[INFO] panel restart requested (no restart hook registered)")
+}
 
 type Handler struct {
 	svc        *Service
@@ -150,9 +178,10 @@ func (h *Handler) RestartPanel(c *gin.Context) {
 		"message": "Panel is restarting now. This page will auto-reload when it is back.",
 	})
 	go func() {
+		defer safego.Recover("panel restart request")
 		time.Sleep(500 * time.Millisecond)
-		log.Printf("[INFO] Panel restart requested via web UI. Exiting.")
-		os.Exit(0)
+		log.Printf("[INFO] Panel restart requested via web UI. Shutting down gracefully.")
+		requestPanelRestart()
 	}()
 }
 
@@ -191,6 +220,7 @@ func (h *Handler) UpdateInfo(c *gin.Context) {
 	preErrCh := make(chan error, 1)
 
 	go func() {
+		defer safego.Recover("update info stable")
 		r, err := fetchRelease("https://api.github.com/repos/kazeyukiro/3m-ui/releases/latest")
 		if err != nil {
 			stableErrCh <- err
@@ -199,6 +229,7 @@ func (h *Handler) UpdateInfo(c *gin.Context) {
 		stableCh <- r
 	}()
 	go func() {
+		defer safego.Recover("update info pre")
 		r, err := fetchRelease("https://api.github.com/repos/kazeyukiro/3m-ui/releases/tags/pre")
 		if err != nil {
 			preErrCh <- err
@@ -363,43 +394,39 @@ func (h *Handler) RestoreDatabase(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "database path is not configured"})
 		return
 	}
-	// FormFile otherwise permits arbitrarily large multipart requests to be
-	// written to disk, turning an authenticated endpoint into a storage DoS.
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxRestoreDatabaseBytes)
-	// gin's default MultipartMemory is 32 MiB — files larger than that spill to
-	// os.TempDir(). Bump it to match the request body cap so a 100 MiB backup
-	// stays in memory (avoiding the disk-spill failure mode where TempDir is
-	// not writable or full). 128 MiB peak RAM is acceptable for an admin-only
-	// restore endpoint that already requires authentication.
-	_ = c.Request.ParseMultipartForm(maxRestoreDatabaseBytes)
-	file, err := c.FormFile("database")
+	// Stream the multipart "database" part directly into queueRestore, which
+	// copies it to a disk temp file under the database directory with a hard
+	// 128 MiB cap. Nothing is buffered in RAM or spilled to /tmp tmpfs.
+	mr, err := c.Request.MultipartReader()
 	if err != nil {
-		// Surface the actual underlying error so the operator can distinguish
-		// "no file selected" / "body too large" / "multipart parse error".
-		// Pre-fix this returned a generic message that masked the real cause.
-		errMsg := err.Error()
-		if strings.Contains(errMsg, "request body too large") {
-			errMsg = "upload exceeds 128 MiB limit"
-		} else if strings.Contains(errMsg, "missing boundary") {
-			errMsg = "invalid upload (missing multipart boundary); refresh the page and retry"
-		} else if strings.Contains(errMsg, "EOF") {
-			errMsg = "upload was empty or interrupted"
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid upload (missing multipart boundary); refresh the page and retry"})
+		return
+	}
+	var part interface {
+		io.Reader
+		io.Closer
+	}
+	for {
+		p, nextErr := mr.NextPart()
+		if nextErr == io.EOF {
+			break
 		}
-		log.Printf("system restore-database: FormFile error: %v", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": errMsg})
+		if nextErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "upload was empty or interrupted"})
+			return
+		}
+		if p.FormName() == "database" {
+			part = p
+			break
+		}
+		_ = p.Close()
+	}
+	if part == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "no database file selected"})
 		return
 	}
-	if file.Size > maxRestoreDatabaseBytes {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "database backup exceeds 128 MiB limit"})
-		return
-	}
-	f, err := file.Open()
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	defer f.Close()
-	result, err := queueRestore(BackupPaths{h.dbPath, h.mihomoCfg}, f)
+	defer part.Close()
+	result, err := queueRestore(BackupPaths{h.dbPath, h.mihomoCfg}, part)
 	if err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, errInvalidBackup) {
@@ -426,9 +453,10 @@ func (h *Handler) RestoreDatabase(c *gin.Context) {
 	c.JSON(http.StatusAccepted, resp)
 	c.Writer.Flush()
 	go func() {
+		defer safego.Recover("restore restart request")
 		time.Sleep(500 * time.Millisecond) // let gin flush
-		log.Printf("[WARNING] Panel exiting to activate queued restore.")
-		os.Exit(0)
+		log.Printf("[WARNING] Panel shutting down gracefully to activate queued restore.")
+		requestPanelRestart()
 	}()
 }
 

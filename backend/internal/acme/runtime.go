@@ -46,7 +46,7 @@ func GetRuntime() RuntimeState {
 // listeners when building entry URLs and HTTPS redirects.
 func PublicURLAndWebPath() (string, string) {
 	var publicURL, webPath string
-	if cfg := config.GlobalConfig; cfg != nil {
+	if cfg := config.Current(); cfg != nil {
 		publicURL = strings.TrimSpace(cfg.Server.PublicURL)
 		webPath = config.NormalizeWebPath(cfg.Server.WebPath)
 	}

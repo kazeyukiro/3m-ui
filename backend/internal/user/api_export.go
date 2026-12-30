@@ -20,7 +20,7 @@ func (h *Handler) ExportLinks(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	cfg := config.GlobalConfig
+	cfg := config.Current()
 	out := make([]gin.H, 0, len(users))
 	for _, u := range users {
 		item := gin.H{

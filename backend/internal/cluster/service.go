@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"io"
 	"log"
 	"net/http"
@@ -201,6 +202,7 @@ func (s *Service) HealthCheckAll() ([]models.RemoteServer, error) {
 		wg.Add(1)
 		go func(row *models.RemoteServer) {
 			defer wg.Done()
+			defer safego.Recover("cluster health-check")
 			r, err := s.runHealth(row)
 			if err != nil || r == nil {
 				return

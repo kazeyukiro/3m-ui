@@ -144,8 +144,8 @@ func (s *Service) exportedClientYAML(l models.Listener) (string, error) {
 	if host == "" {
 		host = netutil.NormalizeHost(ap.PublicHost)
 	}
-	if host == "" && config.GlobalConfig != nil {
-		host = netutil.NormalizeHost(config.GlobalConfig.Server.PublicURL)
+	if host == "" && config.Current() != nil {
+		host = netutil.NormalizeHost(config.Current().Server.PublicURL)
 	}
 	if host == "" {
 		return "", fmt.Errorf("client access host is not configured")

@@ -16,8 +16,9 @@ const DefaultInterval = 5 * time.Second
 // needless controller polls. Database writes and enforcement remain on
 // DefaultInterval.
 const (
-	activeSampleInterval = 50 * time.Millisecond
-	idleSampleInterval   = 500 * time.Millisecond
+	activeSampleInterval = 250 * time.Millisecond
+	mediumSampleInterval = 500 * time.Millisecond
+	idleSampleInterval   = time.Second
 )
 
 // historyCleanupInterval bounds how often the traffic history retention policy
@@ -34,8 +35,10 @@ type Scheduler struct {
 	sampleFailing      bool
 	sampleErrLoggedAt  time.Time
 
-	stopCh chan struct{}
-	wg     sync.WaitGroup
+	stopCh   chan struct{}
+	stopOnce sync.Once
+	notifyCh chan struct{}
+	wg       sync.WaitGroup
 
 	// startOnce guards Start() so the goroutine is launched exactly once even
 	// if Start() is invoked multiple times (defensive against caller bugs in
@@ -52,6 +55,7 @@ func NewScheduler(collector *Collector, enforcer *Enforcer, interval time.Durati
 		enforcer:  enforcer,
 		interval:  interval,
 		stopCh:    make(chan struct{}),
+		notifyCh:  make(chan struct{}, 1),
 	}
 }
 
@@ -66,9 +70,14 @@ func (s *Scheduler) Start() {
 	// from container wiring or tests) does not spawn a second collector loop
 	// racing on the same enforcer/collector state.
 	s.startOnce.Do(func() {
-		s.wg.Add(1)
+		s.wg.Add(2)
 		go func() {
 			defer s.wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("traffic: scheduler panic: %v", r)
+				}
+			}()
 			flushTicker := time.NewTicker(s.interval)
 			defer flushTicker.Stop()
 			s.sample()
@@ -87,7 +96,35 @@ func (s *Scheduler) Start() {
 				}
 			}
 		}()
+		go func() {
+			defer s.wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("traffic: notifier loop panic: %v", r)
+				}
+			}()
+			for {
+				select {
+				case <-s.notifyCh:
+					s.callNotifier()
+				case <-s.stopCh:
+					return
+				}
+			}
+		}()
 	})
+}
+
+func (s *Scheduler) callNotifier() {
+	if s.notifier == nil {
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("traffic: notifier panic: %v", r)
+		}
+	}()
+	s.notifier.CheckAndNotify()
 }
 
 func (s *Scheduler) nextSampleInterval() time.Duration {
@@ -146,11 +183,16 @@ func (s *Scheduler) flush() {
 		log.Printf("traffic: enforcement check failed: %v", err)
 	}
 	if s.notifier != nil {
-		s.notifier.CheckAndNotify()
+		select {
+		case s.notifyCh <- struct{}{}:
+		default:
+		}
 	}
 }
 
 func (s *Scheduler) Stop() {
-	close(s.stopCh)
+	s.stopOnce.Do(func() {
+		close(s.stopCh)
+	})
 	s.wg.Wait()
 }

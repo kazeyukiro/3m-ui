@@ -7,10 +7,12 @@ import (
 	"io"
 	"log"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/textproto"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/net/proxy"
@@ -46,41 +48,93 @@ func NewClient(token string, chatIDs []string, proxyURL, apiServer string) *Clie
 	}
 }
 
+// Telegram clients are rebuilt frequently (bot loop every iteration, notifier
+// every 5s), so transports are cached per proxy URL instead of allocating a
+// new connection pool each time. Creating a new transport per client leaked
+// idle readLoop/writeLoop goroutines forever.
+var (
+	telegramTransportMu sync.Mutex
+	telegramTransports  = map[string]*http.Transport{}
+)
+
+func telegramBaseTransport() *http.Transport {
+	return &http.Transport{
+		IdleConnTimeout:       60 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 20 * time.Second,
+		DialContext: (&net.Dialer{
+			Timeout:   10 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		MaxIdleConns:        8,
+		MaxIdleConnsPerHost: 4,
+	}
+}
+
+func telegramTransport(proxyURL string) *http.Transport {
+	raw := strings.TrimSpace(proxyURL)
+	telegramTransportMu.Lock()
+	defer telegramTransportMu.Unlock()
+	if tx, ok := telegramTransports[raw]; ok {
+		return tx
+	}
+
+	var tx *http.Transport
+	if raw == "" {
+		tx = telegramBaseTransport()
+	} else if parsed, err := url.Parse(raw); err != nil {
+		log.Printf("telegram: parse proxy url %q failed: %v — falling back to direct", raw, err)
+		tx = telegramBaseTransport()
+	} else {
+		switch strings.ToLower(parsed.Scheme) {
+		case "http", "https":
+			tx = telegramBaseTransport()
+			tx.Proxy = http.ProxyURL(parsed)
+		case "socks5", "socks5h":
+			dialer, dialErr := proxy.FromURL(parsed, proxy.Direct)
+			if dialErr != nil {
+				log.Printf("telegram: socks5 dialer for %q failed: %v — falling back to direct", raw, dialErr)
+				tx = telegramBaseTransport()
+				break
+			}
+			tx = telegramBaseTransport()
+			if cd, ok := dialer.(proxy.ContextDialer); ok {
+				tx.DialContext = cd.DialContext
+			} else {
+				tx.Dial = dialer.Dial
+			}
+		default:
+			log.Printf("telegram: unsupported proxy scheme %q — falling back to direct", parsed.Scheme)
+			tx = telegramBaseTransport()
+		}
+	}
+
+	// Proxy settings changed: drop idle connections on transports no longer
+	// in use before caching the new one.
+	for key, old := range telegramTransports {
+		if key != raw {
+			old.CloseIdleConnections()
+			delete(telegramTransports, key)
+		}
+	}
+	telegramTransports[raw] = tx
+	return tx
+}
+
 // buildHTTPClient returns an *http.Client optionally routed through proxyURL.
 // Unsupported schemes or parse failures log a warning and fall back to direct.
 func buildHTTPClient(proxyURL string) *http.Client {
-	base := &http.Client{Timeout: 15 * time.Second}
-	proxyURL = strings.TrimSpace(proxyURL)
-	if proxyURL == "" {
-		return base
+	return &http.Client{Timeout: 15 * time.Second, Transport: telegramTransport(proxyURL)}
+}
+
+// longPollHTTPClient returns a client with the same (possibly proxied)
+// transport but a longer timeout suitable for getUpdates long polling.
+func (c *Client) longPollHTTPClient() *http.Client {
+	var transport http.RoundTripper
+	if c != nil && c.HTTPClient != nil {
+		transport = c.HTTPClient.Transport
 	}
-	u, err := url.Parse(proxyURL)
-	if err != nil {
-		log.Printf("telegram: parse proxy url %q failed: %v — falling back to direct", proxyURL, err)
-		return base
-	}
-	switch strings.ToLower(u.Scheme) {
-	case "http", "https":
-		base.Transport = &http.Transport{Proxy: http.ProxyURL(u)}
-		return base
-	case "socks5", "socks5h":
-		dialer, err := proxy.FromURL(u, proxy.Direct)
-		if err != nil {
-			log.Printf("telegram: socks5 dialer for %q failed: %v — falling back to direct", proxyURL, err)
-			return base
-		}
-		transport := &http.Transport{}
-		if cd, ok := dialer.(proxy.ContextDialer); ok {
-			transport.DialContext = cd.DialContext
-		} else {
-			transport.Dial = dialer.Dial
-		}
-		base.Transport = transport
-		return base
-	default:
-		log.Printf("telegram: unsupported proxy scheme %q — falling back to direct", u.Scheme)
-		return base
-	}
+	return &http.Client{Timeout: 50 * time.Second, Transport: transport}
 }
 
 // apiBase returns the trimmed Telegram API base URL (no trailing slash).
@@ -287,8 +341,10 @@ func (c *Client) answerCallbackQuery(callbackID string) error {
 }
 
 // SendDocument uploads a file to a single chat via multipart sendDocument.
-// The body is consumed fully. contentType may be empty (defaults to
-// application/octet-stream).
+// The body is streamed into the multipart request through an io.Pipe so large
+// backups never get copied into a second in-memory buffer. contentType may be
+// empty (defaults to application/octet-stream). Uploads get a longer timeout
+// than regular JSON API calls.
 func (c *Client) SendDocument(chatID, filename, contentType string, body io.Reader) error {
 	if !c.Enabled() {
 		return fmt.Errorf("telegram is not configured")
@@ -300,42 +356,67 @@ func (c *Client) SendDocument(chatID, filename, contentType string, body io.Read
 		return fmt.Errorf("body is required")
 	}
 	endpoint := fmt.Sprintf("%s/bot%s/sendDocument", c.apiBase(), c.Token)
-	var buf bytes.Buffer
-	w := multipart.NewWriter(&buf)
-	if err := w.WriteField("chat_id", chatID); err != nil {
-		return err
-	}
-	h := make(textproto.MIMEHeader)
-	h.Set("Content-Disposition",
-		fmt.Sprintf(`form-data; name="document"; filename="%s"`, escapeQuotes(filename)))
-	if ct := strings.TrimSpace(contentType); ct != "" {
-		h.Set("Content-Type", ct)
-	} else {
-		h.Set("Content-Type", "application/octet-stream")
-	}
-	part, err := w.CreatePart(h)
+	pr, pw := io.Pipe()
+	w := multipart.NewWriter(pw)
+	formType := w.FormDataContentType()
+	writeErr := make(chan error, 1)
+	go func() {
+		var streamErr error
+		defer func() {
+			if r := recover(); r != nil {
+				streamErr = fmt.Errorf("telegram upload panic: %v", r)
+			}
+			if streamErr != nil {
+				_ = pw.CloseWithError(streamErr)
+			} else {
+				_ = pw.Close()
+			}
+			writeErr <- streamErr
+		}()
+		streamErr = func() error {
+			if err := w.WriteField("chat_id", chatID); err != nil {
+				return err
+			}
+			h := make(textproto.MIMEHeader)
+			h.Set("Content-Disposition",
+				fmt.Sprintf(`form-data; name="document"; filename="%s"`, escapeQuotes(filename)))
+			if ct := strings.TrimSpace(contentType); ct != "" {
+				h.Set("Content-Type", ct)
+			} else {
+				h.Set("Content-Type", "application/octet-stream")
+			}
+			part, err := w.CreatePart(h)
+			if err != nil {
+				return err
+			}
+			if _, err := io.Copy(part, body); err != nil {
+				return err
+			}
+			return w.Close()
+		}()
+	}()
+	req, err := http.NewRequest(http.MethodPost, endpoint, pr)
 	if err != nil {
+		_ = pr.CloseWithError(err)
+		<-writeErr
 		return err
 	}
-	if _, err := io.Copy(part, body); err != nil {
-		return err
-	}
-	if err := w.Close(); err != nil {
-		return err
-	}
-	req, err := http.NewRequest(http.MethodPost, endpoint, &buf)
+	req.Header.Set("Content-Type", formType)
+	httpClient := &http.Client{Transport: c.HTTPClient.Transport, Timeout: 5 * time.Minute}
+	resp, err := httpClient.Do(req)
 	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", w.FormDataContentType())
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
+		_ = pr.CloseWithError(err)
+		<-writeErr
 		return err
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	streamErr := <-writeErr
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("telegram sendDocument %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	if streamErr != nil {
+		return fmt.Errorf("telegram sendDocument upload: %w", streamErr)
 	}
 	return nil
 }

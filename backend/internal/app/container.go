@@ -2,6 +2,7 @@ package app
 
 import (
 	"log"
+	"sync"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/healthcheck"
@@ -32,6 +33,8 @@ type Container struct {
 	TelegramBot       *telegram.Bot
 	TelegramScheduler *telegram.Scheduler
 	HealthMonitor     *healthcheck.Monitor
+
+	startOnce sync.Once
 }
 
 func NewContainer(db *gorm.DB, cfg *config.Config) *Container {
@@ -56,13 +59,10 @@ func NewContainer(db *gorm.DB, cfg *config.Config) *Container {
 	enforcer := traffic.NewEnforcer(db, nodeSvc)
 	scheduler := traffic.NewScheduler(collector, enforcer, 0)
 	scheduler.SetNotifier(telegram.NewNotifier(db))
-	scheduler.Start()
 
 	tgBot := telegram.NewBot(db, mihomoSvc, userSvc)
-	tgBot.Start()
 
 	tgScheduler := telegram.NewScheduler(db, mihomoSvc, userSvc, systemSvc, cfg.Database.Path, cfg.Mihomo.Config)
-	tgScheduler.Start()
 
 	// Tunnel health watchdog. Opt-in: it only probes/restarts when persisted
 	// settings have Enabled=true. The adapter uses the mihomo.Service API so
@@ -75,7 +75,6 @@ func NewContainer(db *gorm.DB, cfg *config.Config) *Container {
 	} else {
 		log.Printf("[WARNING] load tunnel health settings failed: %v; monitor stays disabled", err)
 	}
-	healthMonitor.Start()
 
 	return &Container{
 		DB:                db,
@@ -95,6 +94,30 @@ func NewContainer(db *gorm.DB, cfg *config.Config) *Container {
 	}
 }
 
+// Start launches the background goroutines owned by the container. It is
+// intentionally separate from NewContainer so callers can finish one-time
+// wiring (credential provider, cert hydration, initial Mihomo apply) before
+// polling loops begin reading live state. Safe to call multiple times.
+func (c *Container) Start() {
+	if c == nil {
+		return
+	}
+	c.startOnce.Do(func() {
+		if c.TrafficScheduler != nil {
+			c.TrafficScheduler.Start()
+		}
+		if c.TelegramBot != nil {
+			c.TelegramBot.Start()
+		}
+		if c.TelegramScheduler != nil {
+			c.TelegramScheduler.Start()
+		}
+		if c.HealthMonitor != nil {
+			c.HealthMonitor.Start()
+		}
+	})
+}
+
 func (c *Container) RouterDeps() router.Deps {
 	return router.Deps{
 		DB:               c.DB,
@@ -110,16 +133,10 @@ func (c *Container) RouterDeps() router.Deps {
 	}
 }
 
-// Shutdown gracefully stops the background goroutines spawned by NewContainer
-// (traffic scheduler, Telegram bot long-poll loop, Telegram scheduler). It is
-// safe to call even when some components are nil. The HTTP server itself is
-// not stopped here — callers should signal/interrupt the server first (or
-// rely on the process exiting) and then invoke Shutdown to release goroutines.
-//
-// Note: this method is currently NOT wired to OS signals; it exists so that
-// future signal-handling code (or tests) can call it. Each Start() is also
-// idempotent via sync.Once, so calling Stop() on a never-started component is
-// still well-defined for the traffic/telegram schedulers and bot.
+// Shutdown gracefully stops the background goroutines started by Start()
+// (traffic scheduler, Telegram bot long-poll loop, Telegram scheduler, health
+// monitor). It is safe to call even when some components are nil or were
+// never started; Stop is idempotent via sync.Once.
 func (c *Container) Shutdown() {
 	if c == nil {
 		return

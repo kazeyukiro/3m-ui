@@ -546,7 +546,7 @@ func writeSubInfo(c *gin.Context, db *gorm.DB, tok string) {
 // the subscription page match the subscription link shown in the panel.
 func subRootURL(c *gin.Context) string {
 	prefix := strings.TrimSuffix(c.GetHeader("X-Web-Path"), "/")
-	base := strings.TrimRight(config.PublicBaseURL(config.GlobalConfig, c.Request), "/")
+	base := strings.TrimRight(config.PublicBaseURL(config.Current(), c.Request), "/")
 	if prefix != "" && !strings.HasSuffix(base, prefix) {
 		base += prefix
 	}

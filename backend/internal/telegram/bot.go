@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/mihomo"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 	"gorm.io/gorm"
 )
@@ -65,6 +66,7 @@ func (b *Bot) Start() {
 		b.wg.Add(1)
 		go func() {
 			defer b.wg.Done()
+			defer safego.Recover("telegram bot loop")
 			b.loop()
 		}()
 		log.Printf("telegram: bot command loop started")
@@ -86,6 +88,7 @@ func (b *Bot) Stop() {
 }
 
 func (b *Bot) loop() {
+	defer safego.Recover("telegram bot loop body")
 	var offset int64
 	// authFailed is set when getUpdates returns a 401/Unauthorized. Once set,
 	// the retry interval is raised from 5s to 5min so an invalid/revoked bot
@@ -93,7 +96,6 @@ func (b *Bot) loop() {
 	// first successful getUpdates so a subsequent transient error resumes the
 	// normal short backoff.
 	var authFailed bool
-	client := &http.Client{Timeout: 50 * time.Second}
 	for {
 		select {
 		case <-b.stopCh:
@@ -131,6 +133,9 @@ func (b *Bot) loop() {
 		if tgClient == nil {
 			tgClient = NewClient(settings.BotToken, settings.ChatIDs, settings.ProxyURL, settings.APIServer)
 		}
+		// Long polling must use the configured proxy transport, not a fresh
+		// direct-only client.
+		client := tgClient.longPollHTTPClient()
 
 		if !b.webhookCleared {
 			if err := deleteWebhook(client, settings.BotToken, tgClient.apiBase()); err != nil {
@@ -256,8 +261,13 @@ func (b *Bot) handleMessageUpdate(allowed map[string]struct{}, tgClient *Client,
 // Access control mirrors handleMessageUpdate: admin chats or bound users only.
 // The spinner is always cleared via answerCallbackQuery before dispatch.
 func (b *Bot) handleCallbackUpdate(allowed map[string]struct{}, tgClient *Client, cb *tgCallbackQuery) {
-	if cb == nil || cb.Message == nil {
-		_ = tgClient.answerCallbackQuery(cb.ID)
+	if cb == nil {
+		return
+	}
+	if cb.Message == nil {
+		if tgClient != nil {
+			_ = tgClient.answerCallbackQuery(cb.ID)
+		}
 		return
 	}
 	chatID := strconv.FormatInt(cb.Message.Chat.ID, 10)

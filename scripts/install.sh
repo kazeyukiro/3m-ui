@@ -186,9 +186,12 @@ arch(){
   esac
 }
 # ── Go runtime memory tuning (no swap, no mmap tricks) ──────────
-# GOMEMLIMIT = soft cap; Go GC runs harder before hitting it.
-# GOGC       = GC trigger ratio (lower = more frequent GC = less RSS).
-# MemoryMax  = systemd hard cap (OOM kills panel, not SSH).
+# GOMEMLIMIT / GOGC tune the panel process itself (applied in-process by
+# memlimit.go); they are deliberately NOT written into the service unit, so
+# Mihomo and helper subprocesses never inherit the panel's aggressive GC cap.
+# MemoryHigh = cgroup soft threshold (throttle/reclaim, not SIGKILL).
+# MemoryMax  = cgroup hard cap sized for the whole unit (panel + Mihomo), 85%
+#              of host RAM, so small VPS keep enough room while SSH survives.
 #
 # No swap creation. No mmap hacks. Pure Go runtime tuning.
 #
@@ -212,17 +215,25 @@ compute_mem_tuning() {
   PANEL_GOMEMLIMIT="${THREE_M_UI_GOMEMLIMIT:-$PANEL_GOMEMLIMIT}"
   PANEL_GOGC="${THREE_M_UI_GOGC:-$PANEL_GOGC}"
   case "$PANEL_GOMEMLIMIT" in
-    off) PANEL_MEMORYMAX="infinity" ;;
+    off)
+      PANEL_MEMORYHIGH="infinity"
+      PANEL_MEMORYMAX="infinity"
+      ;;
     *MiB)
       _r=$(echo "$PANEL_GOMEMLIMIT" | sed 's/MiB//')
-      PANEL_MEMORYMAX="$((_r + _r / 2))M"
+      PANEL_MEMORYHIGH="$((_r + _r / 2))M"
+      # The cgroup holds the panel and Mihomo together, so size the hard cap
+      # against host RAM rather than 1.5× the panel's own heap budget.
+      PANEL_MEMORYMAX="$((TOTAL_MB * 85 / 100))M"
       ;;
-    *) PANEL_MEMORYMAX="infinity" ;;
+    *)
+      PANEL_MEMORYHIGH="infinity"
+      PANEL_MEMORYMAX="infinity"
+      ;;
   esac
-  # Export immediately so ALL subprocesses (download, extract, init,
-  # healthcheck, service start) inherit the limits. Note this only reaches Go
-  # processes: curl, tar and gzip ignore it, which is why the download workflow
-  # below is shaped to avoid holding anything in memory in the first place.
+  # Export for this installer's own short-lived Go helpers (download, extract,
+  # healthcheck). Never written to the service unit, so the long-running
+  # Mihomo child starts with a clean Go runtime configuration.
   if [ "$PANEL_GOMEMLIMIT" != "off" ]; then
     export GOMEMLIMIT="$PANEL_GOMEMLIMIT"
     export GOGC="$PANEL_GOGC"
@@ -239,7 +250,7 @@ compute_mem_tuning() {
   else
     PANEL_CORE_LOW_MEMORY=0
   fi
-  say "Memory tuning: GOMEMLIMIT=$PANEL_GOMEMLIMIT GOGC=$PANEL_GOGC MemoryMax=$PANEL_MEMORYMAX core low-memory=$PANEL_CORE_LOW_MEMORY (RAM: ${TOTAL_MB}MB)"
+  say "Memory tuning: GOMEMLIMIT=$PANEL_GOMEMLIMIT GOGC=$PANEL_GOGC MemoryHigh=$PANEL_MEMORYHIGH MemoryMax=$PANEL_MEMORYMAX core low-memory=$PANEL_CORE_LOW_MEMORY (RAM: ${TOTAL_MB}MB)"
 }
 compute_mem_tuning
 
@@ -540,11 +551,10 @@ trap 'exit 143' HUP TERM
 ensure_service_limits(){
   [ -n "$UNIT" ] && [ -f "$UNIT" ] || return 0
   if [ "$INIT" = systemd ]; then
-    limits="Environment=GOMEMLIMIT=${PANEL_GOMEMLIMIT}
-Environment=GOGC=${PANEL_GOGC}
-Environment=THREE_M_UI_CORE_LOW_MEMORY=${PANEL_CORE_LOW_MEMORY}
+    limits="Environment=THREE_M_UI_CORE_LOW_MEMORY=${PANEL_CORE_LOW_MEMORY}
+MemoryHigh=${PANEL_MEMORYHIGH}
 MemoryMax=${PANEL_MEMORYMAX}"
-    sed '/^Environment=GOMEMLIMIT=/d; /^Environment=GOGC=/d; /^Environment=THREE_M_UI_CORE_LOW_MEMORY=/d; /^MemoryMax=/d' \
+    sed '/^Environment=GOMEMLIMIT=/d; /^Environment=GOGC=/d; /^Environment=THREE_M_UI_CORE_LOW_MEMORY=/d; /^MemoryHigh=/d; /^MemoryMax=/d' \
       "$UNIT" > "$WORK/service.stripped" || return 0
     # Insert into [Service]; appending at the end would land in [Install] and
     # silently apply these settings to the wrong section.
@@ -561,9 +571,7 @@ MemoryMax=${PANEL_MEMORYMAX}"
     install -m 0644 "$WORK/service.new" "$UNIT"
     systemctl daemon-reload
   else
-    limits="export GOMEMLIMIT=\"${PANEL_GOMEMLIMIT}\"
-export GOGC=\"${PANEL_GOGC}\"
-export THREE_M_UI_CORE_LOW_MEMORY=\"${PANEL_CORE_LOW_MEMORY}\""
+    limits="export THREE_M_UI_CORE_LOW_MEMORY=\"${PANEL_CORE_LOW_MEMORY}\""
     sed '/^export GOMEMLIMIT=/d; /^export GOGC=/d; /^export THREE_M_UI_CORE_LOW_MEMORY=/d' \
       "$UNIT" > "$WORK/service.stripped" || return 0
     # OpenRC runscripts evaluate top to bottom, so re-export before anything
@@ -608,8 +616,6 @@ Wants=network-online.target
 Type=simple
 ExecStart=$APP_BIN
 Environment=THREE_M_UI_CONFIG=$CONFIG_FILE
-Environment=GOMEMLIMIT=${PANEL_GOMEMLIMIT}
-Environment=GOGC=${PANEL_GOGC}
 Environment=THREE_M_UI_CORE_LOW_MEMORY=${PANEL_CORE_LOW_MEMORY}
 WorkingDirectory=$DATA_DIR
 Restart=always
@@ -632,6 +638,7 @@ LockPersonality=true
 SystemCallArchitectures=native
 NoNewPrivileges=true
 LimitNOFILE=65535
+MemoryHigh=${PANEL_MEMORYHIGH}
 MemoryMax=${PANEL_MEMORYMAX}
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
@@ -649,8 +656,6 @@ command_background="yes"
 pidfile="/run/$SERVICE_NAME.pid"
 directory="$DATA_DIR"
 export THREE_M_UI_CONFIG="$CONFIG_FILE"
-export GOMEMLIMIT="${PANEL_GOMEMLIMIT}"
-export GOGC="${PANEL_GOGC}"
 export THREE_M_UI_CORE_LOW_MEMORY="${PANEL_CORE_LOW_MEMORY}"
 output_log="$LOG_DIR/$SERVICE_NAME.log"
 error_log="$LOG_DIR/$SERVICE_NAME.log"

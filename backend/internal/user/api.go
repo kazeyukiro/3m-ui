@@ -260,7 +260,7 @@ var _ = models.Listener{}
 // pointing at an internal/admin host for proxied deployments, which clients
 // then failed to fetch.
 func subscriptionURL(c *gin.Context, token string) string {
-	return config.GetSubscriptionURL(config.GlobalConfig, c.Request, token, "")
+	return config.GetSubscriptionURL(config.Current(), c.Request, token, "")
 }
 
 func (h *Handler) GetSubscription(c *gin.Context) {

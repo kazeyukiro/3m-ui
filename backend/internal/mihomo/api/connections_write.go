@@ -21,15 +21,15 @@ func (c *Client) CloseConnection(id string) error {
 	if err != nil {
 		return err
 	}
-	if c.Secret != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Secret)
+	if secret := c.SecretValue(); secret != "" {
+		req.Header.Set("Authorization", "Bearer "+secret)
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("mihomo close connection returned status %d", resp.StatusCode)
 	}

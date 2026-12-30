@@ -25,6 +25,7 @@ import { useAuthStore } from './stores/authStore';
 import { restoreSession } from './api/auth';
 import { webPath } from './utils/webPath';
 import AppLayout from './components/AppLayout';
+import ErrorBoundary from './components/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
@@ -109,7 +110,8 @@ const ThemedApp: React.FC = () => {
             <Route path="/*" element={
               <ProtectedRoute>
                 <AppLayout>
-                  <Routes>
+                  <ErrorBoundary>
+                    <Routes>
                     <Route path="/" element={<Dashboard />} />
                     <Route path="/listeners" element={<Listeners />} />
                     <Route path="/outbounds" element={<Outbounds />} />
@@ -123,7 +125,8 @@ const ThemedApp: React.FC = () => {
                     <Route path="/config" element={<ConfigPage />} />
                     <Route path="/settings" element={<Settings />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
-                  </Routes>
+                    </Routes>
+                  </ErrorBoundary>
                 </AppLayout>
               </ProtectedRoute>
             } />
@@ -135,7 +138,9 @@ const ThemedApp: React.FC = () => {
 };
 
 const App: React.FC = () => (
-  <I18nProvider><ThemedApp /></I18nProvider>
+  <ErrorBoundary>
+    <I18nProvider><ThemedApp /></I18nProvider>
+  </ErrorBoundary>
 );
 
 export default App;

@@ -29,6 +29,8 @@ const (
 	maxCSVBytes        = 16 << 20
 	csvCacheTTL        = 10 * time.Minute
 	ispCacheTTL        = 24 * time.Hour
+	ispCacheMaxEntries = 4096
+	csvStaleMaxAge     = 24 * time.Hour
 )
 
 type rawServer struct {
@@ -153,12 +155,20 @@ func (s *Service) List(ctx context.Context, q ListQuery) (ListResult, error) {
 		snapshot := append([]rawServer(nil), s.servers...)
 		staleAt := s.fetchedAt
 		s.mu.Unlock()
-		if cachedLen > 0 {
+		if cachedLen > 0 && time.Since(staleAt) <= csvStaleMaxAge {
 			res := s.filterAndBuild(snapshot, staleAt, true, q, ctx)
 			if res.ISPLookupErr == "" {
 				res.ISPLookupErr = "refresh failed, serving cached list: " + err.Error()
 			}
 			return res, nil
+		}
+		if cachedLen > 0 {
+			// Drop an expired stale list instead of pinning the last fetch in
+			// memory forever when upstream stays unreachable.
+			s.mu.Lock()
+			s.servers = nil
+			s.fetchedAt = time.Time{}
+			s.mu.Unlock()
 		}
 		return ListResult{}, err
 	}
@@ -433,17 +443,48 @@ func (s *Service) enrichISP(ctx context.Context, ips []string) string {
 		}
 		now := time.Now()
 		s.mu.Lock()
+		s.pruneISPCacheLocked(now)
 		for _, it := range items {
 			if it.Status == "success" && it.Query != "" {
 				s.ispCache[it.Query] = ispRecord{isp: it.ISP, org: it.Org, as: it.AS, at: now}
 			}
 		}
+		s.enforceISPCacheCapLocked()
 		s.mu.Unlock()
 	}
 	s.mu.Lock()
 	s.lastISPLookupErr = lastErr
 	s.mu.Unlock()
 	return lastErr
+}
+
+// pruneISPCacheLocked drops expired entries; callers must hold s.mu.
+func (s *Service) pruneISPCacheLocked(now time.Time) {
+	for ip, rec := range s.ispCache {
+		if now.Sub(rec.at) >= ispCacheTTL {
+			delete(s.ispCache, ip)
+		}
+	}
+}
+
+// enforceISPCacheCapLocked bounds the ISP cache so repeated lookups for new IPs
+// cannot grow memory without limit. Oldest entries are evicted first.
+func (s *Service) enforceISPCacheCapLocked() {
+	if len(s.ispCache) <= ispCacheMaxEntries {
+		return
+	}
+	type kv struct {
+		ip string
+		at time.Time
+	}
+	entries := make([]kv, 0, len(s.ispCache))
+	for ip, rec := range s.ispCache {
+		entries = append(entries, kv{ip, rec.at})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].at.Before(entries[j].at) })
+	for i := 0; i < len(entries)-ispCacheMaxEntries; i++ {
+		delete(s.ispCache, entries[i].ip)
+	}
 }
 
 // Entry is an internal selection pairing summary with its OpenVPN config.

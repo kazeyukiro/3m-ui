@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"log"
 	"os"
 	"path/filepath"
@@ -57,6 +58,7 @@ func (s *Service) scheduleConfigApply() {
 }
 
 func (s *Service) flushConfigApply() {
+	defer safego.Recover("listener config apply")
 	if s == nil {
 		return
 	}
@@ -296,6 +298,13 @@ func (s *Service) Delete(id uint) error {
 }
 
 func (s *Service) ensureUniqueName(candidate *models.Listener) error {
+	return ensureUniqueNameDB(s.db, candidate)
+}
+
+// ensureUniqueNameDB performs the uniqueness check against the supplied DB
+// handle so callers inside a transaction never touch s.db (with a
+// SetMaxOpenConns(1) pool that self-waits forever).
+func ensureUniqueNameDB(db *gorm.DB, candidate *models.Listener) error {
 	name := strings.TrimSpace(candidate.Name)
 	if name == "" {
 		return fmt.Errorf("listener name is required")
@@ -303,7 +312,7 @@ func (s *Service) ensureUniqueName(candidate *models.Listener) error {
 	// SQLite UNIQUE(name) covers soft-deleted rows. Reclaim every non-live row
 	// that still holds this name (hard-delete the soft-deleted tombstone).
 	var rows []models.Listener
-	q := s.db.Unscoped().Where("name = ?", name)
+	q := db.Unscoped().Where("name = ?", name)
 	if candidate.ID != 0 {
 		q = q.Where("id <> ?", candidate.ID)
 	}
@@ -312,9 +321,9 @@ func (s *Service) ensureUniqueName(candidate *models.Listener) error {
 	}
 	for _, row := range rows {
 		if row.DeletedAt.Valid {
-			if err := s.db.Unscoped().Delete(&models.Listener{}, row.ID).Error; err != nil {
+			if err := db.Unscoped().Delete(&models.Listener{}, row.ID).Error; err != nil {
 				newName := fmt.Sprintf("%s__deleted_%d_%d", name, row.ID, time.Now().UnixNano())
-				if renErr := s.db.Unscoped().Model(&models.Listener{}).Where("id = ?", row.ID).Update("name", newName).Error; renErr != nil {
+				if renErr := db.Unscoped().Model(&models.Listener{}).Where("id = ?", row.ID).Update("name", newName).Error; renErr != nil {
 					return fmt.Errorf("reclaim soft-deleted name %q: %v; rename: %w", name, err, renErr)
 				}
 			}

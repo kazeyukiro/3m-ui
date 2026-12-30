@@ -253,7 +253,7 @@ func sampleCPU() float64 {
 // disk.Usage resolves any path to its containing filesystem via statfs, so no
 // manual mountpoint lookup is needed.
 func diskAnchor() string {
-	if cfg := config.GlobalConfig; cfg != nil && cfg.Database.Path != "" {
+	if cfg := config.Current(); cfg != nil && cfg.Database.Path != "" {
 		return filepath.Dir(cfg.Database.Path)
 	}
 	return ""
@@ -466,9 +466,10 @@ func GetSystemStats() *SystemStats {
 	statsMu.Lock()
 	statsCache = stats
 	statsAt = time.Now()
+	cached := *stats
 	statsMu.Unlock()
 	sampleMu.Unlock()
-	return stats
+	return &cached
 }
 
 // sampleSystemStats returns live host metrics. Memory/disk used+total are in

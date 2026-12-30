@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kazeyukiro/3m-ui/backend/internal/database"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"github.com/kazeyukiro/3m-ui/backend/internal/mihomo/api"
 	mihomoConfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
@@ -30,6 +31,15 @@ type Collector struct {
 	client  *api.Client
 	svc     *Service
 	userSvc *UserService
+
+	// secretProvider resolves the controller secret on every sample so a
+	// config apply/secret rotation does not leave the collector stuck on 401.
+	secretProvider func() string
+	// attrMu guards the attribution snapshot cache. The underlying tables are
+	// reloaded only when database.AttributionGeneration advances (CRUD writes)
+	// instead of on every 250ms sample.
+	attrMu      sync.Mutex
+	attribution *attributionSnapshot
 
 	mu               sync.Mutex
 	prevConn         map[string]connSample
@@ -81,6 +91,18 @@ const UserRateStaleAfter = 30 * time.Second
 // online markers are cleared. Kept independent of the sampling interval.
 const mihomoOfflineAfter = 15 * time.Second
 
+// attributionSnapshot is the cached result of the three attribution queries.
+type attributionSnapshot struct {
+	generation       uint64
+	idToName         map[uint]string
+	identities       userIdentityIndex
+	listenerNameToID map[string]uint
+	listenerIDToName map[uint]string
+	listenerMult     map[uint]float64
+	listenerUsers    map[uint][]uint
+	userListeners    map[uint][]uint
+}
+
 type connSample struct {
 	upload   int64
 	download int64
@@ -125,7 +147,9 @@ func NewCollector(db *gorm.DB, baseURL, secret string, svc *Service, userSvc *Us
 // place to configure the controller address.
 func NewCollectorFromDefaults(db *gorm.DB, svc *Service, userSvc *UserService) *Collector {
 	tmpl := mihomoConfig.GetDefaultTemplate()
-	return NewCollector(db, "http://"+tmpl.ExternalController, tmpl.Secret, svc, userSvc)
+	c := NewCollector(db, "http://"+tmpl.ExternalController, "", svc, userSvc)
+	c.secretProvider = mihomoConfig.ControllerSecret
+	return c
 }
 
 // CollectOnce performs a single sample and immediately flushes the pending
@@ -146,9 +170,13 @@ func (c *Collector) SampleOnce() error {
 	tickStart := time.Now()
 	// Capture the cycle before polling. A reset while Mihomo is returning
 	// the snapshot must also invalidate that in-flight sample.
-	idToName, identities, err := c.loadUserIdentities()
+	attr, err := c.loadAttribution()
 	if err != nil {
-		return fmt.Errorf("load proxy user identities: %w", err)
+		return err
+	}
+	idToName, identities := attr.idToName, attr.identities
+	if c.secretProvider != nil && c.client != nil {
+		c.client.SetSecret(c.secretProvider())
 	}
 
 	connResp, connErr := c.client.Connections()
@@ -186,15 +214,11 @@ func (c *Collector) SampleOnce() error {
 	baselineEstablished := c.baselineEstablished
 	c.mu.Unlock()
 
-	listenerNameToID, listenerIDToName, listenerMultMap, err := c.loadListeners()
-	if err != nil {
-		return fmt.Errorf("load listeners: %w", err)
-	}
-	listenerUsers, err := c.loadListenerUsers()
-	if err != nil {
-		return fmt.Errorf("load listener users: %w", err)
-	}
-	userListeners := invertListenerUsers(listenerUsers)
+	listenerNameToID := attr.listenerNameToID
+	listenerIDToName := attr.listenerIDToName
+	listenerMultMap := attr.listenerMult
+	listenerUsers := attr.listenerUsers
+	userListeners := attr.userListeners
 	nextPrev := make(map[string]connSample, len(connResp.Connections))
 	views := make([]ConnectionView, 0, len(connResp.Connections))
 
@@ -447,14 +471,32 @@ func (c *Collector) FlushPending() error {
 		})
 	}
 
+	samples := make([]sampleWrite, 0, len(pendingUser))
+	sampleMeta := make([]struct {
+		uid   uint
+		d     userDelta
+		parts []NodeDelta
+	}, 0, len(pendingUser))
 	for uid, d := range pendingUser {
 		parts := nodesByUser[uid]
 		if d.up == 0 && d.down == 0 && len(parts) == 0 {
 			continue
 		}
-		if err := c.userSvc.addSampleDetailed(uid, d.up, d.down, parts, true, &d.epoch); err != nil {
-			log.Printf("traffic: record sample for user %d failed: %v", uid, err)
-			c.requeueUser(uid, d, parts)
+		epoch := d.epoch
+		samples = append(samples, sampleWrite{
+			userID: uid, billedUp: d.up, billedDown: d.down,
+			nodeParts: parts, online: true, epoch: &epoch,
+		})
+		sampleMeta = append(sampleMeta, struct {
+			uid   uint
+			d     userDelta
+			parts []NodeDelta
+		}{uid, d, parts})
+	}
+	if err := c.userSvc.addSampleBatch(samples); err != nil {
+		log.Printf("traffic: record batch of %d samples failed: %v", len(samples), err)
+		for _, meta := range sampleMeta {
+			c.requeueUser(meta.uid, meta.d, meta.parts)
 		}
 	}
 	activeUserIDs := make([]uint, 0, len(pendingActive))
@@ -539,9 +581,9 @@ func (c *Collector) NextSampleInterval() time.Duration {
 	case n <= 200:
 		return activeSampleInterval
 	case n <= 1000:
-		return 100 * time.Millisecond
+		return mediumSampleInterval
 	default:
-		return 250 * time.Millisecond
+		return idleSampleInterval
 	}
 }
 
@@ -595,6 +637,46 @@ func (c *Collector) CurrentConnections() []ConnectionView {
 	out := make([]ConnectionView, len(c.lastConnections))
 	copy(out, c.lastConnections)
 	return out
+}
+
+func (c *Collector) loadAttribution() (*attributionSnapshot, error) {
+	gen := database.AttributionGeneration()
+	c.attrMu.Lock()
+	if c.attribution != nil && c.attribution.generation == gen {
+		snap := c.attribution
+		c.attrMu.Unlock()
+		return snap, nil
+	}
+	c.attrMu.Unlock()
+
+	idToName, identities, err := c.loadUserIdentities()
+	if err != nil {
+		return nil, fmt.Errorf("load proxy user identities: %w", err)
+	}
+	listenerNameToID, listenerIDToName, listenerMult, err := c.loadListeners()
+	if err != nil {
+		return nil, fmt.Errorf("load listeners: %w", err)
+	}
+	listenerUsers, err := c.loadListenerUsers()
+	if err != nil {
+		return nil, fmt.Errorf("load listener users: %w", err)
+	}
+	snap := &attributionSnapshot{
+		generation:       database.AttributionGeneration(),
+		idToName:         idToName,
+		identities:       identities,
+		listenerNameToID: listenerNameToID,
+		listenerIDToName: listenerIDToName,
+		listenerMult:     listenerMult,
+		listenerUsers:    listenerUsers,
+		userListeners:    invertListenerUsers(listenerUsers),
+	}
+	if snap.generation == gen {
+		c.attrMu.Lock()
+		c.attribution = snap
+		c.attrMu.Unlock()
+	}
+	return snap, nil
 }
 
 func (c *Collector) loadListeners() (nameToID map[string]uint, idToName map[uint]string, mult map[uint]float64, err error) {

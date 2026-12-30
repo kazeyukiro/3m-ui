@@ -13,9 +13,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 )
 
 var ErrCoreUpdateBusy = fmt.Errorf("a core update is in progress; wait for it to finish")
@@ -216,7 +219,7 @@ func (s *Service) BeginCoreUpdate(version string, rollback bool) (*CoreUpdateJob
 	u.lock = lock
 	accepted = true
 	job := *u.job
-	go s.runCoreUpdate(version, rollback)
+	safego.Go("mihomo core update", func() { s.runCoreUpdate(version, rollback) })
 	return &job, nil
 }
 func (u *coreUpdater) stage(stage string) {
@@ -226,6 +229,19 @@ func (u *coreUpdater) stage(stage string) {
 	_ = u.saveJob()
 }
 func (s *Service) runCoreUpdate(version string, rollback bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[PANIC] mihomo core update: %v\n%s", r, debug.Stack())
+			if u := s.updater; u != nil {
+				u.mu.Lock()
+				hasJob := u.job != nil
+				u.mu.Unlock()
+				if hasJob {
+					s.finishCoreUpdate(false, fmt.Errorf("core update panic: %v", r))
+				}
+			}
+		}
+	}()
 	rolledBack, err := s.performCoreUpdate(version, rollback)
 	s.finishCoreUpdate(rolledBack, err)
 }

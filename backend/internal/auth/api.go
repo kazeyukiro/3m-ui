@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"github.com/kazeyukiro/3m-ui/backend/internal/telegram"
 	"github.com/kazeyukiro/3m-ui/backend/internal/totp"
 	"gorm.io/gorm"
@@ -211,7 +212,7 @@ func (h *Handler) Login(c *gin.Context) {
 		} else if err.Error() != "invalid username or password" {
 			status = http.StatusInternalServerError
 		}
-		go telegram.NotifyLoginFailed(h.db, input.Username, clientID)
+		safego.Go("telegram login-failed notify", func() { telegram.NotifyLoginFailed(h.db, input.Username, clientID) })
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
@@ -220,7 +221,7 @@ func (h *Handler) Login(c *gin.Context) {
 		return
 	}
 	resetLoginLimit(clientID)
-	go telegram.NotifyLogin(h.db, input.Username, clientID)
+	safego.Go("telegram login notify", func() { telegram.NotifyLogin(h.db, input.Username, clientID) })
 	if result != nil && result.Token != "" {
 		SetSessionCookie(c, result.Token, result.ExpiresAt)
 		// Browser clients receive the session exclusively through the

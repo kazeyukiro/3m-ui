@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"io"
 	"log"
 	"log/slog"
@@ -33,13 +34,17 @@ const (
 // domainHTTPIssuer obtains and renews domain certificates via Let's Encrypt HTTP-01 (acmez).
 // Replaces golang.org/x/crypto/acme/autocert for panel domain HTTPS.
 type domainHTTPIssuer struct {
-	mu       sync.Mutex
-	domain   string
-	email    string
-	cacheDir string
-	http01   *memoryHTTP01
-	cert     *tls.Certificate
-	stop     chan struct{}
+	// mu only guards the in-memory certificate pointer and is never held
+	// across network operations so TLS handshakes are not blocked by renewal.
+	mu        sync.RWMutex
+	renewMu   sync.Mutex
+	closeOnce sync.Once
+	domain    string
+	email     string
+	cacheDir  string
+	http01    *memoryHTTP01
+	cert      *tls.Certificate
+	stop      chan struct{}
 }
 
 func newDomainHTTPIssuer(domain, email, cacheDir string) (*domainHTTPIssuer, error) {
@@ -81,17 +86,26 @@ func newDomainHTTPIssuer(domain, email, cacheDir string) (*domainHTTPIssuer, err
 
 // hasCertificate reports whether a usable certificate is already loaded.
 func (iss *domainHTTPIssuer) hasCertificate() bool {
-	iss.mu.Lock()
-	defer iss.mu.Unlock()
+	iss.mu.RLock()
+	defer iss.mu.RUnlock()
 	return iss.cert != nil
 }
 
 // ensureCertificate performs the deferred first-time issuance. Callers MUST
 // bind the HTTP-01 challenge listener before invoking this.
 func (iss *domainHTTPIssuer) ensureCertificate() error {
-	iss.mu.Lock()
-	defer iss.mu.Unlock()
-	if iss.cert != nil {
+	iss.mu.RLock()
+	hasCert := iss.cert != nil
+	iss.mu.RUnlock()
+	if hasCert {
+		return nil
+	}
+	iss.renewMu.Lock()
+	defer iss.renewMu.Unlock()
+	iss.mu.RLock()
+	hasCert = iss.cert != nil
+	iss.mu.RUnlock()
+	if hasCert {
 		return nil
 	}
 	return iss.obtainLocked()
@@ -125,8 +139,8 @@ func (iss *domainHTTPIssuer) loadFromDisk() (*tls.Certificate, error) {
 }
 
 func (iss *domainHTTPIssuer) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
-	iss.mu.Lock()
-	defer iss.mu.Unlock()
+	iss.mu.RLock()
+	defer iss.mu.RUnlock()
 	if iss.cert == nil {
 		return nil, fmt.Errorf("panel SSL: no HTTP-01 certificate loaded")
 	}
@@ -140,11 +154,7 @@ func (iss *domainHTTPIssuer) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Ce
 }
 
 func (iss *domainHTTPIssuer) Close() {
-	select {
-	case <-iss.stop:
-	default:
-		close(iss.stop)
-	}
+	iss.closeOnce.Do(func() { close(iss.stop) })
 }
 
 func (iss *domainHTTPIssuer) httpHandler(fallback http.Handler) http.Handler {
@@ -166,11 +176,13 @@ func (iss *domainHTTPIssuer) httpHandler(fallback http.Handler) http.Handler {
 }
 
 func (iss *domainHTTPIssuer) obtain() error {
-	iss.mu.Lock()
-	defer iss.mu.Unlock()
+	iss.renewMu.Lock()
+	defer iss.renewMu.Unlock()
 	return iss.obtainLocked()
 }
 
+// obtainLocked performs the ACME exchange; caller must hold renewMu only.
+// iss.mu is taken briefly at the end to swap the certificate.
 func (iss *domainHTTPIssuer) obtainLocked() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
@@ -247,7 +259,9 @@ func (iss *domainHTTPIssuer) obtainLocked() error {
 	if err != nil {
 		return err
 	}
+	iss.mu.Lock()
 	iss.cert = &tlsCert
+	iss.mu.Unlock()
 	log.Printf("panel SSL: obtained HTTP-01 cert for %s (expires %s)",
 		iss.domain, leafNotAfter(&tlsCert).Format(time.RFC3339))
 	return nil
@@ -279,6 +293,7 @@ func (iss *domainHTTPIssuer) loadOrCreateAccountKey() (crypto.Signer, error) {
 }
 
 func (iss *domainHTTPIssuer) renewLoop() {
+	defer safego.Recover("domain-http renew loop")
 	t := time.NewTicker(domainHTTPRenewTick)
 	defer t.Stop()
 	for {
@@ -286,15 +301,18 @@ func (iss *domainHTTPIssuer) renewLoop() {
 		case <-iss.stop:
 			return
 		case <-t.C:
-			iss.maybeRenew()
+			_ = safego.Do("acme renew tick", func() error {
+				iss.maybeRenew()
+				return nil
+			})
 		}
 	}
 }
 
 func (iss *domainHTTPIssuer) maybeRenew() {
-	iss.mu.Lock()
+	iss.mu.RLock()
 	cert := iss.cert
-	iss.mu.Unlock()
+	iss.mu.RUnlock()
 	if cert == nil {
 		_ = iss.obtain()
 		return

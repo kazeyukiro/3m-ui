@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -38,7 +39,21 @@ func (httpProber) Probe(ctx context.Context, s Settings) error {
 		default:
 			return &unsupportedProxySchemeError{scheme: scheme}
 		}
-		transport = &http.Transport{Proxy: http.ProxyURL(proxyURL)}
+		// Probes are one-shot: disable keep-alives and always close the
+		// transport so idle readLoop/writeLoop goroutines cannot pile up.
+		custom := &http.Transport{
+			Proxy:                 http.ProxyURL(proxyURL),
+			DisableKeepAlives:     true,
+			IdleConnTimeout:       60 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ResponseHeaderTimeout: 15 * time.Second,
+			DialContext: (&net.Dialer{
+				Timeout:   10 * time.Second,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+		}
+		defer custom.CloseIdleConnections()
+		transport = custom
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.URL, nil)
@@ -95,6 +110,7 @@ type Monitor struct {
 	core   coreState
 
 	startOnce sync.Once
+	stopOnce  sync.Once
 	stopCh    chan struct{}
 	wg        sync.WaitGroup
 
@@ -133,9 +149,10 @@ func (m *Monitor) Apply(s Settings) {
 	m.mu.Lock()
 	prev := m.settings
 	m.settings = s.Normalize()
+	nextInterval := m.settings.Interval
 	m.consecutiveFailures = 0
 	m.mu.Unlock()
-	if prev.Interval != m.settings.Interval {
+	if prev.Interval != nextInterval {
 		m.signalProbe()
 	}
 }
@@ -195,17 +212,19 @@ func (m *Monitor) Start() {
 
 // Stop terminates the watchdog goroutine.
 func (m *Monitor) Stop() {
-	select {
-	case <-m.stopCh:
-		return
-	default:
-	}
-	close(m.stopCh)
+	m.stopOnce.Do(func() {
+		close(m.stopCh)
+	})
 	m.wg.Wait()
 }
 
 func (m *Monitor) loop() {
 	defer m.wg.Done()
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("healthcheck: monitor loop panic: %v", r)
+		}
+	}()
 	for {
 		m.mu.Lock()
 		enabled := m.settings.Enabled
@@ -302,6 +321,9 @@ func (m *Monitor) tick() {
 		log.Printf("healthcheck: core restart failed: %v", restartErr)
 		m.mu.Lock()
 		m.lastError = "restart failed: " + restartErr.Error()
+		// Record the attempt so a failing restart respects cooldown instead of
+		// hammering Restart every probe interval.
+		m.lastRestart = time.Now()
 		m.mu.Unlock()
 		return
 	}

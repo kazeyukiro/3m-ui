@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"io"
 	"net"
 	"net/http"
@@ -87,6 +88,7 @@ func publicDialWith(ctx context.Context, network, address string,
 		next++
 		active++
 		go func() {
+			defer safego.Recover("realityscan dial")
 			attemptCtx, stop := context.WithTimeout(ctx, addressDialTimeout)
 			defer stop()
 			conn, err := dial(attemptCtx, network, net.JoinHostPort(ip.String(), port))

@@ -32,7 +32,7 @@ func GenerateUserSingboxSubscription(db *gorm.DB, pu models.ProxyUser, req *http
 		// The mirror merge below supplies the outbounds; bail out later if empty.
 		listeners, filtered = nil, map[uint][]user.Credential{}
 	}
-	serverHost := ResolveServerAddress(config.GlobalConfig, req)
+	serverHost := ResolveServerAddress(config.Current(), req)
 
 	outbounds := make([]map[string]interface{}, 0)
 	tagNames := make([]string, 0)
@@ -59,7 +59,7 @@ func GenerateUserSingboxSubscription(db *gorm.DB, pu models.ProxyUser, req *http
 
 	for _, listener := range listeners {
 		creds := filtered[listener.ID]
-		host := ResolveListenerServer(config.GlobalConfig, req, listener)
+		host := ResolveListenerServer(config.Current(), req, listener)
 		if host == "" {
 			host = serverHost
 		}

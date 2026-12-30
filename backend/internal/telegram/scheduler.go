@@ -1,10 +1,12 @@
 package telegram
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"github.com/kazeyukiro/3m-ui/backend/internal/mihomo"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"github.com/kazeyukiro/3m-ui/backend/internal/system"
 	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 	"gorm.io/gorm"
@@ -71,6 +74,7 @@ func (s *Scheduler) Start() {
 		s.wg.Add(1)
 		go func() {
 			defer s.wg.Done()
+			defer safego.Recover("telegram scheduler loop")
 			s.loop()
 		}()
 		log.Printf("telegram: scheduler started")
@@ -96,6 +100,7 @@ func (s *Scheduler) Stop() {
 // `lastFired` prevents firing twice in the same minute (e.g. if a tick lands
 // at 12:00:01 and the next at 12:00:59).
 func (s *Scheduler) loop() {
+	defer safego.Recover("telegram scheduler body")
 	// Align to the next minute boundary so @daily/@hourly fire close to :00.
 	now := time.Now()
 	wait := time.Minute - time.Duration(now.Second())*time.Second - time.Duration(now.Nanosecond())
@@ -129,7 +134,10 @@ func (s *Scheduler) loop() {
 				continue
 			}
 			lastFired = next
-			s.fireReport(settings)
+			_ = safego.Do("telegram report", func() error {
+				s.fireReport(settings)
+				return nil
+			})
 		}
 	}
 }
@@ -238,30 +246,75 @@ func (s *Scheduler) sendBackup(client *Client, lang string) {
 		log.Printf("telegram: attach_backup is enabled but neither db_path nor mihomo_config is set; skipping backup attachment")
 		return
 	}
-	var buf bytes.Buffer
-	if err := system.WriteZip(&buf, system.BackupPaths{DatabasePath: s.dbPath, MihomoConfig: s.mihomoCfg}); err != nil {
+	dir := ""
+	if s.dbPath != "" {
+		dir = filepath.Dir(s.dbPath)
+	}
+	f, err := os.CreateTemp(dir, ".3m-ui-tg-backup-*")
+	if err != nil {
+		log.Printf("telegram: scheduler backup temp file: %v", err)
+		return
+	}
+	nameTmp := f.Name()
+	defer os.Remove(nameTmp)
+	lw := &telegramBackupLimitWriter{w: f, remaining: telegramBackupMaxBytes}
+	err = system.WriteZip(lw, system.BackupPaths{DatabasePath: s.dbPath, MihomoConfig: s.mihomoCfg})
+	if err == nil {
+		err = f.Sync()
+	}
+	if err != nil {
+		_ = f.Close()
+		if errors.Is(err, errTelegramBackupTooLarge) || lw.exceeded {
+			notice := Trf(lang, "n_backup_too_large", lw.written/1024/1024)
+			log.Printf("telegram: %s", notice)
+			if sendErr := client.SendText(notice); sendErr != nil {
+				log.Printf("telegram: send-too-large notice: %v", sendErr)
+			}
+			return
+		}
 		log.Printf("telegram: scheduler backup zip: %v", err)
 		return
 	}
-	if buf.Len() > telegramBackupMaxBytes {
-		notice := Trf(lang, "n_backup_too_large", buf.Len()/1024/1024)
-		log.Printf("telegram: %s", notice)
-		if err := client.SendText(notice); err != nil {
-			log.Printf("telegram: send-too-large notice: %v", err)
-		}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		_ = f.Close()
+		log.Printf("telegram: scheduler backup seek: %v", err)
 		return
 	}
 	name := fmt.Sprintf("3m-ui-backup-%s.zip", time.Now().UTC().Format("20060102-150405"))
-	body := bytes.NewReader(buf.Bytes())
 	for _, chatID := range client.ChatIDs {
-		if _, err := body.Seek(0, 0); err != nil {
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
 			log.Printf("telegram: scheduler backup seek: %v", err)
+			_ = f.Close()
 			return
 		}
-		if err := client.SendDocument(chatID, name, "application/zip", body); err != nil {
+		if err := client.SendDocument(chatID, name, "application/zip", f); err != nil {
 			log.Printf("telegram: scheduler send backup to %s: %v", chatID, err)
 		}
 	}
+	_ = f.Close()
+}
+
+var errTelegramBackupTooLarge = errors.New("telegram backup exceeds 50 MiB limit")
+
+// telegramBackupLimitWriter aborts the zip stream as soon as it would exceed
+// the Telegram Bot API document size limit, so oversized backups never consume
+// unbounded memory or disk.
+type telegramBackupLimitWriter struct {
+	w         io.Writer
+	remaining int64
+	written   int64
+	exceeded  bool
+}
+
+func (l *telegramBackupLimitWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) > l.remaining {
+		l.exceeded = true
+		return 0, errTelegramBackupTooLarge
+	}
+	n, err := l.w.Write(p)
+	l.remaining -= int64(n)
+	l.written += int64(n)
+	return n, err
 }
 
 // NotifyEvent emits a generic event notification. Used by the events agent

@@ -63,82 +63,114 @@ func (s *UserService) AddSampleDetailed(userID uint, billedUp, billedDown int64,
 
 // Queued samples must still belong to the current billing cycle. Perform the
 // check inside the SQLite write transaction, including on retries.
+type sampleWrite struct {
+	userID     uint
+	billedUp   int64
+	billedDown int64
+	nodeParts  []NodeDelta
+	online     bool
+	epoch      *int64
+}
+
 func (s *UserService) addSampleDetailed(userID uint, billedUp, billedDown int64, nodeParts []NodeDelta, online bool, epoch *int64) error {
-	if billedUp == 0 && billedDown == 0 && len(nodeParts) == 0 {
+	return s.addSampleBatch([]sampleWrite{{
+		userID: userID, billedUp: billedUp, billedDown: billedDown,
+		nodeParts: nodeParts, online: online, epoch: epoch,
+	}})
+}
+
+// addSampleBatch writes every user's pending sample in one transaction so the
+// single SQLite connection does not fsync once per active user every flush.
+func (s *UserService) addSampleBatch(samples []sampleWrite) error {
+	if len(samples) == 0 {
 		return nil
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		if epoch != nil {
-			var count int64
-			if err := tx.Model(&models.ProxyUser{}).Where("id = ? AND traffic_epoch = ?", userID, *epoch).Count(&count).Error; err != nil {
-				return err
-			}
-			if count == 0 {
-				return nil // reset or deleted after sampling
-			}
-		}
-		if billedUp != 0 || billedDown != 0 {
-			record := &models.TrafficRecord{
-				ProxyUserID:   userID,
-				UploadBytes:   billedUp,
-				DownloadBytes: billedDown,
-				Online:        online,
-			}
-			if err := tx.Create(record).Error; err != nil {
-				return err
-			}
-			updates := map[string]any{
-				"traffic_used":   gorm.Expr("traffic_used + ?", billedUp+billedDown),
-				"upload_bytes":   gorm.Expr("upload_bytes + ?", billedUp),
-				"download_bytes": gorm.Expr("download_bytes + ?", billedDown),
-			}
-			if online {
-				now := time.Now()
-				updates["last_seen"] = now
-				updates["online"] = true
-			}
-			if err := tx.Model(&models.ProxyUser{}).Where("id = ?", userID).Updates(updates).Error; err != nil {
-				return err
-			}
-		}
-		for _, p := range nodeParts {
-			if p.ListenerID == 0 || (p.Up == 0 && p.Down == 0) {
-				continue
-			}
-			raw := p.Up + p.Down
-			up, down := p.billedBytes()
-			var existing models.UserNodeTraffic
-			qerr := tx.Where("proxy_user_id = ? AND listener_id = ?", userID, p.ListenerID).First(&existing).Error
-			if qerr == gorm.ErrRecordNotFound {
-				row := models.UserNodeTraffic{
-					ProxyUserID:    userID,
-					ListenerID:     p.ListenerID,
-					UploadBytes:    p.Up,
-					DownloadBytes:  p.Down,
-					TrafficUsed:    raw,
-					BilledUpload:   up,
-					BilledDownload: down,
-				}
-				if cerr := tx.Create(&row).Error; cerr != nil {
-					return cerr
-				}
-				continue
-			}
-			if qerr != nil {
-				return qerr
-			}
-			if err := tx.Model(&existing).Updates(map[string]any{
-				"upload_bytes":    gorm.Expr("upload_bytes + ?", p.Up),
-				"download_bytes":  gorm.Expr("download_bytes + ?", p.Down),
-				"traffic_used":    gorm.Expr("traffic_used + ?", raw),
-				"billed_upload":   gorm.Expr("billed_upload + ?", up),
-				"billed_download": gorm.Expr("billed_download + ?", down),
-			}).Error; err != nil {
+		for _, sample := range samples {
+			if err := s.applySampleTx(tx, sample); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+func (s *UserService) applySampleTx(tx *gorm.DB, sample sampleWrite) error {
+	userID, billedUp, billedDown := sample.userID, sample.billedUp, sample.billedDown
+	nodeParts, online, epoch := sample.nodeParts, sample.online, sample.epoch
+	if billedUp == 0 && billedDown == 0 && len(nodeParts) == 0 {
+		return nil
+	}
+	if epoch != nil {
+		var count int64
+		if err := tx.Model(&models.ProxyUser{}).Where("id = ? AND traffic_epoch = ?", userID, *epoch).Count(&count).Error; err != nil {
+			return err
+		}
+		if count == 0 {
+			return nil // reset or deleted after sampling
+		}
+	}
+	if billedUp != 0 || billedDown != 0 {
+		record := &models.TrafficRecord{
+			ProxyUserID:   userID,
+			UploadBytes:   billedUp,
+			DownloadBytes: billedDown,
+			Online:        online,
+		}
+		if err := tx.Create(record).Error; err != nil {
+			return err
+		}
+		updates := map[string]any{
+			"traffic_used":   gorm.Expr("traffic_used + ?", billedUp+billedDown),
+			"upload_bytes":   gorm.Expr("upload_bytes + ?", billedUp),
+			"download_bytes": gorm.Expr("download_bytes + ?", billedDown),
+		}
+		if online {
+			now := time.Now()
+			updates["last_seen"] = now
+			updates["online"] = true
+		}
+		if err := tx.Model(&models.ProxyUser{}).Where("id = ?", userID).Updates(updates).Error; err != nil {
+			return err
+		}
+	}
+	for _, p := range nodeParts {
+		if p.ListenerID == 0 || (p.Up == 0 && p.Down == 0) {
+			continue
+		}
+		raw := p.Up + p.Down
+		up, down := p.billedBytes()
+		var existing models.UserNodeTraffic
+		qerr := tx.Where("proxy_user_id = ? AND listener_id = ?", userID, p.ListenerID).First(&existing).Error
+		if qerr == gorm.ErrRecordNotFound {
+			row := models.UserNodeTraffic{
+				ProxyUserID:    userID,
+				ListenerID:     p.ListenerID,
+				UploadBytes:    p.Up,
+				DownloadBytes:  p.Down,
+				TrafficUsed:    raw,
+				BilledUpload:   up,
+				BilledDownload: down,
+			}
+			if cerr := tx.Create(&row).Error; cerr != nil {
+				return cerr
+			}
+			continue
+		}
+		if qerr != nil {
+			return qerr
+		}
+		if err := tx.Model(&existing).Updates(map[string]any{
+			"upload_bytes":    gorm.Expr("upload_bytes + ?", p.Up),
+			"download_bytes":  gorm.Expr("download_bytes + ?", p.Down),
+			"traffic_used":    gorm.Expr("traffic_used + ?", raw),
+			"billed_upload":   gorm.Expr("billed_upload + ?", up),
+			"billed_download": gorm.Expr("billed_download + ?", down),
+		}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // OnlineGrace keeps a user marked online for this long after the last tick

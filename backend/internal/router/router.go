@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -193,12 +194,21 @@ func SetupRouterWithDeps(d Deps) *gin.Engine {
 var hashedFrontendAsset = regexp.MustCompile(`^assets/.+-[A-Za-z0-9_-]{8,}\.(js|css)$`)
 
 type frontendAsset struct {
-	data, compressed                                []byte
-	contentType, etag, compressedETag, cacheControl string
+	// data is only retained for index.html (which needs web-path injection).
+	// Every other asset is re-read from the embedded FS on demand so the Go
+	// heap does not hold a full copy of the built SPA.
+	data                                  []byte
+	name, contentType, etag, cacheControl string
+	gzipEligible                          bool
+	gzipOnce                              sync.Once
+	compressed                            []byte
+	compressedETag                        string
 }
 
 // MountFrontend serves embedded assets independently of API/subscription routes.
-// Compression happens once at startup, not on the request path or on disk.
+// Compression is prepared lazily and cached only for .js/.css assets; raw bytes
+// are streamed from the embed.FS read-only segment instead of being duplicated
+// into the Go heap at startup.
 // webPath is the active panel base path ("" when served from root); it is
 // injected into index.html so the SPA can build asset/API URLs relative to it.
 func MountFrontend(r *gin.Engine, frontendFS fs.FS, webPath string) {
@@ -207,7 +217,7 @@ func MountFrontend(r *gin.Engine, frontendFS fs.FS, webPath string) {
 		log.Printf("frontend assets unavailable: %v", err)
 		return
 	}
-	assets := make(map[string]frontendAsset)
+	assets := make(map[string]*frontendAsset)
 	err = fs.WalkDir(staticFS, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -219,7 +229,12 @@ func MountFrontend(r *gin.Engine, frontendFS fs.FS, webPath string) {
 		if err != nil {
 			return err
 		}
-		assets[name] = buildFrontendAsset(name, data)
+		asset := buildFrontendAsset(name, data)
+		if name != "index.html" {
+			// Drop the temporary copy; handlers re-read it from embed.FS.
+			asset.data = nil
+		}
+		assets[name] = asset
 		return nil
 	})
 	if err != nil {
@@ -229,7 +244,10 @@ func MountFrontend(r *gin.Engine, frontendFS fs.FS, webPath string) {
 	// Inject the active base path so the SPA knows where it is mounted. When the
 	// panel is served from the root (empty webPath) no injection is needed.
 	if idx, ok := assets["index.html"]; ok && webPath != "" {
-		assets["index.html"] = buildFrontendAsset("index.html", injectWebPathMeta(idx.data, webPath))
+		injected := injectWebPathMeta(idx.data, webPath)
+		meta := buildFrontendAsset("index.html", injected)
+		meta.data = injected
+		assets["index.html"] = meta
 	}
 	if _, ok := assets["index.html"]; !ok {
 		log.Printf("frontend index.html unavailable")
@@ -254,14 +272,23 @@ func MountFrontend(r *gin.Engine, frontendFS fs.FS, webPath string) {
 			}
 			name, asset = "index.html", assets["index.html"]
 		}
-		data, etag := asset.data, asset.etag
-		if asset.compressed != nil {
-			c.Writer.Header().Add("Vary", "Accept-Encoding")
-			// Keep byte ranges in the identity representation; ServeContent handles
-			// Range, If-Range, conditional requests and HEAD consistently.
-			if c.Request.Header.Get("Range") == "" && acceptsFrontendGzip(c.Request.Header.Values("Accept-Encoding")) {
-				data = asset.compressed
-				etag = asset.compressedETag
+		data := asset.data
+		if data == nil {
+			var readErr error
+			data, readErr = fs.ReadFile(staticFS, name)
+			if readErr != nil {
+				c.Header("Cache-Control", "no-store")
+				c.Status(http.StatusNotFound)
+				return
+			}
+		}
+		etag := asset.etag
+		if asset.gzipEligible && c.Request.Header.Get("Range") == "" && acceptsFrontendGzip(c.Request.Header.Values("Accept-Encoding")) {
+			compressed, compressedETag := asset.compressedRepresentation(data)
+			if compressed != nil {
+				data = compressed
+				etag = compressedETag
+				c.Writer.Header().Add("Vary", "Accept-Encoding")
 				c.Header("Content-Encoding", "gzip")
 			}
 		}
@@ -272,15 +299,38 @@ func MountFrontend(r *gin.Engine, frontendFS fs.FS, webPath string) {
 	})
 }
 
-// buildFrontendAsset pre-computes content type, ETag and optional gzip body
-// (and its ETag) once at startup.
-func buildFrontendAsset(name string, data []byte) frontendAsset {
+// compressedRepresentation lazily builds and caches the gzip body for a
+// compressible asset (only .js/.css are candidates).
+func (a *frontendAsset) compressedRepresentation(raw []byte) ([]byte, string) {
+	a.gzipOnce.Do(func() {
+		if len(raw) < 1024 {
+			return
+		}
+		var buffer bytes.Buffer
+		writer := gzip.NewWriter(&buffer)
+		if _, err := writer.Write(raw); err != nil {
+			return
+		}
+		if err := writer.Close(); err != nil {
+			return
+		}
+		if buffer.Len() < len(raw) {
+			a.compressed = buffer.Bytes()
+			a.compressedETag = fmt.Sprintf(`"%x"`, sha256.Sum256(a.compressed))
+		}
+	})
+	return a.compressed, a.compressedETag
+}
+
+// buildFrontendAsset pre-computes content type, ETag and gzip eligibility.
+// gzip bodies are built on first use by compressedRepresentation.
+func buildFrontendAsset(name string, data []byte) *frontendAsset {
 	contentType := mime.TypeByExtension(path.Ext(name))
 	if contentType == "" {
 		contentType = http.DetectContentType(data)
 	}
-	asset := frontendAsset{
-		data:         data,
+	asset := &frontendAsset{
+		name:         name,
 		contentType:  contentType,
 		etag:         fmt.Sprintf(`"%x"`, sha256.Sum256(data)),
 		cacheControl: "no-cache",
@@ -288,19 +338,9 @@ func buildFrontendAsset(name string, data []byte) frontendAsset {
 	if hashedFrontendAsset.MatchString(name) {
 		asset.cacheControl = "public, max-age=31536000, immutable"
 	}
-	if len(data) >= 1024 && (strings.HasPrefix(contentType, "text/") || strings.Contains(contentType, "javascript") || strings.Contains(contentType, "json") || strings.Contains(contentType, "svg+xml")) {
-		var buffer bytes.Buffer
-		writer := gzip.NewWriter(&buffer)
-		if _, err := writer.Write(data); err != nil {
-			return asset
-		}
-		if err := writer.Close(); err != nil {
-			return asset
-		}
-		if buffer.Len() < len(data) {
-			asset.compressed = buffer.Bytes()
-			asset.compressedETag = fmt.Sprintf(`"%x"`, sha256.Sum256(asset.compressed))
-		}
+	ext := strings.ToLower(path.Ext(name))
+	if len(data) >= 1024 && (ext == ".js" || ext == ".css") {
+		asset.gzipEligible = true
 	}
 	return asset
 }

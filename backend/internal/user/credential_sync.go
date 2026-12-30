@@ -1,6 +1,7 @@
 package user
 
 import (
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"log"
 	"sync"
 	"time"
@@ -80,6 +81,7 @@ func (q *credentialSync) arm(delay time.Duration) {
 	}
 	var timer *time.Timer
 	timer = time.AfterFunc(delay, func() {
+		defer safego.Recover("user credential sync")
 		q.Lock()
 		if q.timer != timer {
 			q.Unlock()
@@ -90,7 +92,7 @@ func (q *credentialSync) arm(delay time.Duration) {
 		rev, apply := q.revision, q.apply
 		q.Unlock()
 
-		err := apply()
+		err := safego.Do("mihomo credential sync", apply)
 		q.Lock()
 		defer q.Unlock()
 		q.running = false

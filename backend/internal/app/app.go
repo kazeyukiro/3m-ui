@@ -1,14 +1,18 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,7 +25,9 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/mihomo"
 	dbconfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/router"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"github.com/kazeyukiro/3m-ui/backend/internal/security"
+	"github.com/kazeyukiro/3m-ui/backend/internal/system"
 	"gorm.io/gorm"
 )
 
@@ -44,6 +50,7 @@ func Run(frontendFS fs.FS) error {
 		log.Printf("[WARNING] encrypt legacy cluster api tokens: %v", err)
 	}
 	container := NewContainer(db, cfg)
+	defer container.Shutdown()
 
 	// The website-audit blocklist feature was removed (routing rules cover
 	// it); drop the inert settings row so stale data cannot linger.
@@ -119,6 +126,17 @@ func Run(frontendFS fs.FS) error {
 		}
 	}
 
+	// Background collectors/bots only start after the credential provider,
+	// cert store and initial core config are ready, so polling loops never
+	// observe partially initialized state.
+	container.Start()
+
+	system.SetRestartRequest(func() {
+		if proc, err := os.FindProcess(os.Getpid()); err == nil {
+			_ = proc.Signal(syscall.SIGTERM)
+		}
+	})
+
 	r := router.SetupRouterWithDeps(container.RouterDeps())
 	router.MountFrontend(r, frontendFS, config.NormalizeWebPath(cfg.Server.WebPath))
 	// WebPathHandler enforces the panel base path (e.g. /secret) before the
@@ -191,6 +209,7 @@ func serveWithSSL(handler http.Handler, s acme.Settings, cfg *config.Config, db 
 	if err != nil {
 		return fmt.Errorf("panel SSL: %w", err)
 	}
+	defer mgr.Close()
 	acme.LogHint(s)
 
 	tlsAddr := s.ListenTLS
@@ -267,6 +286,7 @@ func prepareChallengeListener(addr string, mgr *acme.Manager, h http.Handler) (n
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	ready := make(chan struct{})
 	go func() {
+		defer safego.Recover("panel challenge listener")
 		close(ready)
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("panel HTTP listener: %v", err)
@@ -363,11 +383,33 @@ func servePanel(panel *http.Server, ln net.Listener, db *gorm.DB, cfg *config.Co
 			defer sub.Close()
 		}
 	}
-	if panel.TLSConfig != nil {
-		// The manager already loaded the certificate (and completed its chain).
-		return panel.ServeTLS(ln, "", "")
+	serveErr := make(chan error, 1)
+	go func() {
+		defer safego.Recover("panel server")
+		if panel.TLSConfig != nil {
+			// The manager already loaded the certificate (and completed its chain).
+			serveErr <- panel.ServeTLS(ln, "", "")
+			return
+		}
+		serveErr <- panel.Serve(ln)
+	}()
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+	select {
+	case err := <-serveErr:
+		return err
+	case sig := <-sigCh:
+		log.Printf("[INFO] received %s; shutting down panel HTTP server", sig)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = panel.Shutdown(ctx)
+		err := <-serveErr
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
 	}
-	return panel.Serve(ln)
 }
 
 func startSubscriptionServer(db *gorm.DB, cfg *config.Config) (*http.Server, error) {
@@ -388,6 +430,7 @@ func startSubscriptionServer(db *gorm.DB, cfg *config.Config) (*http.Server, err
 	log.Printf("3m-ui subscription listener on %s (path %s)", ln.Addr(), config.SubscriptionBasePath(cfg))
 	srv := &http.Server{Addr: addr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
+		defer safego.Recover("subscription server")
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("subscription server stopped: %v", err)
 		}

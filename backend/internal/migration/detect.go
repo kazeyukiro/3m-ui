@@ -258,3 +258,18 @@ func openSnapshot(dbBytes []byte) (*sql.DB, func(), error) {
 	}
 	return db, func() { _ = db.Close(); cleanup() }, nil
 }
+
+// openSnapshotFile opens an already-extracted SQLite file read-only without
+// copying it into memory again.
+func openSnapshotFile(path string) (*sql.DB, func(), error) {
+	dsn := "file:" + filepath.ToSlash(path) + "?mode=ro"
+	db, err := sql.Open(database.SQLiteDriverName, dsn)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open snapshot: %w", err)
+	}
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, nil, fmt.Errorf("open snapshot: %w", err)
+	}
+	return db, func() { _ = db.Close() }, nil
+}

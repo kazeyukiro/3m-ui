@@ -254,16 +254,21 @@ func TestMaybeCleanupHistoryRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	old := models.TrafficRecord{ProxyUserID: user.ID, UploadBytes: 1, DownloadBytes: 1, CreatedAt: now.Add(-10 * 24 * time.Hour)}
+	old := models.TrafficRecord{ProxyUserID: user.ID, UploadBytes: 1, DownloadBytes: 1, CreatedAt: now.Add(-40 * 24 * time.Hour)}
 	recent := models.TrafficRecord{ProxyUserID: user.ID, UploadBytes: 2, DownloadBytes: 2, CreatedAt: now.Add(-time.Hour)}
 	for _, r := range []*models.TrafficRecord{&old, &recent} {
 		if err := db.Create(r).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	// No setting → keep everything.
-	if n, err := MaybeCleanupHistory(db); err != nil || n != 0 {
-		t.Fatalf("unexpected cleanup without setting: n=%d err=%v", n, err)
+	// No setting → default 30-day retention removes the 40-day-old row.
+	if n, err := MaybeCleanupHistory(db); err != nil || n != 1 {
+		t.Fatalf("default retention cleanup: n=%d err=%v", n, err)
+	}
+	// Re-seed the old row for the explicit-disable check below.
+	old = models.TrafficRecord{ProxyUserID: user.ID, UploadBytes: 1, DownloadBytes: 1, CreatedAt: now.Add(-40 * 24 * time.Hour)}
+	if err := db.Create(&old).Error; err != nil {
+		t.Fatal(err)
 	}
 	if err := db.Create(&models.PanelSetting{Key: RetentionSettingKey, Value: "0"}).Error; err != nil {
 		t.Fatal(err)
@@ -295,8 +300,8 @@ func TestMaybeCleanupHistoryRetention(t *testing.T) {
 	if err := db.Model(&models.PanelSetting{}).Where("key = ?", RetentionSettingKey).Update("value", "abc").Error; err != nil {
 		t.Fatal(err)
 	}
-	if got := RetentionDays(db); got != 0 {
-		t.Fatalf("invalid retention = %d, want 0", got)
+	if got := RetentionDays(db); got != DefaultRetentionDays {
+		t.Fatalf("invalid retention = %d, want %d", got, DefaultRetentionDays)
 	}
 	if err := db.Model(&models.PanelSetting{}).Where("key = ?", RetentionSettingKey).Update("value", "99999").Error; err != nil {
 		t.Fatal(err)

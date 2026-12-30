@@ -124,7 +124,7 @@ func (s *Service) BatchCreate(list []models.Listener) ([]models.Listener, error)
 		// GORM's default scope excludes soft-deleted rows, but the UNIQUE(name)
 		// index covers them. Use ensureUniqueName so soft-deleted rows with the
 		// same name are renamed out of the way before Create hits the index.
-		if err := s.ensureUniqueName(&list[i]); err != nil {
+		if err := ensureUniqueNameDB(tx, &list[i]); err != nil {
 			tx.Rollback()
 			return nil, err
 		}

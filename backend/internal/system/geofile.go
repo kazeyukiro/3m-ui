@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+// maxGeoFileBytes caps each downloaded GeoIP/GeoSite database so a rogue or
+// misbehaving mirror cannot fill the panel's disk.
+const maxGeoFileBytes = 512 << 20
+
 // Default GeoIP / GeoSite sources used by Mihomo (MetaCubeX).
 var defaultGeoFiles = []struct {
 	Name string
@@ -55,9 +59,13 @@ func downloadFile(client *http.Client, url, dest string) error {
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
-	if _, err := io.Copy(tmp, resp.Body); err != nil {
+	n, copyErr := io.Copy(tmp, io.LimitReader(resp.Body, maxGeoFileBytes+1))
+	if copyErr == nil && n > maxGeoFileBytes {
+		copyErr = fmt.Errorf("file exceeds %d byte limit", int64(maxGeoFileBytes))
+	}
+	if copyErr != nil {
 		_ = tmp.Close()
-		return err
+		return copyErr
 	}
 	if err := tmp.Close(); err != nil {
 		return err

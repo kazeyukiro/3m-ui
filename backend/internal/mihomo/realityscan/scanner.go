@@ -5,6 +5,7 @@ package realityscan
 import (
 	"context"
 	"errors"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"math/rand/v2"
 	"slices"
 	"sync"
@@ -98,6 +99,7 @@ func (s *Scanner) Scan(ctx context.Context) (*Response, error) {
 			go func(i int, host string) {
 				defer wg.Done()
 				defer func() { <-sem }()
+				defer safego.Recover("realityscan probe")
 				probeCtx, stop := context.WithTimeout(ctx, probeTimeout)
 				defer stop()
 				results[i] = s.probe(probeCtx, host)

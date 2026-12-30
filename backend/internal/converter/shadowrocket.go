@@ -85,7 +85,7 @@ func GenerateAccessTokenShadowrocketSubscription(db *gorm.DB, token models.Acces
 	if !listener.Enabled {
 		return nil, fmt.Errorf("listener is disabled")
 	}
-	host := ResolveListenerServer(config.GlobalConfig, req, listener)
+	host := ResolveListenerServer(config.Current(), req, listener)
 	credentials := []user.Credential{}
 	if byListener, err := user.NewService(db).ActiveCredentialsByListener(); err == nil {
 		credentials = byListener[listener.ID]

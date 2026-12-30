@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"io"
 	"net"
 	"net/http"
@@ -309,12 +310,17 @@ func runClientCheck(ctx context.Context, binary string, proxies, groups []map[st
 	processCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	cmd := exec.CommandContext(processCtx, binary, "-d", dir, "-f", path)
+	cmd.Env = childProcessEnv()
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	if err := cmd.Start(); err != nil {
 		return
 	}
 	done := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(done) }()
+	go func() {
+		defer safego.Recover("mihomo connection-check wait")
+		_ = cmd.Wait()
+		close(done)
+	}()
 	defer func() { stop(); <-done }()
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
@@ -387,6 +393,7 @@ func testProxyTargets(ctx context.Context, client *http.Client, targets []string
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
+			defer safego.Recover("mihomo connection-check target")
 			requestCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
 			defer cancel()
 			query := url.Values{"url": {target}, "timeout": {"5000"}, "expected": {"204"}}

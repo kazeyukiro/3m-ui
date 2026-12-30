@@ -128,9 +128,9 @@ func TestConnectionClientExportRejectsInactiveBinding(t *testing.T) {
 func TestConnectionClientExportUsesAccessEndpoint(t *testing.T) {
 	db := checkTestDB(t)
 	svc := NewService(db, "", nil)
-	previous := config.GlobalConfig
-	config.GlobalConfig = nil
-	t.Cleanup(func() { config.GlobalConfig = previous })
+	previous := config.Current()
+	config.SetGlobalConfig(nil)
+	t.Cleanup(func() { config.SetGlobalConfig(previous) })
 	l := models.Listener{Name: "test", Protocol: "vless", Port: "12345", BindAddress: "127.0.0.1", Enabled: true,
 		Config: `{"users":[{"username":"test","uuid":"6f2294b8-a47c-4c73-9bea-7aa4ebca6c50"}]}`}
 	if _, err := svc.connectionClientYAML(l); err == nil {

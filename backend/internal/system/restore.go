@@ -171,23 +171,6 @@ func queueRestore(paths BackupPaths, r io.Reader) (RestoreResult, error) {
 	if dbPath == "" {
 		return result, errors.New("database path is empty")
 	}
-	raw, err := io.ReadAll(io.LimitReader(r, maxRestoreDatabaseBytes+1))
-	if err != nil {
-		return result, err
-	}
-	if len(raw) > maxRestoreDatabaseBytes {
-		return result, fmt.Errorf("%w: upload exceeds 128 MiB", errInvalidBackup)
-	}
-	var cfg []byte
-	if bytes.HasPrefix(raw, []byte("PK\x03\x04")) {
-		raw, cfg, err = extractDBFromZip(raw)
-		if err != nil {
-			return result, fmt.Errorf("%w: extract from zip: %w", errInvalidBackup, err)
-		}
-	}
-	if !bytes.HasPrefix(raw, []byte("SQLite format 3\x00")) {
-		return result, fmt.Errorf("%w: not a valid SQLite database", errInvalidBackup)
-	}
 	dir := filepath.Dir(dbPath)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return result, err
@@ -197,14 +180,67 @@ func queueRestore(paths BackupPaths, r io.Reader) (RestoreResult, error) {
 		return result, err
 	}
 	defer os.RemoveAll(tmp)
-	candidate := filepath.Join(tmp, "candidate.db")
-	if err := publishFile(candidate, raw); err != nil {
+
+	// Stream the upload into a temp file on the database filesystem (avoiding
+	// /tmp tmpfs and keeping the whole archive out of the Go heap).
+	uploadPath := filepath.Join(tmp, "upload")
+	upload, err := os.OpenFile(uploadPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
 		return result, err
 	}
+	written, copyErr := io.Copy(upload, io.LimitReader(r, maxRestoreDatabaseBytes+1))
+	if syncErr := upload.Sync(); copyErr == nil {
+		copyErr = syncErr
+	}
+	if closeErr := upload.Close(); copyErr == nil {
+		copyErr = closeErr
+	}
+	if copyErr != nil {
+		return result, copyErr
+	}
+	if written > maxRestoreDatabaseBytes {
+		return result, fmt.Errorf("%w: upload exceeds 128 MiB", errInvalidBackup)
+	}
+	if written == 0 {
+		return result, fmt.Errorf("%w: upload is empty", errInvalidBackup)
+	}
+
+	candidate := filepath.Join(tmp, "candidate.db")
+	cfgPath := filepath.Join(tmp, "candidate.yaml")
+	hasCfg := false
+	head := make([]byte, 4)
+	hf, err := os.Open(uploadPath)
+	if err != nil {
+		return result, err
+	}
+	_, _ = io.ReadFull(hf, head)
+	_ = hf.Close()
+
+	if head[0] == 'P' && head[1] == 'K' && head[2] == 0x03 && head[3] == 0x04 {
+		hasCfg, err = extractRestoreZip(uploadPath, candidate, cfgPath)
+		if err != nil {
+			return result, fmt.Errorf("%w: extract from zip: %w", errInvalidBackup, err)
+		}
+	} else {
+		if err := os.Rename(uploadPath, candidate); err != nil {
+			return result, err
+		}
+		if !fileHasSQLiteMagic(candidate) {
+			return result, fmt.Errorf("%w: not a valid SQLite database", errInvalidBackup)
+		}
+	}
+
 	if err := ValidateRestoreDB(candidate); err != nil {
 		return result, fmt.Errorf("%w: %w", errInvalidBackup, err)
 	}
-	if cfg != nil {
+	if hasCfg {
+		cfg, readErr := os.ReadFile(cfgPath)
+		if readErr != nil {
+			return result, readErr
+		}
+		if int64(len(cfg)) > maxMihomoConfigBytes {
+			return result, fmt.Errorf("%w: mihomo config too large", errInvalidBackup)
+		}
 		if err := checkMihomoConfig(cfg, paths.MihomoConfig); err != nil {
 			return result, err
 		}
@@ -212,9 +248,6 @@ func queueRestore(paths BackupPaths, r io.Reader) (RestoreResult, error) {
 			result.MihomoSkipped = true
 		} else {
 			result.MihomoConfigPath = paths.MihomoConfig
-			if err := publishFile(filepath.Join(tmp, "candidate.yaml"), cfg); err != nil {
-				return result, err
-			}
 		}
 	}
 	if err := writeJSON(filepath.Join(tmp, "request.json"), result); err != nil {

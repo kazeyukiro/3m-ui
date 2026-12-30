@@ -141,7 +141,7 @@ func (s *Service) Create(in Input, req *http.Request) (*Result, error) {
 // buildLinks mirrors the Share page formats so a beginner can pick the client
 // they actually use instead of guessing what "subscription" means.
 func (s *Service) buildLinks(req *http.Request, token string) map[string]string {
-	cfg := config.GlobalConfig
+	cfg := config.Current()
 	targets := []string{"mihomo", "clash", "singbox", "v2ray", "loon", "surge", "quanx", "shadowrocket"}
 	links := make(map[string]string, len(targets))
 	for _, target := range targets {

@@ -9,6 +9,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"gopkg.in/yaml.v3"
 )
@@ -58,18 +59,41 @@ type MihomoConfig struct {
 	Config string `yaml:"config"`
 }
 
-// GlobalConfig is the package-level handle to the loaded configuration.
-//
-// THREAD-SAFETY (R2-1.3): GlobalConfig is mutated without a lock by
-// LoadConfig (which assigns it once at startup) and read by callers such as
-// the Telegram bot's buildSubURL helper. In practice this is low-risk because
-// the only writer is the single startup path and the only readers fire later
-// (after Run begins serving). It is NOT safe to mutate GlobalConfig from
-// concurrent goroutines — admin-API-driven config reloads must either swap the
-// pointer atomically (sync/atomic.Pointer[Config]) or take a mutex before doing
-// so. That hardening is tracked as a separate change; this comment documents
-// the current contract so it is not silently relied upon as a hot path.
-var GlobalConfig *Config
+// globalConfig holds the active configuration snapshot. Writers publish a
+// brand-new *Config via atomic swap (copy-on-write) and readers obtain the
+// current immutable snapshot through Current(), eliminating data races on
+// live config updates.
+var globalConfig atomic.Pointer[Config]
+
+// Current returns the active configuration snapshot, or nil before load.
+func Current() *Config {
+	return globalConfig.Load()
+}
+
+// SetGlobalConfig atomically publishes cfg as the active configuration.
+func SetGlobalConfig(cfg *Config) {
+	globalConfig.Store(cfg)
+}
+
+// UpdateGlobalServer publishes a copy-on-write snapshot with updated server
+// bind fields. Existing readers keep their previous immutable snapshot.
+func UpdateGlobalServer(port int, listen string, publicURL string, setPublic bool) {
+	for {
+		old := globalConfig.Load()
+		if old == nil {
+			return
+		}
+		cp := *old
+		cp.Server.Port = port
+		cp.Server.Listen = listen
+		if setPublic {
+			cp.Server.PublicURL = publicURL
+		}
+		if globalConfig.CompareAndSwap(old, &cp) {
+			return
+		}
+	}
+}
 
 func IsMihomoListenerProtocol(protocol string) bool {
 	switch protocol {
@@ -97,7 +121,7 @@ func LoadConfig(path string) (*Config, error) {
 		return nil, err
 	}
 
-	GlobalConfig = &cfg
+	SetGlobalConfig(&cfg)
 	return &cfg, nil
 }
 

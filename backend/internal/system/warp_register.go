@@ -141,7 +141,7 @@ func RegisterWARP() (*WARPRegisterResult, error) {
 		return nil, fmt.Errorf("warp register request: %w", err)
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("warp register HTTP %d: %s", resp.StatusCode, truncate(string(raw), 200))
 	}

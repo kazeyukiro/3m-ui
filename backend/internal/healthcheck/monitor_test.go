@@ -271,11 +271,19 @@ func TestRestartErrorDoesNotCrashLoop(t *testing.T) {
 	if m.Status().TotalRestarts != 0 {
 		t.Fatalf("failed restart must not increment total: %d", m.Status().TotalRestarts)
 	}
-	// A failed restart must not set a cooldown window; the next tick retries.
+	// A failed restart records the attempt and respects cooldown so a broken
+	// core is not hammered every probe interval.
 	core.restartFn = nil
 	m.tick()
+	if core.restartCount() != 1 {
+		t.Fatalf("failed restart should be cooled down, got %d restarts", core.restartCount())
+	}
+	m.mu.Lock()
+	m.lastRestart = time.Now().Add(-2 * time.Hour)
+	m.mu.Unlock()
+	m.tick()
 	if core.restartCount() != 2 {
-		t.Fatalf("expected retry after failed restart, got %d restarts", core.restartCount())
+		t.Fatalf("expected retry after cooldown, got %d restarts", core.restartCount())
 	}
 }
 

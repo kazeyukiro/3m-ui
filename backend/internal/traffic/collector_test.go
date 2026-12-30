@@ -247,12 +247,12 @@ func TestCollectorNextSampleInterval(t *testing.T) {
 	}
 	c.lastTrafficAt = time.Now()
 	c.lastConnections = make([]ConnectionView, 500)
-	if got := c.NextSampleInterval(); got != 100*time.Millisecond {
-		t.Fatalf("500-connection interval = %v, want 100ms", got)
+	if got := c.NextSampleInterval(); got != mediumSampleInterval {
+		t.Fatalf("500-connection interval = %v, want %v", got, mediumSampleInterval)
 	}
 	c.lastConnections = make([]ConnectionView, 2000)
-	if got := c.NextSampleInterval(); got != 250*time.Millisecond {
-		t.Fatalf("2000-connection interval = %v, want 250ms", got)
+	if got := c.NextSampleInterval(); got != idleSampleInterval {
+		t.Fatalf("2000-connection interval = %v, want %v", got, idleSampleInterval)
 	}
 	if got := (*Collector)(nil).NextSampleInterval(); got != idleSampleInterval {
 		t.Fatalf("nil collector interval = %v, want %v", got, idleSampleInterval)

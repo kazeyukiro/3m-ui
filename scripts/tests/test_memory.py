@@ -11,11 +11,11 @@ class MemoryTuning(unittest.TestCase):
         start = script.index("compute_mem_tuning() {")
         function = script[start:script.index("\n}", start) + 2]
         cases = [
-            ("", "", "96MiB 50 144M"),
-            ("80MiB", "", "80MiB 50 120M"),
-            ("", "75", "96MiB 75 144M"),
-            ("80MiB", "75", "80MiB 75 120M"),
-            ("off", "", "off 50 infinity"),
+            ("", "", "96MiB 50 144M 217M"),
+            ("80MiB", "", "80MiB 50 120M 217M"),
+            ("", "75", "96MiB 75 144M 217M"),
+            ("80MiB", "75", "80MiB 75 120M 217M"),
+            ("off", "", "off 50 infinity infinity"),
         ]
         for limit, gc, expected in cases:
             with self.subTest(limit=limit, gc=gc):
@@ -25,6 +25,6 @@ class MemoryTuning(unittest.TestCase):
                 if gc:
                     env["THREE_M_UI_GOGC"] = gc
                 command = "set -eu\nawk() { echo 262144; }\nsay() { :; }\n" + function
-                command += '\ncompute_mem_tuning\necho "$PANEL_GOMEMLIMIT $PANEL_GOGC $PANEL_MEMORYMAX"'
+                command += '\ncompute_mem_tuning\necho "$PANEL_GOMEMLIMIT $PANEL_GOGC $PANEL_MEMORYHIGH $PANEL_MEMORYMAX"'
                 result = subprocess.check_output(["sh", "-c", command], env=env, text=True)
                 self.assertEqual(result.strip(), expected)

@@ -241,3 +241,85 @@ func saveBackup(paths BackupPaths, prefix string) (string, error) {
 	}
 	return name, syncDir(dir)
 }
+
+// maxMihomoConfigBytes bounds the mihomo-config.yaml entry during restore;
+// real configs are far smaller, and this prevents a zip bomb from expanding
+// the config entry to hundreds of megabytes on disk.
+const maxMihomoConfigBytes = 16 << 20
+
+const sqliteFileMagic = "SQLite format 3\x00"
+
+func fileHasSQLiteMagic(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	buf := make([]byte, len(sqliteFileMagic))
+	if _, err := io.ReadFull(f, buf); err != nil {
+		return false
+	}
+	return string(buf) == sqliteFileMagic
+}
+
+// streamZipEntryToFile copies one zip entry to dst with a hard extraction cap.
+func streamZipEntryToFile(f *zip.File, dst string, limit int64) error {
+	if f.UncompressedSize64 > uint64(limit) {
+		return fmt.Errorf("%s is too large (%d bytes, limit %d)", f.Name, f.UncompressedSize64, limit)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	n, copyErr := io.Copy(out, io.LimitReader(rc, limit+1))
+	if copyErr == nil && n > limit {
+		copyErr = fmt.Errorf("%s exceeds the %d-byte extraction limit", f.Name, limit)
+	}
+	if copyErr == nil {
+		copyErr = out.Sync()
+	}
+	if closeErr := out.Close(); copyErr == nil {
+		copyErr = closeErr
+	}
+	if copyErr != nil {
+		_ = os.Remove(dst)
+	}
+	return copyErr
+}
+
+// extractRestoreZip streams 3m-ui.db and mihomo-config.yaml out of a backup zip
+// onto disk without loading either entry into memory.
+func extractRestoreZip(zipPath, dbDest, cfgDest string) (bool, error) {
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return false, fmt.Errorf("open zip: %w", err)
+	}
+	defer zr.Close()
+	var dbFile, cfgFile *zip.File
+	for _, f := range zr.File {
+		switch f.Name {
+		case "3m-ui.db":
+			dbFile = f
+		case "mihomo-config.yaml":
+			cfgFile = f
+		}
+	}
+	if dbFile == nil {
+		return false, fmt.Errorf("zip does not contain 3m-ui.db")
+	}
+	if err := streamZipEntryToFile(dbFile, dbDest, maxRestoreEntryBytes); err != nil {
+		return false, fmt.Errorf("read %s in zip: %w", dbFile.Name, err)
+	}
+	if cfgFile == nil {
+		return false, nil
+	}
+	if err := streamZipEntryToFile(cfgFile, cfgDest, maxMihomoConfigBytes); err != nil {
+		return false, fmt.Errorf("read %s in zip: %w", cfgFile.Name, err)
+	}
+	return true, nil
+}

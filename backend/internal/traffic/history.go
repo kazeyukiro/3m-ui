@@ -13,8 +13,13 @@ import (
 )
 
 // RetentionSettingKey stores the traffic history retention policy (days) in
-// PanelSetting. 0 (or a missing/invalid value) disables automatic cleanup.
+// PanelSetting. A missing or invalid value uses DefaultRetentionDays; an
+// explicit 0 disables automatic cleanup.
 const RetentionSettingKey = "traffic_retention_days"
+
+// DefaultRetentionDays bounds traffic_records growth on fresh installs that
+// have never configured a retention policy.
+const DefaultRetentionDays = 30
 
 // maxHistoryPoints bounds the number of returned buckets so a crafted
 // interval/range pair cannot ask for an unbounded response.
@@ -173,14 +178,21 @@ func QueryHistory(db *gorm.DB, userID uint, p HistoryParams) (HistoryResponse, e
 		Down   int64
 	}
 	var rows []bucketRow
-	err = db.Raw(`SELECT (CAST(unixepoch(`+normalizedCreatedAtSQL+`) AS INTEGER) / ?) * ? AS bucket,
+	// Rows written before the created_at_unix migration (or by legacy tools)
+	// have unix=0; fall back to parsing created_at only for those rows so the
+	// normal path stays index-friendly.
+	err = db.Raw(`SELECT (CASE WHEN created_at_unix > 0 THEN created_at_unix
+			ELSE CAST(unixepoch(`+normalizedCreatedAtSQL+`) AS INTEGER) END / ?) * ? AS bucket,
 		COALESCE(SUM(upload_bytes), 0) AS up,
 		COALESCE(SUM(download_bytes), 0) AS down
 		FROM traffic_records
 		WHERE proxy_user_id = ? AND deleted_at IS NULL
-			AND unixepoch(`+normalizedCreatedAtSQL+`) >= ? AND unixepoch(`+normalizedCreatedAtSQL+`) <= ?
+			AND (
+				(created_at_unix >= ? AND created_at_unix <= ?)
+				OR (created_at_unix = 0 AND unixepoch(`+normalizedCreatedAtSQL+`) >= ? AND unixepoch(`+normalizedCreatedAtSQL+`) <= ?)
+			)
 		GROUP BY bucket ORDER BY bucket`,
-		intervalSec, intervalSec, userID, from.Unix(), now.Unix()).Scan(&rows).Error
+		intervalSec, intervalSec, userID, from.Unix(), now.Unix(), from.Unix(), now.Unix()).Scan(&rows).Error
 	if err != nil {
 		return HistoryResponse{}, err
 	}
@@ -237,10 +249,7 @@ func CleanupHistory(db *gorm.DB, f CleanupFilter) (int64, error) {
 			q = q.Where("proxy_user_id = ?", *f.UserID)
 		}
 		if f.Before != nil {
-			// created_at text differs between SQLite drivers (Go time.String()
-			// vs RFC3339); normalize before converting to an epoch so the
-			// timezone offset is honored and the comparison is correct.
-			q = q.Where("unixepoch("+normalizedCreatedAtSQL+") < ?", f.Before.Unix())
+			q = q.Where("created_at_unix < ? OR (created_at_unix = 0 AND unixepoch("+normalizedCreatedAtSQL+") < ?)", f.Before.Unix(), f.Before.Unix())
 		}
 		var ids []uint
 		if err := q.Limit(batch).Find(&ids).Error; err != nil {
@@ -261,19 +270,24 @@ func CleanupHistory(db *gorm.DB, f CleanupFilter) (int64, error) {
 	return total, nil
 }
 
-// RetentionDays returns the configured retention policy in days (0 = keep
-// forever). Invalid stored values fall back to 0 and the cap is 3650 days.
+// RetentionDays returns the configured retention policy in days. A missing
+// row or an invalid/negative value falls back to DefaultRetentionDays (30);
+// an explicit "0" disables automatic cleanup. The cap is 3650 days.
 func RetentionDays(db *gorm.DB) int {
 	if db == nil {
-		return 0
+		return DefaultRetentionDays
 	}
 	var row models.PanelSetting
 	if err := db.Where("key = ?", RetentionSettingKey).First(&row).Error; err != nil {
-		return 0
+		return DefaultRetentionDays
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(row.Value))
-	if err != nil || n <= 0 {
-		return 0
+	raw := strings.TrimSpace(row.Value)
+	if raw == "" {
+		return DefaultRetentionDays
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		return DefaultRetentionDays
 	}
 	if n > 3650 {
 		n = 3650

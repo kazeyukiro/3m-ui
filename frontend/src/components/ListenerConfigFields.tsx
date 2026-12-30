@@ -175,11 +175,18 @@ function asStringList(v: any): string[] {
 }
 
 /** Parse stored config JSON into form field values. */
+function isPlainConfigObject(v: unknown): v is Record<string, any> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
 export function configToFormValues(raw: string | undefined | null): Record<string, any> {
   let cfg: Record<string, any> = {};
   if (raw) {
     try {
-      cfg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (isPlainConfigObject(parsed)) {
+        cfg = parsed;
+      }
     } catch {
       cfg = {};
     }

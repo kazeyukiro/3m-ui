@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"io"
 	"log"
 	"log/slog"
@@ -200,7 +201,7 @@ func (iss *ipIssuer) startTempChallengeListeners() (cleanup func()) {
 			})),
 			ReadHeaderTimeout: 5 * time.Second,
 		}
-		go func() { _ = srv.Serve(ln80) }()
+		safego.Go("acme temp http-01 server", func() { _ = srv.Serve(ln80) })
 		log.Printf("panel SSL: temp ACME HTTP-01 listening on :80")
 	}
 
@@ -220,20 +221,20 @@ func (iss *ipIssuer) startTempChallengeListeners() (cleanup func()) {
 				return c, nil
 			},
 		}
-		go func() {
+		safego.Go("acme temp tls-alpn-01 server", func() {
 			for {
 				conn, err := ln443.Accept()
 				if err != nil {
 					return
 				}
-				go func(c net.Conn) {
-					defer c.Close()
-					tlsConn := tls.Server(c, tlsCfg)
+				safego.Go("acme temp tls-alpn-01 conn", func() {
+					defer conn.Close()
+					tlsConn := tls.Server(conn, tlsCfg)
 					_ = tlsConn.Handshake()
 					_ = tlsConn.Close()
-				}(conn)
+				})
 			}
-		}()
+		})
 		log.Printf("panel SSL: temp ACME TLS-ALPN-01 listening on :443")
 	}
 	return cleanup
@@ -393,6 +394,7 @@ func (iss *ipIssuer) loadOrCreateAccountKey() (crypto.Signer, error) {
 }
 
 func (iss *ipIssuer) renewLoop() {
+	defer safego.Recover("ip renew loop")
 	t := time.NewTicker(ipRenewTick)
 	defer t.Stop()
 	for {
@@ -400,7 +402,10 @@ func (iss *ipIssuer) renewLoop() {
 		case <-iss.stop:
 			return
 		case <-t.C:
-			iss.maybeRenew()
+			_ = safego.Do("acme renew tick", func() error {
+				iss.maybeRenew()
+				return nil
+			})
 		}
 	}
 }

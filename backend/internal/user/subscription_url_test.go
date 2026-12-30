@@ -24,11 +24,12 @@ func TestGetSubscriptionHonoursPublicURLAndSubPath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	prev := config.GlobalConfig
-	config.GlobalConfig = &config.Config{}
-	config.GlobalConfig.Server.PublicURL = "https://sub.example.com"
-	config.GlobalConfig.Server.SubPath = "/s"
-	defer func() { config.GlobalConfig = prev }()
+	prev := config.Current()
+	cfg := &config.Config{}
+	cfg.Server.PublicURL = "https://sub.example.com"
+	cfg.Server.SubPath = "/s"
+	config.SetGlobalConfig(cfg)
+	defer func() { config.SetGlobalConfig(prev) }()
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

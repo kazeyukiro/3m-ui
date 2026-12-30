@@ -189,14 +189,17 @@ func (s *Service) applyConfigLocked(content string) error {
 			return err
 		}
 	}
-	wasRunning := s.pm != nil && s.pm.IsRunning()
-	hadCore := wasRunning
+	wasRunning := s.pm != nil && (s.pm.IsRunning() || len(s.pm.findExistingProcesses()) > 0)
+	hadCoreBefore := wasRunning
 	undo := func(cause error, activated bool) error {
 		// The rollback commits `old` back to disk (or leaves it there). Align
 		// the controller secret with that file before any restart so the panel
 		// API never starts returning 401 against the restored core.
 		dbconfig.SyncControllerSecretFromConfig(old)
-		if activated && (!wasRunning || readErr != nil) && !hadCore {
+		// If no core existed before this apply, any core running now was
+		// started by this failed attempt and must be stopped. Do not mistake
+		// it for a pre-existing core that should be restarted with old config.
+		if activated && !hadCoreBefore && s.pm.IsRunning() {
 			cause = errors.Join(cause, s.pm.Stop())
 		}
 		if previous != "" {
@@ -208,7 +211,7 @@ func (s *Service) applyConfigLocked(content string) error {
 		} else if readErr != nil {
 			cause = errors.Join(cause, os.Remove(s.cm.configPath))
 		}
-		if activated && hadCore && readErr == nil {
+		if activated && hadCoreBefore && readErr == nil {
 			if err := s.startAndCheckListeners(old, true); err != nil {
 				return errors.Join(cause, fmt.Errorf("restart previous configuration: %w", err))
 			}
@@ -221,10 +224,6 @@ func (s *Service) applyConfigLocked(content string) error {
 		}
 		// An identical file may have been saved without starting the core.
 		if err := s.startAndCheckListeners(content, wasRunning); err != nil {
-			// Start() may have adopted a surviving core even though no core
-			// was running before this apply; roll back to a live core instead
-			// of leaving the panel started without one.
-			hadCore = hadCore || s.pm.IsRunning()
 			return undo(fmt.Errorf("apply Mihomo configuration: %w", err), true)
 		}
 	}

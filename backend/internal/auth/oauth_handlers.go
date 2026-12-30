@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
+	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"github.com/kazeyukiro/3m-ui/backend/internal/telegram"
 )
 
@@ -171,13 +172,13 @@ func (h *Handler) GithubOAuthCallback(c *gin.Context) {
 	result, err := loginOrLinkGithubUser(h.db, h.secret, gh, s.AllowedLogins)
 	if err != nil {
 		clientID := clientIdentifier(c)
-		go telegram.NotifyLoginFailed(h.db, "github:"+gh.Login, clientID)
+		safego.Go("telegram login-failed notify", func() { telegram.NotifyLoginFailed(h.db, "github:"+gh.Login, clientID) })
 		fail(err.Error())
 		return
 	}
 	clientID := clientIdentifier(c)
 	resetLoginLimit(clientID)
-	go telegram.NotifyLogin(h.db, result.Username+" (github:"+gh.Login+")", clientID)
+	safego.Go("telegram login notify", func() { telegram.NotifyLogin(h.db, result.Username+" (github:"+gh.Login+")", clientID) })
 
 	exchangeCode, err := newOAuthExchange(result.Token, result.Username, result.MustChangePassword)
 	if err != nil {

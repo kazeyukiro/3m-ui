@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
+	"sync/atomic"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"gorm.io/driver/sqlite"
@@ -15,6 +15,16 @@ import (
 )
 
 var GlobalDB *gorm.DB
+
+// attributionGeneration is bumped whenever a table that the traffic collector
+// caches (proxy user identities, listeners, listener-user bindings) changes.
+// The collector reloads its attribution maps only when this generation moves,
+// replacing per-tick full table scans with a single atomic load.
+var attributionGeneration atomic.Uint64
+
+func AttributionGeneration() uint64 {
+	return attributionGeneration.Load()
+}
 
 func InitDB(dbPath string) (result *gorm.DB, initErr error) {
 	dir := filepath.Dir(dbPath)
@@ -25,14 +35,7 @@ func InitDB(dbPath string) (result *gorm.DB, initErr error) {
 	// tokens. Do not leave it readable by other local users.
 	_ = os.Chmod(dir, 0700)
 
-	dsn := dbPath
-	if dsn != "" && dsn != ":memory:" {
-		if strings.Contains(dsn, "?") {
-			dsn += "&_busy_timeout=8000"
-		} else {
-			dsn += "?_busy_timeout=8000"
-		}
-	}
+	dsn := sqliteDSN(dbPath)
 	db, err := gorm.Open(sqlite.New(sqlite.Config{DriverName: SQLiteDriverName, DSN: dsn}), &gorm.Config{
 		// Info logs every ErrRecordNotFound (e.g. optional panel_settings keys).
 		// Warn keeps real SQL failures without flooding journald every tick.
@@ -52,7 +55,12 @@ func InitDB(dbPath string) (result *gorm.DB, initErr error) {
 		sqlDB.SetMaxOpenConns(1)
 		sqlDB.SetMaxIdleConns(1)
 		_, _ = sqlDB.Exec("PRAGMA busy_timeout = 8000")
+		// Best-effort conversion of existing databases to WAL. The DSN already
+		// requests it for every connection; this also upgrades legacy files.
+		_, _ = sqlDB.Exec("PRAGMA journal_mode = WAL")
+		_, _ = sqlDB.Exec("PRAGMA synchronous = NORMAL")
 	}
+	registerAttributionCallbacks(db)
 	// Best-effort: file may not exist yet on brand-new installs until first write.
 	if _, statErr := os.Stat(dbPath); statErr == nil {
 		_ = os.Chmod(dbPath, 0600)
@@ -86,6 +94,9 @@ func InitDB(dbPath string) (result *gorm.DB, initErr error) {
 
 	if err := estimateLegacyNodeUsage(db); err != nil {
 		return nil, fmt.Errorf("migrate per-node billing: %w", err)
+	}
+	if err := backfillTrafficRecordUnix(db); err != nil {
+		return nil, fmt.Errorf("backfill traffic record timestamps: %w", err)
 	}
 
 	GlobalDB = db
@@ -185,4 +196,40 @@ func estimateLegacyNodeUsage(db *gorm.DB) error {
 			billed_download = CAST(download_bytes * ` + multiplier + ` + 0.5 AS INTEGER),
 			billed_estimated = (upload_bytes <> 0 OR download_bytes <> 0)
 		WHERE billed_upload IS NULL OR billed_download IS NULL`).Error
+}
+
+// registerAttributionCallbacks invalidates the traffic collector's cached
+// user/listener attribution maps whenever those tables change.
+func registerAttributionCallbacks(db *gorm.DB) {
+	bump := func(tx *gorm.DB) {
+		if tx == nil || tx.Statement == nil {
+			return
+		}
+		switch tx.Statement.Table {
+		case "proxy_users", "listeners", "listener_users":
+			attributionGeneration.Add(1)
+		}
+	}
+	_ = db.Callback().Create().After("gorm:create").Register("3mui:attribution_after_create", bump)
+	_ = db.Callback().Update().After("gorm:update").Register("3mui:attribution_after_update", bump)
+	_ = db.Callback().Delete().After("gorm:delete").Register("3mui:attribution_after_delete", bump)
+}
+
+// backfillTrafficRecordUnix populates the indexed created_at_unix column for
+// rows written before it existed. The normalization handles both Go
+// time.String() text (modernc driver) and RFC3339-style timestamps.
+func backfillTrafficRecordUnix(db *gorm.DB) error {
+	if !db.Migrator().HasColumn(&models.TrafficRecord{}, "created_at_unix") {
+		return nil
+	}
+	const normalized = `CASE
+		WHEN instr(substr(created_at, 20), ' ') > 0 THEN
+			substr(created_at, 1, 18 + instr(substr(created_at, 20), ' ')) ||
+			substr(created_at, 20 + instr(substr(created_at, 20), ' '), 3) || ':' ||
+			substr(created_at, 23 + instr(substr(created_at, 20), ' '), 2)
+		ELSE created_at
+	END`
+	return db.Exec(`UPDATE traffic_records
+		SET created_at_unix = CAST(unixepoch(` + normalized + `) AS INTEGER)
+		WHERE created_at_unix IS NULL OR created_at_unix = 0`).Error
 }

@@ -38,7 +38,7 @@ type Settings struct {
 
 func DefaultSettings() Settings {
 	cacheDir := "/var/lib/3m-ui/acme"
-	if cfg := config.GlobalConfig; cfg != nil && cfg.Database.Path != "" {
+	if cfg := config.Current(); cfg != nil && cfg.Database.Path != "" {
 		cacheDir = filepath.Join(filepath.Dir(cfg.Database.Path), "acme")
 	}
 	return Settings{
@@ -387,6 +387,28 @@ func (m *Manager) Settings() Settings {
 	return m.settings
 }
 
+// Close stops all background renewal loops owned by the manager. Called when
+// panel startup falls back to plain HTTP so issuers do not keep running.
+func (m *Manager) Close() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.domainHTTP != nil {
+		m.domainHTTP.Close()
+		m.domainHTTP = nil
+	}
+	if m.ipIssuer != nil {
+		m.ipIssuer.close()
+		m.ipIssuer = nil
+	}
+	if m.dnsIssuer != nil {
+		m.dnsIssuer.Close()
+		m.dnsIssuer = nil
+	}
+}
+
 func (m *Manager) Update(s Settings) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -423,7 +445,7 @@ func Status(db *gorm.DB) map[string]interface{} {
 	rt := GetRuntime()
 	publicURL, webPath := PublicURLAndWebPath()
 	var panelPort int
-	if cfg := config.GlobalConfig; cfg != nil {
+	if cfg := config.Current(); cfg != nil {
 		panelPort = cfg.Server.Port
 	}
 	// Prefer the runtime result (the chain this process actually served) over a
