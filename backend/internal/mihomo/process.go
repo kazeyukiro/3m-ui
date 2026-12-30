@@ -379,14 +379,12 @@ func (pm *ProcessManager) findExistingProcesses() []int {
 			continue
 		}
 
-		exe, err := filepath.EvalSymlinks(
-			filepath.Join(base, "exe"),
-		)
-		if err != nil {
-			continue
-		}
-
-		if exe != binary {
+		// A core update or an in-place binary replace leaves the still-running
+		// process with /proc/<pid>/exe pointing at "path (deleted)". EvalSymlinks
+		// fails on that link, and skipping the PID makes the next panel start
+		// launch a second core. The new core then cannot bind the listener ports
+		// the orphan still holds.
+		if !pm.exeMatchesManagedCore(pid, binary) {
 			continue
 		}
 
@@ -861,17 +859,54 @@ func (pm *ProcessManager) Stop() error {
 }
 
 // matchesMihomoExe guards external/adopted PIDs against PID reuse: the process
-// executable must still resolve to the configured Mihomo binary.
+// executable must still belong to this panel's Mihomo binary, including a core
+// whose on-disk binary was replaced while the process kept running.
 func (pm *ProcessManager) matchesMihomoExe(pid int) bool {
 	binary, err := filepath.EvalSymlinks(pm.BinaryPath())
 	if err != nil {
 		return false
 	}
-	exe, err := filepath.EvalSymlinks(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
+	return pm.exeMatchesManagedCore(pid, binary)
+}
+
+// procExePath returns the executable path of pid. Linux appends " (deleted)"
+// when the inode was unlinked or replaced; that suffix is not part of the path.
+func procExePath(pid int) (string, bool) {
+	raw, err := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
 	if err != nil {
+		return "", false
+	}
+	raw = strings.TrimSuffix(raw, " (deleted)")
+	if raw == "" {
+		return "", false
+	}
+	if resolved, err := filepath.EvalSymlinks(raw); err == nil {
+		return resolved, true
+	}
+	return filepath.Clean(raw), true
+}
+
+// exeMatchesManagedCore reports whether pid is this panel's Mihomo. The current
+// binary path is the normal case. A replaced binary still matches when the
+// recorded executable path is the configured path or another mihomo artifact in
+// the same managed directory, because the process keeps serving the old inode.
+func (pm *ProcessManager) exeMatchesManagedCore(pid int, binary string) bool {
+	exe, ok := procExePath(pid)
+	if !ok {
 		return false
 	}
-	return exe == binary
+	if exe == binary || exe == filepath.Clean(pm.BinaryPath()) {
+		return true
+	}
+	base := filepath.Base(exe)
+	dir := filepath.Dir(exe)
+	if dir == filepath.Dir(binary) && (base == filepath.Base(binary) || base == "mihomo" || strings.HasPrefix(base, "mihomo-")) {
+		return true
+	}
+	if pm.managedDir != "" && dir == pm.managedDir && (base == "mihomo" || strings.HasPrefix(base, "mihomo-")) {
+		return true
+	}
+	return false
 }
 
 // signalProcess sends sig to the managed process without ever signalling our

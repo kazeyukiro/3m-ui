@@ -76,29 +76,41 @@ export function useListenerRuntime(listeners: Listener[], detailID?: number) {
     }
   }, [mergeDetails]);
 
-  useEffect(() => startVisiblePolling(async signal => {
-    try {
-      const result = await fetchListenerRuntime(signal);
-      if (signal.aborted) return;
-      merge(result);
-      // Fetch endpoints only for the open drawer, keeping its observations
-      // current without downloading every listener's ranges on each poll.
-      if (detailID !== undefined) {
-        // check invalidates just this node if its detailed request fails.
-        await check(detailID, signal).catch(() => {});
+  useEffect(() => {
+    const stop = startVisiblePolling(async signal => {
+      try {
+        const result = await fetchListenerRuntime(signal);
+        if (signal.aborted) return;
+        merge(result);
+        // Fetch endpoints only for the open drawer, keeping its observations
+        // current without downloading every listener's ranges on each poll.
+        if (detailID !== undefined) {
+          // check invalidates just this node if its detailed request fails.
+          await check(detailID, signal).catch(() => {});
+        }
+      } catch {
+        if (!signal.aborted) {
+          setStatuses(previous => Object.fromEntries(listeners.map(l => [l.id, {
+            id: l.id, state: l.enabled ? 'unknown' : 'disabled',
+            reason: l.enabled ? 'status_unavailable' : 'disabled', checked_at: previous[l.id]?.checked_at || '', endpoints: [],
+          }])));
+          if (detailID !== undefined) setDetails(previous => ({ ...previous, [detailID]: {
+            id: detailID, state: 'unknown', reason: 'status_unavailable', checked_at: previous[detailID]?.checked_at || '', endpoints: [],
+          } }));
+        }
       }
-    } catch {
-      if (!signal.aborted) {
-        setStatuses(previous => Object.fromEntries(listeners.map(l => [l.id, {
-          id: l.id, state: l.enabled ? 'unknown' : 'disabled',
-          reason: l.enabled ? 'status_unavailable' : 'disabled', checked_at: previous[l.id]?.checked_at || '', endpoints: [],
-        }])));
-        if (detailID !== undefined) setDetails(previous => ({ ...previous, [detailID]: {
-          id: detailID, state: 'unknown', reason: 'status_unavailable', checked_at: previous[detailID]?.checked_at || '', endpoints: [],
-        } }));
-      }
-    }
-  }), [listeners, detailID, merge, check]);
+    });
+    // Listener writes return before the debounced Mihomo apply (~400ms). The
+    // first poll often sees config_not_applied, and the badge maps that to
+    // "Test failed" until the next 10s poll. Refresh once more after apply.
+    const retry = window.setTimeout(() => {
+      void fetchListenerRuntime().then(merge).catch(() => {});
+    }, 1200);
+    return () => {
+      stop();
+      window.clearTimeout(retry);
+    };
+  }, [listeners, detailID, merge, check]);
 
   return { statuses, details, checking, check, testing, test };
 }

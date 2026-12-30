@@ -12,7 +12,7 @@ export function ListenerRuntimeTag({ status, enabled, checking = false, onClick 
   const text = useListenerRuntimeMessages();
   const state = listenerAvailability(status, enabled, checking);
   return <Button type="text" size="small" onClick={onClick} aria-label={`${text.title}: ${text[state]}`}>
-    <Tag color={{ checking: 'processing', disabled: 'default', available: 'success', unavailable: 'error', unknown: 'warning', pending: 'default' }[state]} style={{ marginInlineEnd: 0 }}>{text[state]}</Tag>
+    <Tag color={{ checking: 'processing', disabled: 'default', available: 'success', unavailable: 'error', not_listening: 'error', unknown: 'warning', pending: 'default' }[state]} style={{ marginInlineEnd: 0 }}>{text[state]}</Tag>
   </Button>;
 }
 
@@ -25,7 +25,8 @@ export function ListenerRuntimeDrawer({ listener, status, checking, onClose, onC
   // previous result as progress for the current request.
   const connection = checking ? undefined : status?.connection_check;
   const reason = listenerDiagnosticReason(status);
-  const unavailable = listenerAvailability(status, listener?.enabled ?? false, checking) === 'unavailable';
+  const availability = listenerAvailability(status, listener?.enabled ?? false, checking);
+  const unavailable = availability === 'unavailable' || availability === 'not_listening';
   const stepNames = ['client_config', 'client_start', 'proxy_request'] as const;
   const stepStates = { passed: text.passed, failed: text.failedStep, unknown: text.unknownStep };
   return <Drawer open={!!listener} title={`${text.details} — ${listener?.name || ''}`} onClose={onClose} size="default"

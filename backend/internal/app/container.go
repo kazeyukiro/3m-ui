@@ -156,4 +156,11 @@ func (c *Container) Shutdown() {
 	if c.HealthMonitor != nil {
 		c.HealthMonitor.Stop()
 	}
+	// Mihomo is started with its own process group, so a panel exit does not
+	// reliably reap it on every service manager. Leaving it running lets the
+	// next panel start race the old listener ports, which shows up as
+	// "listener did not start" and "address already in use".
+	if c.Mihomo != nil {
+		_ = c.Mihomo.StopMihomo()
+	}
 }

@@ -3,7 +3,9 @@ import type { ListenerRuntime } from '../api/listenerRuntime';
 export function listenerAvailability(status: ListenerRuntime | undefined, enabled: boolean, testing = false) {
   if (!enabled) return 'disabled';
   if (testing) return 'checking';
-  if (status?.state === 'not_listening') return 'unavailable';
+  // A listener that is not bound has not failed a connection test. The badge
+  // column is "Connection test", so report the local state instead of "Test failed".
+  if (status?.state === 'not_listening') return 'not_listening';
   if (status?.reason === 'status_unavailable') return 'unknown';
   const check = status?.connection_check;
   // The last known result stays on the badge until a new test or an

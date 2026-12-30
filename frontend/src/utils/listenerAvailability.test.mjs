@@ -30,7 +30,7 @@ test('the last result survives the reuse TTL until retested or invalidated', () 
 });
 
 test('failures and disabled states still win over a stale success', () => {
-  assert.equal(listenerAvailability({ ...passed, state: 'not_listening' }, true, false), 'unavailable');
+  assert.equal(listenerAvailability({ ...passed, state: 'not_listening' }, true, false), 'not_listening');
   assert.equal(listenerAvailability({ ...passed, reason: 'status_unavailable' }, true, false), 'unknown');
   assert.equal(listenerAvailability(passed, false, false), 'disabled');
   assert.equal(listenerAvailability(passed, true, true), 'checking');

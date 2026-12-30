@@ -443,8 +443,8 @@ const columns = [
   return <div>
     <PageHeader title={t('listeners.title')} subtitle={t('listeners.subtitle')} />
     <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('listeners.formHelpBanner')} />
-    {data.some(l => l.enabled && listenerAvailability(statuses[l.id], true) === 'unavailable') && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={runtimeText.anomalies}
-      description={<Space className="page-toolbar" wrap>{data.filter(l => l.enabled && listenerAvailability(statuses[l.id], true) === 'unavailable').map(l => <Button type="link" key={l.id} onClick={() => showRuntime(l)}>{l.name}</Button>)}</Space>} />}
+    {data.some(l => l.enabled && ['unavailable', 'not_listening'].includes(listenerAvailability(statuses[l.id], true))) && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={runtimeText.anomalies}
+      description={<Space className="page-toolbar" wrap>{data.filter(l => l.enabled && ['unavailable', 'not_listening'].includes(listenerAvailability(statuses[l.id], true))).map(l => <Button type="link" key={l.id} onClick={() => showRuntime(l)}>{l.name}</Button>)}</Space>} />}
     <Tabs defaultActiveKey="listeners" items={[{ key: 'listeners', label: t('listeners.title'), children: <Card title={isMobile ? undefined : t('listeners.title')} extra={headerToolbar ? listenerToolbar : undefined}>{!headerToolbar && listenerToolbar}{isMobile ? (
             <Spin spinning={loading}>
               <div className="mobile-entity-list">

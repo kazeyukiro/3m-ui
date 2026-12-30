@@ -50,14 +50,39 @@ func (h *Handler) redirectBase(c *gin.Context) string {
 }
 
 func (h *Handler) oauthRedirectURI(c *gin.Context) string {
+	// GitHub redirects the browser to this URL. Default installs hide the panel
+	// behind server.web_path, and WebPathHandler also accepts this callback
+	// without the prefix so a GitHub OAuth App registered as
+	// public_url + /api/v1/auth/oauth/github/callback still completes.
 	base := h.redirectBase(c)
 	return base + "/api/v1/auth/oauth/github/callback"
 }
 
+func (h *Handler) panelWebPath() string {
+	if h.cfg != nil {
+		return config.NormalizeWebPath(h.cfg.Server.WebPath)
+	}
+	if cur := config.Current(); cur != nil {
+		return config.NormalizeWebPath(cur.Server.WebPath)
+	}
+	return ""
+}
+
+// withPanelWebPath appends the hidden panel prefix unless public_url already
+// includes it. OAuth login redirects must land on the SPA, and the bare
+// /login path returns 404 whenever web_path is set.
+func withPanelWebPath(base, webPath string) string {
+	base = strings.TrimRight(base, "/")
+	wp := config.NormalizeWebPath(webPath)
+	if wp == "" || strings.HasSuffix(base, wp) {
+		return base
+	}
+	return base + wp
+}
+
 func (h *Handler) frontendLoginURL(c *gin.Context) string {
-	base := h.redirectBase(c)
-	// Prefer SPA origin: strip nothing — panel is same host as API for native install.
-	return strings.TrimRight(base, "/") + "/login"
+	base := withPanelWebPath(h.redirectBase(c), h.panelWebPath())
+	return base + "/login"
 }
 
 func (h *Handler) GithubOAuthPublic(c *gin.Context) {
