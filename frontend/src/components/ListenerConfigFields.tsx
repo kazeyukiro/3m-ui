@@ -258,6 +258,27 @@ export function configToFormValues(raw: string | undefined | null): Record<strin
     }));
   }
 
+  // Tsubasa credential structures (users/refuse maps, peers list).
+  if (cfg['users'] && typeof cfg['users'] === 'object' && !Array.isArray(cfg['users'])) {
+    values.tsubasa_users = Object.entries(cfg['users']).map(([username, password]) => ({
+      username,
+      password: String(password ?? ''),
+    }));
+  }
+  if (cfg['refuse'] && typeof cfg['refuse'] === 'object' && !Array.isArray(cfg['refuse'])) {
+    values.tsubasa_refuse = Object.entries(cfg['refuse']).map(([username, reason]) => ({
+      username,
+      reason: String(reason ?? ''),
+    }));
+  }
+  if (Array.isArray(cfg['peers'])) {
+    values.tsubasa_peers = cfg['peers'].map((p: any) => ({
+      username: String(p?.username ?? ''),
+      password: String(p?.password ?? ''),
+      refuse: String(p?.refuse ?? ''),
+    }));
+  }
+
   // mux-option
   if (cfg['mux-option'] && typeof cfg['mux-option'] === 'object') {
     const m = cfg['mux-option'];
@@ -514,6 +535,11 @@ const FORM_OWNED_KEYS = new Set([
   'kcp-tun', 'xhttp-config', 'mkcp-config', 'mekya-config', 'obfs-opts', 'jls-upstream', 'realm-opts',
   'network', 'bbr-profile', 'quic-versions', 'cwnd', 'max-datagram-frame-size', 'recv-window-conn', 'recv-window', 'disable-mtu-discovery', 'traffic-pattern', 'user-hint-is-mandatory',
   'mtu', 'policy', 'max-rate', 'obfs-prefix', 'fec',
+  // Tsubasa v2 Streams — every field in MihomoListenerSchemas["tsubasa"].Fields.
+  'users', 'refuse', 'peers', 'idle', 'window', 'conn-window', 'stream-window',
+  'stream-send-buffer', 'tail-repair', 'reorder', 'reorder-hold', 'reorder-depth',
+  'fec-gen', 'fec-min', 'fec-max', 'fec-flush', 'fec-adapt', 'fec-target',
+  'harq', 'cc', 'look-site',
 ]);
 
 function cleanObj(obj: Record<string, any>): Record<string, any> | undefined {
@@ -791,11 +817,57 @@ export function formValuesToConfig(
     }
     case 'tsubasa': {
       set('password', values.password);
-      set('mtu', toInt(values.mtu));
+      set('idle', values.idle);
+      set('window', values.window);
       set('policy', values.policy);
+      set('mtu', toInt(values.mtu));
+      set('conn-window', values['conn-window']);
+      set('stream-window', values['stream-window']);
+      set('stream-send-buffer', values['stream-send-buffer']);
       set('max-rate', values['max-rate']);
+      set('tail-repair', typeof values['tail-repair'] === 'boolean' ? values['tail-repair'] : undefined);
+      set('reorder', typeof values.reorder === 'boolean' ? values.reorder : undefined);
+      set('reorder-hold', values['reorder-hold']);
+      set('reorder-depth', toInt(values['reorder-depth']));
+      set('cc', typeof values.cc === 'boolean' ? values.cc : undefined);
+      set('fec', typeof values.fec === 'boolean' ? values.fec : undefined);
+      set('fec-gen', toInt(values['fec-gen']));
+      set('fec-min', toInt(values['fec-min']));
+      set('fec-max', toInt(values['fec-max']));
+      set('fec-flush', values['fec-flush']);
+      set('fec-adapt', values['fec-adapt']);
+      set('fec-target', toNum(values['fec-target']));
+      set('harq', typeof values.harq === 'boolean' ? values.harq : undefined);
       set('obfs-prefix', values['obfs-prefix']);
-      if (typeof values.fec === 'boolean') cfg.fec = values.fec;
+      set('look-site', values['look-site']);
+
+      const userRows = Array.isArray(values.tsubasa_users) ? values.tsubasa_users : [];
+      const users: Record<string, string> = {};
+      for (const row of userRows) {
+        const name = String(row?.username ?? '').trim();
+        const pw = String(row?.password ?? '').trim();
+        if (name) users[name] = pw;
+      }
+      if (Object.keys(users).length > 0) cfg.users = users;
+
+      const refuseRows = Array.isArray(values.tsubasa_refuse) ? values.tsubasa_refuse : [];
+      const refuse: Record<string, string> = {};
+      for (const row of refuseRows) {
+        const name = String(row?.username ?? '').trim();
+        const reason = String(row?.reason ?? '').trim();
+        if (name && reason) refuse[name] = reason;
+      }
+      if (Object.keys(refuse).length > 0) cfg.refuse = refuse;
+
+      const peerRows = Array.isArray(values.tsubasa_peers) ? values.tsubasa_peers : [];
+      const peers = peerRows
+        .map((row: any) => cleanObj({
+          username: String(row?.username ?? '').trim() || undefined,
+          password: String(row?.password ?? '').trim() || undefined,
+          refuse: String(row?.refuse ?? '').trim() || undefined,
+        }))
+        .filter((row: any) => row && row.username && row.password);
+      if (peers.length > 0) cfg.peers = peers;
       break;
     }
     default:
@@ -2063,21 +2135,125 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
 
       {sec('protocol') && protocol === 'tsubasa' && (
         <>
-          <Alert type="info" showIcon title={t('listeners.tsubasaProtocolHint', 'Tsubasa v2 Streams 是 mihomo Alpha 新增的 UDP 流传输协议（需 Alpha 6d6c306d 及以后核心）。共享密码留空时自动生成；用户映射、peers、窗口与纠错等全部字段可在高级 JSON 中配置。')} />
+          <Alert type="info" showIcon title={t('listeners.tsubasaProtocolHint', 'Tsubasa v2 Streams 是 mihomo Alpha 的 UDP 流传输协议（需 Alpha 6d6c306d 及以后核心）。全部入站字段均可在此表单与「传输」页签配置，无需编辑高级 JSON。')} />
+          <Divider titlePlacement="start" plain>{t('listeners.tsubasaCredentialsSection', '凭据')}</Divider>
           <Form.Item name="password" label={t('listeners.tsubasaSharedPassword', '共享密码')} tooltip={fieldTip(t, 'listeners.tsubasaSharedPasswordHint')}>
             <Input.Password />
           </Form.Item>
-          <Form.Item name="mtu" label={t('listeners.tsubasaMtu', 'MTU')} tooltip={fieldTip(t, 'listeners.tsubasaMtuHint')}>
-            <InputNumber min={508} max={65507} style={{ width: '100%' }} />
+          <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+            {t('listeners.tsubasaUsersHint', 'users 为用户到密码的映射，可与共享密码并用；users 与 peers 合计不超过 64 条，密码不可重复。')}
+          </Text>
+          <Form.List name="tsubasa_users">
+            {(fields, { add, remove }, { errors }) => (
+              <>
+                {fields.map((field) => (
+                  <Space key={field.key} align="baseline" style={{ display: 'flex', marginBottom: 8 }}>
+                    <Form.Item {...field} name={[field.name, 'username']}>
+                      <Input placeholder={t('listeners.tsubasaUsernamePlaceholder', '用户名')} style={{ width: 180 }} />
+                    </Form.Item>
+                    <Form.Item {...field} name={[field.name, 'password']}>
+                      <Input.Password placeholder={t('listeners.tsubasaPasswordPlaceholder', '密码')} style={{ width: 260 }} />
+                    </Form.Item>
+                    <IconRemoveField onClick={() => remove(field.name)} />
+                  </Space>
+                ))}
+                <Form.Item>
+                  <Button type="dashed" onClick={() => add({ username: '', password: '' })} block icon={<IconAddField />}>
+                    {t('listeners.tsubasaAddUser', '添加用户')}
+                  </Button>
+                </Form.Item>
+                <Form.ErrorList errors={errors} />
+              </>
+            )}
+          </Form.List>
+          <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+            {t('listeners.tsubasaRefuseHint', 'refuse 按用户名拒绝该用户的所有密码，停用原因不能为空。')}
+          </Text>
+          <Form.List name="tsubasa_refuse">
+            {(fields, { add, remove }, { errors }) => (
+              <>
+                {fields.map((field) => (
+                  <Space key={field.key} align="baseline" style={{ display: 'flex', marginBottom: 8 }}>
+                    <Form.Item {...field} name={[field.name, 'username']}>
+                      <Input placeholder={t('listeners.tsubasaUsernamePlaceholder', '用户名')} style={{ width: 180 }} />
+                    </Form.Item>
+                    <Form.Item {...field} name={[field.name, 'reason']}>
+                      <Input placeholder={t('listeners.tsubasaReasonPlaceholder', '停用原因')} style={{ width: 260 }} />
+                    </Form.Item>
+                    <IconRemoveField onClick={() => remove(field.name)} />
+                  </Space>
+                ))}
+                <Form.Item>
+                  <Button type="dashed" onClick={() => add({ username: '', reason: '' })} block icon={<IconAddField />}>
+                    {t('listeners.tsubasaAddRefuse', '添加拒绝条目')}
+                  </Button>
+                </Form.Item>
+                <Form.ErrorList errors={errors} />
+              </>
+            )}
+          </Form.List>
+          <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+            {t('listeners.tsubasaPeersHint', 'peers 为同名用户追加密码以供轮换；条目内的 refuse 可单独停用旧密码。')}
+          </Text>
+          <Form.List name="tsubasa_peers">
+            {(fields, { add, remove }, { errors }) => (
+              <>
+                {fields.map((field) => (
+                  <Space key={field.key} align="baseline" style={{ display: 'flex', marginBottom: 8, flexWrap: 'wrap' }}>
+                    <Form.Item {...field} name={[field.name, 'username']}>
+                      <Input placeholder={t('listeners.tsubasaUsernamePlaceholder', '用户名')} style={{ width: 150 }} />
+                    </Form.Item>
+                    <Form.Item {...field} name={[field.name, 'password']}>
+                      <Input.Password placeholder={t('listeners.tsubasaPasswordPlaceholder', '密码')} style={{ width: 200 }} />
+                    </Form.Item>
+                    <Form.Item {...field} name={[field.name, 'refuse']}>
+                      <Input placeholder={t('listeners.tsubasaPeerReasonPlaceholder', '停用原因（可选）')} style={{ width: 200 }} />
+                    </Form.Item>
+                    <IconRemoveField onClick={() => remove(field.name)} />
+                  </Space>
+                ))}
+                <Form.Item>
+                  <Button type="dashed" onClick={() => add({ username: '', password: '', refuse: '' })} block icon={<IconAddField />}>
+                    {t('listeners.tsubasaAddPeer', '添加凭据轮换条目')}
+                  </Button>
+                </Form.Item>
+                <Form.ErrorList errors={errors} />
+              </>
+            )}
+          </Form.List>
+
+          <Divider titlePlacement="start" plain>{t('listeners.tsubasaWindowSection', '窗口与流控')}</Divider>
+          <Form.Item name="idle" label={t('listeners.tsubasaIdle', '空闲超时')} tooltip={fieldTip(t, 'listeners.tsubasaIdleHint')}>
+            <Input placeholder="2m" />
+          </Form.Item>
+          <Form.Item name="window" label={t('listeners.tsubasaWindow', '避让包长范围')} tooltip={fieldTip(t, 'listeners.tsubasaWindowHint')}>
+            <Input placeholder="340-560" />
           </Form.Item>
           <Form.Item name="policy" label={t('listeners.tsubasaPolicy', '数据报策略')} tooltip={fieldTip(t, 'listeners.tsubasaPolicyHint')}>
             <Select allowClear options={['auto', 'padup', 'split'].map((v) => ({ value: v, label: v }))} />
           </Form.Item>
+          <Form.Item name="mtu" label={t('listeners.tsubasaMtu', 'MTU')} tooltip={fieldTip(t, 'listeners.tsubasaMtuHint')}>
+            <InputNumber min={508} max={65507} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="conn-window" label={t('listeners.tsubasaConnWindow', '连接接收窗口')} tooltip={fieldTip(t, 'listeners.tsubasaConnWindowHint')}>
+            <Input placeholder="64M" />
+          </Form.Item>
+          <Form.Item name="stream-window" label={t('listeners.tsubasaStreamWindow', '单流接收窗口')} tooltip={fieldTip(t, 'listeners.tsubasaStreamWindowHint')}>
+            <Input placeholder="16M" />
+          </Form.Item>
+          <Form.Item name="stream-send-buffer" label={t('listeners.tsubasaStreamSendBuffer', '单流发送缓冲')} tooltip={fieldTip(t, 'listeners.tsubasaStreamSendBufferHint')}>
+            <Input placeholder="8M" />
+          </Form.Item>
           <Form.Item name="max-rate" label={t('listeners.tsubasaMaxRate', '发送速率上限')} tooltip={fieldTip(t, 'listeners.tsubasaMaxRateHint')}>
             <Input placeholder="100M" />
           </Form.Item>
+
+          <Divider titlePlacement="start" plain>{t('listeners.tsubasaObfsSection', '外观与混淆')}</Divider>
           <Form.Item name="obfs-prefix" label={t('listeners.tsubasaObfsPrefix', '混淆前缀')} tooltip={fieldTip(t, 'listeners.tsubasaObfsPrefixHint')}>
             <Select allowClear options={['none', 'tls'].map((v) => ({ value: v, label: v }))} />
+          </Form.Item>
+          <Form.Item name="look-site" label={t('listeners.tsubasaLookSite', '站点采样地址')} tooltip={fieldTip(t, 'listeners.tsubasaLookSiteHint')}>
+            <Input placeholder="auto" />
           </Form.Item>
         </>
       )}
@@ -2166,13 +2342,55 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
                     : protocol === 'http'
                       ? t('listeners.httpTransportHint', 'HTTP 入站直接提供标准 HTTP 代理服务（TCP，可在「安全」页签配置证书升级为 HTTPS），不支持 WS / gRPC / XHTTP 隧道传输层。')
                       : protocol === 'tsubasa'
-                        ? t('listeners.tsubasaTransportHint', 'Tsubasa v2 Streams 使用固定 UDP 流传输（需 mihomo Alpha 核心），同一端口承载 Streams TCP 与 UDP，并自动识别普通 UDP、obfs 与 QUIC 外观，不支持 WS / gRPC / XHTTP。共享密码与传输参数在「协议」页签配置，UDP 纠错开关在「传输」页签配置。')
+                        ? t('listeners.tsubasaTransportHint', 'Tsubasa v2 Streams 使用固定 UDP 流传输（需 mihomo Alpha 核心），同一端口承载 Streams TCP 与 UDP，并自动识别普通 UDP、obfs 与 QUIC 外观，不支持 WS / gRPC / XHTTP。凭据、窗口与混淆在「协议」页签配置；可靠性与 UDP 纠错在下方配置。')
                         : t('listeners.socksTransportHint', 'SOCKS 入站提供标准 SOCKS5 代理（TCP 连接代理；UDP associate 开关在「基础」页签），可选 TLS 证书在「安全」页签配置，不支持 WS / gRPC / XHTTP 隧道传输层。')
             }
           />
           {protocol === 'tsubasa' && (
             <div style={{ marginTop: 12 }}>
+              <Divider titlePlacement="start" plain>{t('listeners.tsubasaReliabilitySection', '可靠性与重排')}</Divider>
+              <Form.Item name="tail-repair" label={t('listeners.tsubasaTailRepair', '流尾修复')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.tsubasaTailRepairHint')}>
+                <Switch />
+              </Form.Item>
+              <Form.Item name="reorder" label={t('listeners.tsubasaReorder', 'UDP 重排')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.tsubasaReorderHint')}>
+                <Switch />
+              </Form.Item>
+              <Form.Item name="reorder-hold" label={t('listeners.tsubasaReorderHold', '重排等待时长')} tooltip={fieldTip(t, 'listeners.tsubasaReorderHoldHint')}>
+                <Input placeholder="40ms" />
+              </Form.Item>
+              <Form.Item name="reorder-depth" label={t('listeners.tsubasaReorderDepth', '重排深度')} tooltip={fieldTip(t, 'listeners.tsubasaReorderDepthHint')}>
+                <InputNumber min={0} max={65536} style={{ width: '100%' }} />
+              </Form.Item>
+              <Form.Item name="cc" label={t('listeners.tsubasaCc', '流内拥塞控制')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.tsubasaCcHint')}>
+                <Switch />
+              </Form.Item>
+
+              <Divider titlePlacement="start" plain>{t('listeners.tsubasaFecSection', 'UDP 纠错')}</Divider>
               <Form.Item name="fec" label={t('listeners.tsubasaFec', 'UDP FEC')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.tsubasaFecHint')}>
+                <Switch />
+              </Form.Item>
+              <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+                {t('listeners.tsubasaFecNote', 'UDP 纠错需两端同时开启；下列分组纠错参数仅用于与旧版对端协商。')}
+              </Text>
+              <Form.Item name="fec-gen" label={t('listeners.tsubasaFecGen', '每组源包数')} tooltip={fieldTip(t, 'listeners.tsubasaFecGenHint')}>
+                <InputNumber min={1} max={1024} style={{ width: '100%' }} />
+              </Form.Item>
+              <Form.Item name="fec-min" label={t('listeners.tsubasaFecMin', '最少修复包')} tooltip={fieldTip(t, 'listeners.tsubasaFecMinHint')}>
+                <InputNumber min={0} max={1024} style={{ width: '100%' }} />
+              </Form.Item>
+              <Form.Item name="fec-max" label={t('listeners.tsubasaFecMax', '修复包上限')} tooltip={fieldTip(t, 'listeners.tsubasaFecMaxHint')}>
+                <InputNumber min={0} max={1024} style={{ width: '100%' }} />
+              </Form.Item>
+              <Form.Item name="fec-flush" label={t('listeners.tsubasaFecFlush', '分组刷新等待')} tooltip={fieldTip(t, 'listeners.tsubasaFecFlushHint')}>
+                <Input placeholder="25ms" />
+              </Form.Item>
+              <Form.Item name="fec-adapt" label={t('listeners.tsubasaFecAdapt', '冗余调整间隔')} tooltip={fieldTip(t, 'listeners.tsubasaFecAdaptHint')}>
+                <Input placeholder="2s" />
+              </Form.Item>
+              <Form.Item name="fec-target" label={t('listeners.tsubasaFecTarget', '恢复后目标丢包率')} tooltip={fieldTip(t, 'listeners.tsubasaFecTargetHint')}>
+                <InputNumber min={0.000001} max={0.999999} step={0.001} style={{ width: '100%' }} />
+              </Form.Item>
+              <Form.Item name="harq" label={t('listeners.tsubasaHarq', '额外修复包请求')} valuePropName="checked" tooltip={fieldTip(t, 'listeners.tsubasaHarqHint')}>
                 <Switch />
               </Form.Item>
             </div>

@@ -168,6 +168,19 @@ export function capabilityFormToConfig(protocol: string, values: Record<string, 
   serializeFields(cfg, selectedTransport?.fields, values, skipTransportSecurity);
   serializeFields(cfg, selectedSecurity?.fields, values, skipTransportSecurity);
   serializeFields(cfg, capability?.fields, values, skipTransportSecurity);
+  if (protocol === 'tsubasa') {
+    // The capability schema exposes users/refuse/peers as text areas. Accept
+    // JSON text so the resulting listener config matches the Tsubasa schema.
+    for (const key of ['users', 'refuse', 'peers']) {
+      const raw = cfg[key];
+      if (typeof raw !== 'string') continue;
+      try {
+        cfg[key] = JSON.parse(raw);
+      } catch {
+        // Leave invalid JSON for the backend validator to reject with context.
+      }
+    }
+  }
   if (protocol === 'vless') {
     const flow = firstValue(values, 'flow');
     if (flow) set('flow', flow);

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
@@ -118,6 +119,53 @@ func TestGenerateListenersForExportTsubasa(t *testing.T) {
 	for _, forbidden := range []string{"udp", "tls", "certificate", "private-key"} {
 		if _, exists := m[forbidden]; exists {
 			t.Errorf("tsubasa listener YAML must not carry %q: %#v", forbidden, m)
+		}
+	}
+}
+
+// The listener form emits every documented Tsubasa field; the backend must
+// accept the complete payload and keep it in the exported listener YAML.
+func TestValidateTsubasaFullFormConfiguration(t *testing.T) {
+	raw := `{
+		"password": "tsubasa-full-form-test-secret-32",
+		"idle": "2m", "window": "340-560", "policy": "padup", "mtu": 1452,
+		"conn-window": "64M", "stream-window": "16M", "stream-send-buffer": "8M",
+		"max-rate": "100M", "tail-repair": true, "reorder": true,
+		"reorder-hold": "40ms", "reorder-depth": 256, "cc": true, "fec": true,
+		"fec-gen": 16, "fec-min": 0, "fec-max": 16, "fec-flush": "25ms",
+		"fec-adapt": "2s", "fec-target": 0.001, "harq": true,
+		"obfs-prefix": "tls", "look-site": "none",
+		"users": {"alice": "alice-secret-123", "bob": "bob-secret-456"},
+		"refuse": {"bob": "account disabled"},
+		"peers": [{"username": "alice", "password": "alice-old-secret", "refuse": "old password revoked"}]
+	}`
+	var cfg map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateTsubasaListenerConfig(cfg); err != nil {
+		t.Fatalf("complete form configuration rejected: %v", err)
+	}
+	l := models.Listener{
+		Name: "tsubasa-in", Protocol: "tsubasa", Listen: "0.0.0.0", Port: "15300",
+		Enabled: true, Config: raw,
+	}
+	out, err := GenerateListenersForExport([]models.Listener{l})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 1 {
+		t.Fatalf("expected 1 listener, got %d", len(out))
+	}
+	for _, key := range []string{
+		"password", "idle", "window", "policy", "mtu", "conn-window", "stream-window",
+		"stream-send-buffer", "max-rate", "tail-repair", "reorder", "reorder-hold",
+		"reorder-depth", "cc", "fec", "fec-gen", "fec-min", "fec-max", "fec-flush",
+		"fec-adapt", "fec-target", "harq", "obfs-prefix", "look-site",
+		"users", "refuse", "peers",
+	} {
+		if _, ok := out[0][key]; !ok {
+			t.Errorf("exported listener lost form field %q", key)
 		}
 	}
 }

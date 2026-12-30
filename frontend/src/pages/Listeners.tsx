@@ -157,6 +157,12 @@ const Listeners: React.FC = () => {
       || name === 'network' || name === 'transport') return 'stream';
     if ((name === 'congestion-controller' || name === 'bbr-profile' || name === 'cwnd')
       && (proto === 'naive' || proto === 'trusttunnel')) return 'stream';
+    if (proto === 'tsubasa' && (
+      name === 'tail-repair' || name === 'reorder' || name === 'reorder-hold' || name === 'reorder-depth'
+      || name === 'cc' || name === 'fec' || name === 'fec-gen' || name === 'fec-min'
+      || name === 'fec-max' || name === 'fec-flush' || name === 'fec-adapt'
+      || name === 'fec-target' || name === 'harq'
+    )) return 'stream';
     if (name === 'security_layer' || name === 'certificate' || name === 'private-key' || name === 'allow-insecure'
       || name.startsWith('reality_') || name.startsWith('shadow_tls_') || name.startsWith('res_tls_')
       || name.startsWith('jls_') || name.startsWith('tlsmirror_') || name.startsWith('realm_')
