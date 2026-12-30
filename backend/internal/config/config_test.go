@@ -10,7 +10,8 @@ import (
 func TestIsMihomoListenerProtocol(t *testing.T) {
 	supported := []string{
 		"shadowsocks", "snell", "vmess", "vless", "trojan", "hysteria2", "hysteria2-realm",
-		"tuic", "shadowquic", "anytls", "mieru", "sudoku", "trusttunnel",
+		"tuic", "tuic-v4", "tuic-v5", "shadowquic", "anytls", "mieru", "sudoku", "trusttunnel",
+		"naive", "tsubasa", "http", "socks", "mixed", "tunnel",
 	}
 	for _, protocol := range supported {
 		if !IsMihomoListenerProtocol(protocol) {
@@ -20,7 +21,7 @@ func TestIsMihomoListenerProtocol(t *testing.T) {
 }
 
 func TestIsMihomoListenerProtocolRejectsInboundOnlyTypes(t *testing.T) {
-	rejected := []string{"socks", "http", "tproxy", "redir", "mixed", "tunnel", "tun", "wireguard", ""}
+	rejected := []string{"tproxy", "redir", "tun", "wireguard", ""}
 	for _, protocol := range rejected {
 		if IsMihomoListenerProtocol(protocol) {
 			t.Errorf("expected %q to be rejected", protocol)

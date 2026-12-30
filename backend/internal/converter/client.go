@@ -122,8 +122,8 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 	case "shadowsocks":
 		// Official client type is "ss", not "shadowsocks" (listener type).
 		exportProtocol = "ss"
-	case "socks":
-		// Client outbound type is socks5 (proxies/socks.md).
+	case "socks", "mixed":
+		// Client outbound type is socks5 (proxies/socks.md). Mixed accepts SOCKS clients.
 		exportProtocol = "socks5"
 	}
 	if !config.IsMihomoListenerProtocol(protocol) {
@@ -131,6 +131,9 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 	}
 	if protocol == "hysteria2-realm" {
 		return nil, fmt.Errorf("hysteria2-realm is an auxiliary realm service and has no client proxy configuration")
+	}
+	if protocol == "tunnel" {
+		return nil, fmt.Errorf("tunnel forwards to a fixed target and has no client proxy configuration")
 	}
 	opts, err := decodeOptions(l.Config)
 	if err != nil {
@@ -839,7 +842,7 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			}
 			result = append(result, p)
 		}
-	case "socks":
+	case "socks", "mixed":
 		if len(credentials) == 0 {
 			p := makeProxy("")
 			if l.UDP {
@@ -1670,6 +1673,15 @@ func copyTransport(dst, src map[string]interface{}) {
 			}
 			if v, ok := mekya["h2-pool-size"]; ok {
 				opts["h2-pool-size"] = v
+			}
+			if v, ok := mekya["url"]; ok {
+				opts["url"] = v
+			}
+			if v, ok := mekya["max-request-size"]; ok {
+				opts["max-request-size"] = v
+			}
+			if v, ok := mekya["max-write-delay"]; ok {
+				opts["max-write-delay"] = v
 			}
 			if kcp, ok := mekya["kcp"].(map[string]interface{}); ok {
 				kcpOpts := map[string]interface{}{}

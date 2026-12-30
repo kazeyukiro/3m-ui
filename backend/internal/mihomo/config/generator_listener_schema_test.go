@@ -131,7 +131,7 @@ func TestGenerateListenersAcceptsHTTPAndSOCKS(t *testing.T) {
 }
 
 func TestGenerateListenersRejectsExcludedProtocols(t *testing.T) {
-	for _, protocol := range []string{"tproxy", "redir", "mixed", "tunnel", "tun", "wireguard"} {
+	for _, protocol := range []string{"tproxy", "redir", "tun", "wireguard"} {
 		_, err := generateListeners(nil, []models.Listener{{Name: "bad", Protocol: protocol, Port: "1080", Enabled: true}}, nil)
 		if err == nil {
 			t.Fatalf("expected protocol %q to be rejected", protocol)

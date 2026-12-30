@@ -8,7 +8,7 @@ func TestMihomoListenerProtocolAllowlist(t *testing.T) {
 			t.Fatalf("protocol %q was not accepted", protocol)
 		}
 	}
-	for _, protocol := range []string{"tproxy", "redir", "mixed", "tunnel", "tun", "wireguard"} {
+	for _, protocol := range []string{"tproxy", "redir", "tun", "wireguard"} {
 		if IsMihomoListenerProtocol(protocol) {
 			t.Fatalf("protocol %q must not be exposed as a distributable listener", protocol)
 		}

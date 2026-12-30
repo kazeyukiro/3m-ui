@@ -18,7 +18,7 @@ func TestMihomoListenerSchemaRegistry(t *testing.T) {
 }
 
 func TestMihomoListenerSchemaRejectsNonListenerProtocols(t *testing.T) {
-	for _, protocol := range []string{"mixed", "redir", "tproxy", "tun", "tunnel"} {
+	for _, protocol := range []string{"redir", "tproxy", "tun"} {
 		if _, ok := GetMihomoListenerSchema(protocol); ok {
 			t.Fatalf("non-distributable protocol %q must not have a node schema", protocol)
 		}

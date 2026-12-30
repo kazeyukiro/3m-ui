@@ -1516,3 +1516,15 @@ func (SocksCompiler) BuildShare(in ShareInput) (Share, error) {
 	uri := shareName("socks5://"+auth+netutil.JoinHostPort(host, port), in.Node.Name)
 	return Share{URI: uri, QRContent: uri}, nil
 }
+
+func (MixedCompiler) BuildShare(in ShareInput) (Share, error) {
+	return SocksCompiler{}.BuildShare(in)
+}
+
+func (TunnelCompiler) BuildShare(in ShareInput) (Share, error) {
+	return Share{}, fmt.Errorf("tunnel forwards to a fixed target and has no client share link")
+}
+
+func (Hysteria2RealmCompiler) BuildShare(in ShareInput) (Share, error) {
+	return Share{}, fmt.Errorf("hysteria2-realm is an auxiliary realm service and has no client share link")
+}

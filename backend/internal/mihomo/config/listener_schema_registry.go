@@ -104,16 +104,29 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 	"http": {
 		Protocol: "http",
 		Fields: listenerFields(
-			"users", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key",
+			"users", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "reality-config",
 		),
-		NestedFields: listenerNested(),
+		NestedFields: listenerNested(
+			"reality-config.dest", "reality-config.private-key", "reality-config.short-id", "reality-config.server-names", "reality-config.max-time-difference", "reality-config.proxy", "reality-config.limit-fallback-upload.after-bytes", "reality-config.limit-fallback-upload.bytes-per-sec", "reality-config.limit-fallback-upload.burst-bytes-per-sec", "reality-config.limit-fallback-download.after-bytes", "reality-config.limit-fallback-download.bytes-per-sec", "reality-config.limit-fallback-download.burst-bytes-per-sec",
+		),
 	},
 	"socks": {
 		Protocol: "socks",
 		Fields: listenerFields(
-			"users", "udp", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key",
+			"users", "udp", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "reality-config",
 		),
-		NestedFields: listenerNested(),
+		NestedFields: listenerNested(
+			"reality-config.dest", "reality-config.private-key", "reality-config.short-id", "reality-config.server-names", "reality-config.max-time-difference", "reality-config.proxy", "reality-config.limit-fallback-upload.after-bytes", "reality-config.limit-fallback-upload.bytes-per-sec", "reality-config.limit-fallback-upload.burst-bytes-per-sec", "reality-config.limit-fallback-download.after-bytes", "reality-config.limit-fallback-download.bytes-per-sec", "reality-config.limit-fallback-download.burst-bytes-per-sec",
+		),
+	},
+	"mixed": {
+		Protocol: "mixed",
+		Fields: listenerFields(
+			"users", "udp", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "reality-config",
+		),
+		NestedFields: listenerNested(
+			"reality-config.dest", "reality-config.private-key", "reality-config.short-id", "reality-config.server-names", "reality-config.max-time-difference", "reality-config.proxy", "reality-config.limit-fallback-upload.after-bytes", "reality-config.limit-fallback-upload.bytes-per-sec", "reality-config.limit-fallback-upload.burst-bytes-per-sec", "reality-config.limit-fallback-download.after-bytes", "reality-config.limit-fallback-download.bytes-per-sec", "reality-config.limit-fallback-download.burst-bytes-per-sec",
+		),
 	},
 
 	"shadowsocks": {
@@ -145,7 +158,7 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 		Fields:   listenerFields("users", "alterId", "ws-path", "ws-headers", "grpc-service-name", "grpc-user-agent", "ping-interval", "max-connections", "min-streams", "max-streams", "mekya-config", "mkcp-config", "shadow-tls", "res-tls", "jls-config", "reality-config", "tlsmirror-config", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "mux-option"),
 		NestedFields: listenerNested(
 			"ws-headers.Host",
-			"mekya-config.enable", "mekya-config.max-write-size", "mekya-config.max-write-duration-ms", "mekya-config.max-simultaneous-write-connection", "mekya-config.packet-writing-buffer", "mekya-config.polling-interval-initial", "mekya-config.h2-pool-size",
+			"mekya-config.enable", "mekya-config.url", "mekya-config.max-write-delay", "mekya-config.max-request-size", "mekya-config.max-write-size", "mekya-config.max-write-duration-ms", "mekya-config.max-simultaneous-write-connection", "mekya-config.packet-writing-buffer", "mekya-config.polling-interval-initial", "mekya-config.h2-pool-size",
 			"mekya-config.kcp.mtu", "mekya-config.kcp.tti", "mekya-config.kcp.uplink-capacity", "mekya-config.kcp.downlink-capacity", "mekya-config.kcp.congestion", "mekya-config.kcp.write-buffer", "mekya-config.kcp.read-buffer", "mekya-config.kcp.seed", "mekya-config.kcp.header",
 			"mkcp-config.enable", "mkcp-config.mtu", "mkcp-config.tti", "mkcp-config.uplink-capacity", "mkcp-config.downlink-capacity", "mkcp-config.congestion", "mkcp-config.write-buffer", "mkcp-config.read-buffer", "mkcp-config.seed", "mkcp-config.header",
 			"mux-option.padding", "mux-option.brutal", "mux-option.brutal.enabled", "mux-option.brutal.up", "mux-option.brutal.down",
@@ -186,7 +199,7 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 	"hysteria2": {
 		Protocol: "hysteria2",
 		Fields: listenerFields(
-			"users", "up", "down", "ignore-client-bandwidth", "obfs", "obfs-password", "obfs-min-packet-size", "obfs-max-packet-size", "masquerade", "realm-opts", "bbr-profile", "alpn", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "mux-option",
+			"users", "up", "down", "ignore-client-bandwidth", "obfs", "obfs-password", "obfs-min-packet-size", "obfs-max-packet-size", "masquerade", "realm-opts", "bbr-profile", "alpn", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "mux-option", "max-idle-time", "cwnd", "udp-mtu", "initial-stream-receive-window", "max-stream-receive-window", "initial-connection-receive-window", "max-connection-receive-window",
 		),
 		NestedFields: listenerNested(
 			"realm-opts.enable", "realm-opts.server-url", "realm-opts.token", "realm-opts.realm-id", "realm-opts.stun-servers", "realm-opts.proxy", "realm-opts.sni", "realm-opts.skip-cert-verify", "realm-opts.fingerprint", "realm-opts.certificate", "realm-opts.private-key", "realm-opts.alpn", "realm-opts.name-cert-verify",
@@ -196,7 +209,7 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 	"tuic": {
 		Protocol: "tuic",
 		Fields: listenerFields(
-			"users", "token", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "congestion-controller", "bbr-profile", "max-idle-time", "authentication-timeout", "alpn", "max-udp-relay-packet-size", "mux-option",
+			"users", "token", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "congestion-controller", "bbr-profile", "max-idle-time", "authentication-timeout", "alpn", "max-udp-relay-packet-size", "mux-option", "cwnd",
 		),
 		NestedFields: listenerNested(
 			"mux-option.padding", "mux-option.brutal", "mux-option.brutal.enabled", "mux-option.brutal.up", "mux-option.brutal.down",
@@ -207,18 +220,18 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 		// v4 is token-only per wiki — `users` is intentionally NOT in Fields
 		// (validator rejects v4-with-users via validateProtocolSpecific).
 		// Symmetric to tuic-v5 which omits `token`.
-		Fields:       listenerFields("token", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "congestion-controller", "bbr-profile", "max-idle-time", "authentication-timeout", "alpn", "max-udp-relay-packet-size", "mux-option"),
+		Fields:       listenerFields("token", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "congestion-controller", "bbr-profile", "max-idle-time", "authentication-timeout", "alpn", "max-udp-relay-packet-size", "mux-option", "cwnd"),
 		NestedFields: listenerNested("mux-option.padding", "mux-option.brutal", "mux-option.brutal.enabled", "mux-option.brutal.up", "mux-option.brutal.down"),
 	},
 	"tuic-v5": {
 		Protocol:     "tuic-v5",
-		Fields:       listenerFields("users", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "congestion-controller", "bbr-profile", "max-idle-time", "authentication-timeout", "alpn", "max-udp-relay-packet-size", "mux-option"),
+		Fields:       listenerFields("users", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "congestion-controller", "bbr-profile", "max-idle-time", "authentication-timeout", "alpn", "max-udp-relay-packet-size", "mux-option", "cwnd"),
 		NestedFields: listenerNested("mux-option.padding", "mux-option.brutal", "mux-option.brutal.enabled", "mux-option.brutal.up", "mux-option.brutal.down"),
 	},
 	"shadowquic": {
 		Protocol:     "shadowquic",
-		Fields:       listenerFields("users", "jls-upstream", "alpn", "quic-versions", "zero-rtt", "congestion-controller", "up", "down", "ignore-client-bandwidth", "cwnd", "bbr-profile", "max-idle-time", "max-datagram-frame-size", "recv-window-conn", "recv-window", "disable-mtu-discovery"),
-		NestedFields: listenerNested("jls-upstream.addr", "jls-upstream.sni", "jls-upstream.proxy", "jls-upstream.rate-limit"),
+		Fields:       listenerFields("users", "jls-upstream", "alpn", "quic-versions", "zero-rtt", "congestion-controller", "up", "down", "ignore-client-bandwidth", "cwnd", "bbr-profile", "max-idle-time", "max-datagram-frame-size", "recv-window-conn", "recv-window", "disable-mtu-discovery", "mux-option"),
+		NestedFields: listenerNested("jls-upstream.addr", "jls-upstream.sni", "jls-upstream.proxy", "jls-upstream.rate-limit", "mux-option.padding", "mux-option.brutal", "mux-option.brutal.enabled", "mux-option.brutal.up", "mux-option.brutal.down"),
 	},
 	"anytls": {
 		Protocol: "anytls",
@@ -231,16 +244,16 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 	},
 	"mieru": {
 		Protocol: "mieru",
-		Fields:   listenerFields("transport", "users", "traffic-pattern", "user-hint-is-mandatory"),
+		Fields:   listenerFields("transport", "users", "traffic-pattern", "user-hint-is-mandatory", "tcp-idle-timeout"),
 	},
 	"sudoku": {
 		Protocol:     "sudoku",
-		Fields:       listenerFields("key", "aead-method", "padding-min", "padding-max", "padding-rate", "table-type", "custom-table", "custom-tables", "handshake-timeout", "enable-pure-downlink", "httpmask", "fallback", "disable-http-mask", "http-mask-mode", "path-root", "mux-option", "users", "udp-mode"),
+		Fields:       listenerFields("key", "aead-method", "padding-rate", "table-type", "custom-table", "custom-tables", "handshake-timeout", "enable-pure-downlink", "httpmask", "fallback", "disable-http-mask", "http-mask-mode", "path-root", "mux-option", "users", "udp-mode"),
 		NestedFields: listenerNested("users.key", "users.alias", "httpmask.disable", "httpmask.mode", "httpmask.path-root", "mux-option.padding", "mux-option.brutal", "mux-option.brutal.enabled", "mux-option.brutal.up", "mux-option.brutal.down"),
 	},
 	"trusttunnel": {
 		Protocol: "trusttunnel",
-		Fields:   listenerFields("users", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "network", "congestion-controller", "bbr-profile"),
+		Fields:   listenerFields("users", "certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "network", "congestion-controller", "bbr-profile", "cwnd"),
 	},
 	// Naive: https://kazeyukiro.github.io/MetaDocs-preview/config/inbound/listeners/naive/
 	"naive": {
@@ -266,6 +279,17 @@ var MihomoListenerSchemas = map[string]ListenerSchema{
 		),
 		NestedFields: listenerNested(
 			"peers.username", "peers.password", "peers.refuse",
+		),
+	},
+	"tunnel": {
+		Protocol: "tunnel",
+		Fields:   listenerFields("network", "target"),
+	},
+	"hysteria2-realm": {
+		Protocol: "hysteria2-realm",
+		Fields: listenerFields(
+			"token", "max-realms", "max-realms-per-ip", "trusted-proxy-header", "realm-name-pattern",
+			"certificate", "private-key", "client-auth-type", "client-auth-cert", "ech-key", "alpn",
 		),
 	},
 }
