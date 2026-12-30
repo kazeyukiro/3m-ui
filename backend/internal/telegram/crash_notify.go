@@ -22,7 +22,7 @@ func NotifyCrash(db *gorm.DB, exitErr error) {
 	if err != nil || client == nil || !settings.EventEnabled("crash") {
 		return
 	}
-	errText := "unknown"
+	errText := Tr(settings.Language, "unknown_error")
 	if exitErr != nil {
 		errText = exitErr.Error()
 	}

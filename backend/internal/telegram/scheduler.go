@@ -149,7 +149,7 @@ func (s *Scheduler) fireReport(settings Settings) {
 		}
 	}
 	if settings.AttachBackup {
-		s.sendBackup(client)
+		s.sendBackup(client, settings.Language)
 	}
 }
 
@@ -158,7 +158,7 @@ func (s *Scheduler) fireReport(settings Settings) {
 //   - CPU / memory / disk (from system.Service.GetStatus)
 //   - user count, online count, blocked count
 //   - total traffic sum
-//   - depleted / expiring user counts (uses settings.ExpiryWarnDays)
+//   - users at their traffic limit / expiring soon (uses settings.ExpiryWarnDays)
 func (s *Scheduler) buildReportMessage(settings Settings) string {
 	lang := NormalizeLang(settings.Language)
 	var b strings.Builder
@@ -189,7 +189,7 @@ func (s *Scheduler) buildReportMessage(settings Settings) string {
 	}
 
 	var users []models.ProxyUser
-	var online, blocked, depleted, expiring int64
+	var online, blocked, atLimit, expiring int64
 	var totalTraffic int64
 	warnDays := settings.ExpiryWarnDays
 	if warnDays <= 0 {
@@ -204,15 +204,18 @@ func (s *Scheduler) buildReportMessage(settings Settings) string {
 		}
 		if !user.IsCredentialActive(u) {
 			blocked++
-			depleted++
 		} else if !u.ExpireTime.IsZero() && u.ExpireTime.After(now) && u.ExpireTime.Sub(now) <= warnWindow {
 			expiring++
+		}
+		// Disabled and expired users can still have traffic left.
+		if u.TrafficLimit > 0 && u.TrafficUsed >= u.TrafficLimit {
+			atLimit++
 		}
 	}
 	b.WriteString(Trf(lang, "n_report_users", len(users), online, blocked) + "\n")
 	b.WriteString(Trf(lang, "n_report_traffic", formatBytes(totalTraffic)) + "\n")
-	if depleted > 0 || expiring > 0 {
-		b.WriteString(Trf(lang, "n_report_expiry", expiring, depleted) + "\n")
+	if atLimit > 0 || expiring > 0 {
+		b.WriteString(Trf(lang, "n_report_expiry", expiring, atLimit) + "\n")
 	}
 	return b.String()
 }
@@ -230,7 +233,7 @@ const telegramBackupMaxBytes = 50 * 1024 * 1024
 // is NOT sent and a text notice is sent instead ("DB too large to attach: N
 // MB; download via the web UI"). Without this guard the Bot API returns HTTP
 // 413 forever and the operator gets no notification.
-func (s *Scheduler) sendBackup(client *Client) {
+func (s *Scheduler) sendBackup(client *Client, lang string) {
 	if s.dbPath == "" && s.mihomoCfg == "" {
 		log.Printf("telegram: attach_backup is enabled but neither db_path nor mihomo_config is set; skipping backup attachment")
 		return
@@ -241,7 +244,7 @@ func (s *Scheduler) sendBackup(client *Client) {
 		return
 	}
 	if buf.Len() > telegramBackupMaxBytes {
-		notice := fmt.Sprintf("⚠️ Scheduled backup skipped: zip is %d MB, exceeds Telegram's 50 MB sendDocument limit. Download via Settings → Backup in the web UI instead.", buf.Len()/1024/1024)
+		notice := Trf(lang, "n_backup_too_large", buf.Len()/1024/1024)
 		log.Printf("telegram: %s", notice)
 		if err := client.SendText(notice); err != nil {
 			log.Printf("telegram: send-too-large notice: %v", err)

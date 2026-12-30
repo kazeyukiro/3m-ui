@@ -282,6 +282,7 @@ func helpText(lang string) string {
 }
 
 func (b *Bot) cmdStatus() string {
+	lang := b.lang()
 	running := false
 	version := "-"
 	pid := 0
@@ -297,11 +298,11 @@ func (b *Bot) cmdStatus() string {
 	var dbWarn string
 	if b.db != nil {
 		if err := b.db.Model(&models.ProxyUser{}).Count(&userCount).Error; err != nil {
-			dbWarn = fmt.Sprintf("\n⚠️ DB error: %s", escapeHTML(err.Error()))
+			dbWarn = "\n" + Trf(lang, "db_error", escapeHTML(err.Error()))
 		}
 		var users []models.ProxyUser
 		if err := b.db.Find(&users).Error; err != nil {
-			dbWarn = fmt.Sprintf("\n⚠️ DB error: %s", escapeHTML(err.Error()))
+			dbWarn = "\n" + Trf(lang, "db_error", escapeHTML(err.Error()))
 		}
 		for _, u := range users {
 			if !user.IsCredentialActive(u) {
@@ -312,15 +313,14 @@ func (b *Bot) cmdStatus() string {
 			}
 		}
 		if err := b.db.Model(&models.Listener{}).Count(&listeners).Error; err != nil {
-			dbWarn = fmt.Sprintf("\n⚠️ DB error: %s", escapeHTML(err.Error()))
+			dbWarn = "\n" + Trf(lang, "db_error", escapeHTML(err.Error()))
 		}
 	}
-	core := Tr(b.lang(), "core_stopped")
+	core := Tr(lang, "core_stopped")
 	if running {
-		core = Tr(b.lang(), "core_running")
+		core = Tr(lang, "core_running")
 	}
-	return fmt.Sprintf(
-		Tr(b.lang(), "status_title"),
+	return Trf(lang, "status_title",
 		core, escapeHTML(version), pid, userCount, online, blocked, listeners, dbWarn,
 	)
 }
@@ -369,43 +369,45 @@ func (b *Bot) cmdOnline() string {
 }
 
 func (b *Bot) cmdListeners() string {
+	lang := b.lang()
 	var list []models.Listener
 	if err := b.db.Order("id asc").Limit(40).Find(&list).Error; err != nil {
-		return Trf(b.lang(), "users_fail", escapeHTML(err.Error()))
+		return Trf(lang, "db_error", escapeHTML(err.Error()))
 	}
 	if len(list) == 0 {
-		return Tr(b.lang(), "listeners_empty")
+		return Tr(lang, "listeners_empty")
 	}
 	var bld strings.Builder
-	bld.WriteString(Tr(b.lang(), "listeners_title") + "\n")
+	bld.WriteString(Tr(lang, "listeners_title") + "\n")
 	for _, n := range list {
-		en := "off"
+		state := Tr(lang, "listener_off")
 		if n.Enabled {
-			en = "on"
+			state = Tr(lang, "listener_on")
 		}
-		bld.WriteString(fmt.Sprintf("• <code>%s</code> %s:%s [%s]\n", escapeHTML(n.Name), n.Protocol, n.Port, en))
+		bld.WriteString(fmt.Sprintf("• <code>%s</code> %s:%s [%s]\n", escapeHTML(n.Name), n.Protocol, n.Port, state))
 	}
 	return bld.String()
 }
 
 func (b *Bot) cmdTraffic() string {
+	lang := b.lang()
 	var users []models.ProxyUser
 	var dbWarn string
 	if err := b.db.Order("traffic_used desc").Limit(15).Find(&users).Error; err != nil {
-		dbWarn = fmt.Sprintf("\n⚠️ DB error: %s", escapeHTML(err.Error()))
+		dbWarn = "\n" + Trf(lang, "db_error", escapeHTML(err.Error()))
 	}
 	var total int64
 	for _, u := range users {
 		total += u.TrafficUsed
 	}
 	var bld strings.Builder
-	bld.WriteString(Trf(b.lang(), "traffic_title", formatBytes(total)))
+	bld.WriteString(Trf(lang, "traffic_title", formatBytes(total)))
 	for _, u := range users {
 		bld.WriteString(fmt.Sprintf("• <code>%s</code> ↑%s ↓%s\n",
 			escapeHTML(u.Username), formatBytes(u.UploadBytes), formatBytes(u.DownloadBytes)))
 	}
 	if len(users) == 0 {
-		bld.WriteString(Tr(b.lang(), "traffic_empty"))
+		bld.WriteString(Tr(lang, "traffic_empty"))
 	}
 	if dbWarn != "" {
 		bld.WriteString(dbWarn)
@@ -447,20 +449,21 @@ func (b *Bot) cmdDelDepleted() string {
 }
 
 func (b *Bot) cmdSearch(q string) string {
+	lang := b.lang()
 	q = strings.TrimSpace(q)
 	if q == "" {
-		return Tr(b.lang(), "search_usage")
+		return Tr(lang, "search_usage")
 	}
 	svc := user.NewService(b.db)
 	users, err := svc.ListFiltered(user.ListFilter{Query: q})
 	if err != nil {
-		return Trf(b.lang(), "search_fail", escapeHTML(err.Error()))
+		return Trf(lang, "search_fail", escapeHTML(err.Error()))
 	}
 	if len(users) == 0 {
-		return Tr(b.lang(), "search_empty")
+		return Tr(lang, "search_empty")
 	}
 	var bld strings.Builder
-	bld.WriteString(Trf(b.lang(), "search_title", escapeHTML(q), len(users)))
+	bld.WriteString(Trf(lang, "search_title", escapeHTML(q), len(users)))
 	for i, u := range users {
 		if i >= 20 {
 			bld.WriteString("…\n")
@@ -472,7 +475,7 @@ func (b *Bot) cmdSearch(q string) string {
 		} else if u.Online {
 			flag = "🟢"
 		}
-		bld.WriteString(fmt.Sprintf("%s <code>%s</code> used=%s\n", flag, escapeHTML(u.Username), formatBytes(u.TrafficUsed)))
+		bld.WriteString(fmt.Sprintf("%s <code>%s</code> %s\n", flag, escapeHTML(u.Username), Trf(lang, "search_used", formatBytes(u.TrafficUsed))))
 	}
 	return bld.String()
 }

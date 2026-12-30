@@ -28,8 +28,8 @@ jobs:
         run: go vet ./...
       - name: Go tests
         run: go test ./...
-      - name: Telegram tests with the race detector
-        run: go test -race ./internal/telegram
+      - name: Telegram translations, notification delivery and race checks
+        run: go test -count=1 -race -v ./internal/telegram
       - name: Static release driver and initialization tests
         run: go test -tags sqlite_modernc ./...
       - name: Initialization, account and metering race tests
