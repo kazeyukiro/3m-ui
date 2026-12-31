@@ -653,10 +653,20 @@ func (pm *ProcessManager) start() error {
 
 	safego.Go("mihomo wait-process", func() { pm.waitProcess(cmd, done) })
 
+	timer := time.NewTimer(500 * time.Millisecond)
+	defer timer.Stop()
 	select {
 	case <-done:
-		pm.mu.Lock()
+	case <-timer.C:
+	}
 
+	// handleProcessExit closes done under pm.mu. If the exit was recorded
+	// before the startup probe finished, recovery was suppressed and start
+	// must report a failure, even when the timer fired first.
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	select {
+	case <-done:
 		if pm.cmd == cmd {
 			pm.cmd = nil
 			pm.pid = 0
@@ -664,19 +674,13 @@ func (pm *ProcessManager) start() error {
 			pm.done = nil
 			pm.desired = false
 		}
-
-		pm.mu.Unlock()
-
 		return fmt.Errorf(
 			"mihomo exited immediately; check logs",
 		)
-
-	case <-time.After(500 * time.Millisecond):
-		pm.mu.Lock()
+	default:
 		if pm.cmd == cmd {
 			pm.desired = true
 		}
-		pm.mu.Unlock()
 		return nil
 	}
 }
@@ -780,8 +784,8 @@ func (pm *ProcessManager) handleProcessExit(
 	crashHandler := pm.crashHandler
 	applyMu := pm.applyMutex
 
-	pm.mu.Unlock()
 	close(done)
+	pm.mu.Unlock()
 
 	if crashed && crashHandler != nil && crashes <= 3 {
 		go func() {
