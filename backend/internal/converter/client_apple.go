@@ -19,7 +19,7 @@ import (
 // client_apple.go implements native subscription exports for Loon, Surge and
 // Quantumult X (QX). All three clients grew node-level parsing of the same
 // share links the panel already emits for v2ray-style clients, so the export
-// pipeline reuses GenerateUserBase64Subscription and re-renders each parsed
+// pipeline reuses GenerateUserShareLinks and re-renders each parsed
 // share node into the target client's configuration grammar:
 //
 //   - Loon:  [Proxy] line grammar per nsloon.app/en/docs/Node
@@ -1750,31 +1750,6 @@ func quanxSSPlugin(plugin string) []string {
 
 // ---- public generators ----
 
-// clientShareLinks returns the decoded share links (one URI per line) for a
-// proxy user: bound listeners, credentials and remote mirrors, using exactly
-// the same resolution as the base64 subscription.
-func clientShareLinks(db *gorm.DB, pu models.ProxyUser, req *http.Request, gen URIGenerator) ([]string, error) {
-	raw, err := GenerateUserBase64Subscription(db, pu, req, gen)
-	if err != nil {
-		return nil, err
-	}
-	body := raw
-	if decoded, decErr := base64.StdEncoding.DecodeString(string(raw)); decErr == nil {
-		body = decoded
-	}
-	var links []string
-	for _, line := range strings.Split(string(body), "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" {
-			links = append(links, line)
-		}
-	}
-	if len(links) == 0 {
-		return nil, fmt.Errorf("no exportable share links for user")
-	}
-	return links, nil
-}
-
 // appleClientTarget selects the target grammar for the shared generator.
 type appleClientTarget struct {
 	client  string                          // loon / surge / quanx
@@ -1791,7 +1766,7 @@ func generateAppleClientSubscription(t appleClientTarget, db *gorm.DB, pu models
 	if !user.IsCredentialActive(pu) {
 		return nil, fmt.Errorf("user is not active")
 	}
-	links, err := clientShareLinks(db, pu, req, gen)
+	links, err := GenerateUserShareLinks(db, pu, req, gen)
 	if err != nil {
 		return nil, err
 	}

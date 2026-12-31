@@ -5,7 +5,7 @@ Requires Python Playwright and Chromium. All HTTP responses are local fixtures.
 import shutil
 import unittest
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -119,6 +119,31 @@ class PanelTests(unittest.TestCase):
     def choose_user(self, name):
         self.page.locator(".ant-card .ant-select").first.click()
         self.page.locator(".ant-select-item-option").filter(has_text=name).first.click()
+
+    def test_shadowrocket_import_matches_the_selected_subscription(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        base = ORIGIN + "/sample-A"
+        url = base + "?target=shadowrocket"
+        href = "shadowrocket://add/" + quote(url, safe="")
+        link = self.page.get_by_role("link", name="Import into Shadowrocket")
+        self.page.goto(ORIGIN + "/share?user=1")
+        expect(link).to_have_attribute("href", href)
+        expect(self.page.locator(f'input[readonly][value="{url}"]')).to_be_visible()
+
+        # Older servers may only return the generic subscription URL.
+        self.data["/nodes/one-click"] = {
+            "listener": NODE, "user": {"id": 1}, "username": "alpha", "subscription": base, "links": {},
+        }
+        self.page.goto(ORIGIN + "/listeners")
+        self.button("One-click node").click()
+        self.button("Create and get link").click()
+        modal = self.page.get_by_role("dialog", name="One-click node")
+        expect(modal.get_by_role("textbox")).to_have_value(base)
+        expect(link).to_have_count(0)
+        modal.locator(".ant-select").click()
+        self.page.locator(".ant-select-item-option").filter(has_text="Shadowrocket").click()
+        expect(modal.get_by_role("textbox")).to_have_value(url)
+        expect(link).to_have_attribute("href", href)
 
     def test_share_ignores_late_rotation_and_uses_selected_account(self):
         path = "/users/1/subscription/rotate"

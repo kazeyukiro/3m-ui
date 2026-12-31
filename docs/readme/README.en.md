@@ -56,6 +56,12 @@ Five steps are enough for a first run; the full walkthrough is in the [Quick sta
 4. **Create a node in one click**: in the one-click node card at the top of the dashboard, choose a type (VLESS + REALITY is recommended and needs no domain or certificate), leave the name empty if you like, then click **Create and get link**. The panel creates the inbound, a dedicated user and subscription links automatically.
 5. **Import into a client**: in the result dialog pick your client (Mihomo / Clash, sing-box, v2rayN / v2rayNG, …), copy the subscription link or scan the QR code, then select the node and test the connection.
 
+### Shadowrocket
+
+Open **Share**, select a user and tap **Import into Shadowrocket**. You can also select **Shadowrocket** after creating a node, or scan the subscription QR code with the app.
+
+To force this format, append `?target=shadowrocket` to the user's subscription URL. The server returns a Base64 list of share links and leaves routing rules to the app. It skips ShadowQUIC, TUIC v4 and listeners without a share URI, including Naive. If no compatible nodes remain, the endpoint returns HTTP 422 and the built-in subscription page hides the Shadowrocket actions.
+
 ### Use an AI assistant (optional)
 
 If you have an AI assistant such as ChatGPT, Claude or Cursor, paste the [AI install prompt](https://3m-ui.top/en/guide/ai-install-prompt) into it: it runs the read-only checks first, waits for your confirmation before running the official installer, and walks you through creating a node and importing it into a client.

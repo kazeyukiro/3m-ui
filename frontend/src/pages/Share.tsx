@@ -8,6 +8,7 @@ import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
 import PageHeader from '../components/PageHeader';
 import { copyText } from '../utils/clipboard';
+import { withTarget } from '../utils/subscription';
 import {
   fetchUsers, fetchUserSubscription, rotateUserSubscription, fetchUserNodes,
   exportUserLinks,
@@ -15,14 +16,9 @@ import {
 } from '../api/users';
 import { exportNodeURI } from '../api/nodes';
 import QRCode from '../components/QRCode';
+import ShadowrocketImport from '../components/ShadowrocketImport';
 
-function withTarget(base: string, target: string) {
-  if (!base) return '';
-  const join = base.includes('?') ? '&' : '?';
-  return `${base}${join}target=${target}`;
-}
-
-const CopyField: React.FC<{ label: string; value: string; qr?: boolean }> = ({ label, value, qr }) => {
+const CopyField: React.FC<{ label: string; value: string; qr?: boolean; children?: React.ReactNode }> = ({ label, value, qr, children }) => {
   const { t } = useI18n();
   const isMobile = useIsMobile();
   if (!value) return null;
@@ -48,6 +44,7 @@ const CopyField: React.FC<{ label: string; value: string; qr?: boolean }> = ({ l
       {qr && (
         <div style={{ textAlign: 'center', marginTop: 12 }}>
           <QRCode value={value} size={160} />
+          {children}
         </div>
       )}
     </div>
@@ -180,6 +177,7 @@ const SharePage: React.FC = () => {
     }
   };
 
+  const shadowrocketUrl = withTarget(shareUrl, 'shadowrocket');
   const subTab = (
     <Spin spinning={subLoading}>
       {!shareUrl && !subLoading ? (
@@ -193,7 +191,9 @@ const SharePage: React.FC = () => {
             title={t('share.subHint') || 'Copy into the client. Without ?target=, format follows User-Agent (Clash/Mihomo → YAML, Shadowrocket/v2rayNG → Base64, sing-box → JSON, Loon/Surge/Quantumult X → their native formats). Headers include traffic/expiry (Subscription-Userinfo).'}
           />
           <CopyField label={t('users.subMihomo') || 'Mihomo / Clash YAML'} value={shareUrl} qr />
-          <CopyField label={t('users.subShadowrocket', 'Shadowrocket subscription')} value={withTarget(shareUrl, 'shadowrocket')} qr />
+          <CopyField label={t('users.subShadowrocket')} value={shadowrocketUrl} qr>
+            <ShadowrocketImport url={shadowrocketUrl} />
+          </CopyField>
           <CopyField label={t('users.subV2ray') || 'V2Ray / Base64'} value={withTarget(shareUrl, 'v2ray')} />
           <CopyField label={t('users.subSingbox') || 'Sing-box JSON'} value={withTarget(shareUrl, 'singbox')} />
           <CopyField label={t('users.subLoon') || 'Loon'} value={withTarget(shareUrl, 'loon')} />
