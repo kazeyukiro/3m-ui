@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "किसी उपयोगकर्ता के सब्सक्रिप्शन URL और प्रति-नोड शेयर URI का एकीकृत दृश्य।",
     "selectUser": "उपयोगकर्ता",
     "tabSub": "सब्सक्रिप्शन लिंक",
+    "importShadowrocket": "Shadowrocket में आयात करें",
     "tabUri": "नोड URI",
     "noSub": "कोई सब्सक्रिप्शन URL नहीं",
     "noNodes": "कोई नोड बाउंड नहीं। पहले उपयोगकर्ता में बाउंड करें।",

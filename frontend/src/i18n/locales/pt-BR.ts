@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "Visão unificada das URLs de assinatura e dos URIs de compartilhamento por nó de um usuário.",
     "selectUser": "Usuário",
     "tabSub": "Links de assinatura",
+    "importShadowrocket": "Importar no Shadowrocket",
     "tabUri": "URIs de nós",
     "noSub": "Sem URL de assinatura",
     "noNodes": "Nenhum nó vinculado. Vincule primeiro em Usuários.",

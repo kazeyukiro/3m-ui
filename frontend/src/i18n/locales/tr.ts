@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "Bir kullanıcı için abonelik URL'leri ve düğüm başına paylaşım URI'lerinin birleşik görünümü.",
     "selectUser": "Kullanıcı",
     "tabSub": "Abonelik bağlantıları",
+    "importShadowrocket": "Shadowrocket’a aktar",
     "tabUri": "Düğüm URI’leri",
     "noSub": "Abonelik URL’si yok",
     "noNodes": "Bağlı düğüm yok. Önce Kullanıcılar’da bağlayın.",

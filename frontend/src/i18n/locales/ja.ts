@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "ユーザーの購読 URL とノード別共有 URI を一覧で確認できます。",
     "selectUser": "ユーザー",
     "tabSub": "購読リンク",
+    "importShadowrocket": "Shadowrocket にインポート",
     "tabUri": "ノード URI",
     "noSub": "購読 URL なし",
     "noNodes": "ノード未バインド。先にユーザー管理でバインドしてください。",

@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "Vista unificada de las URLs de suscripción y los URI de compartición por nodo de un usuario.",
     "selectUser": "Usuario",
     "tabSub": "Enlaces de suscripción",
+    "importShadowrocket": "Importar en Shadowrocket",
     "tabUri": "URI de nodos",
     "noSub": "Sin URL de suscripción",
     "noNodes": "Ningún nodo vinculado. Vincule primero en Usuarios.",
