@@ -46,8 +46,10 @@ func Append(chunk string) {
 		}
 		lines = append(lines, stored)
 	}
-	if len(lines) > maxLines {
-		lines = lines[len(lines)-maxLines:]
+	if excess := len(lines) - maxLines; excess > 0 {
+		copy(lines, lines[excess:])
+		clear(lines[maxLines:])
+		lines = lines[:maxLines]
 	}
 }
 

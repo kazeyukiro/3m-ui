@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -37,6 +38,8 @@ type Bot struct {
 
 	mu             sync.Mutex
 	stopCh         chan struct{}
+	ctx            context.Context
+	cancel         context.CancelFunc
 	wg             sync.WaitGroup
 	webhookCleared bool
 
@@ -52,7 +55,8 @@ type Bot struct {
 }
 
 func NewBot(db *gorm.DB, mihomoSvc *mihomo.Service, userSvc *user.Service) *Bot {
-	return &Bot{db: db, mihomo: mihomoSvc, userSvc: userSvc, stopCh: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Bot{db: db, mihomo: mihomoSvc, userSvc: userSvc, stopCh: make(chan struct{}), ctx: ctx, cancel: cancel}
 }
 
 func (b *Bot) Start() {
@@ -63,6 +67,11 @@ func (b *Bot) Start() {
 	// not spawn a second long-poll goroutine racing on the same getUpdates
 	// offset (which would cause Telegram to return duplicate/conflicting updates).
 	b.startOnce.Do(func() {
+		b.mu.Lock()
+		if b.ctx == nil {
+			b.ctx, b.cancel = context.WithCancel(context.Background())
+		}
+		b.mu.Unlock()
 		b.wg.Add(1)
 		go func() {
 			defer b.wg.Done()
@@ -82,6 +91,9 @@ func (b *Bot) Stop() {
 	case <-b.stopCh:
 	default:
 		close(b.stopCh)
+	}
+	if b.cancel != nil {
+		b.cancel()
 	}
 	b.mu.Unlock()
 	b.wg.Wait()
@@ -138,7 +150,10 @@ func (b *Bot) loop() {
 		client := tgClient.longPollHTTPClient()
 
 		if !b.webhookCleared {
-			if err := deleteWebhook(client, settings.BotToken, tgClient.apiBase()); err != nil {
+			if err := deleteWebhookContext(b.ctx, client, settings.BotToken, tgClient.apiBase()); err != nil {
+				if b.ctx.Err() != nil {
+					return
+				}
 				log.Printf("telegram: deleteWebhook: %v", err)
 			} else {
 				b.webhookCleared = true
@@ -146,8 +161,11 @@ func (b *Bot) loop() {
 			}
 		}
 
-		updates, next, err := getUpdates(client, settings.BotToken, tgClient.apiBase(), offset, 30)
+		updates, next, err := getUpdatesContext(b.ctx, client, settings.BotToken, tgClient.apiBase(), offset, 30)
 		if err != nil {
+			if b.ctx.Err() != nil {
+				return
+			}
 			errStr := err.Error()
 			if strings.Contains(errStr, "401") || strings.Contains(strings.ToLower(errStr), "unauthorized") {
 				if !authFailed {
@@ -361,8 +379,16 @@ type tgUpdate struct {
 }
 
 func deleteWebhook(httpClient *http.Client, token, apiBase string) error {
+	return deleteWebhookContext(context.Background(), httpClient, token, apiBase)
+}
+
+func deleteWebhookContext(ctx context.Context, httpClient *http.Client, token, apiBase string) error {
 	endpoint := fmt.Sprintf("%s/bot%s/deleteWebhook?drop_pending_updates=false", apiBase, token)
-	resp, err := httpClient.Get(endpoint)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -375,6 +401,10 @@ func deleteWebhook(httpClient *http.Client, token, apiBase string) error {
 }
 
 func getUpdates(httpClient *http.Client, token, apiBase string, offset int64, timeoutSec int) ([]tgUpdate, int64, error) {
+	return getUpdatesContext(context.Background(), httpClient, token, apiBase, offset, timeoutSec)
+}
+
+func getUpdatesContext(ctx context.Context, httpClient *http.Client, token, apiBase string, offset int64, timeoutSec int) ([]tgUpdate, int64, error) {
 	q := url.Values{}
 	q.Set("timeout", strconv.Itoa(timeoutSec))
 	q.Set("allowed_updates", `["message","callback_query"]`)
@@ -382,7 +412,11 @@ func getUpdates(httpClient *http.Client, token, apiBase string, offset int64, ti
 		q.Set("offset", strconv.FormatInt(offset, 10))
 	}
 	endpoint := fmt.Sprintf("%s/bot%s/getUpdates?%s", apiBase, token, q.Encode())
-	resp, err := httpClient.Get(endpoint)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, offset, err
+	}
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, offset, err
 	}

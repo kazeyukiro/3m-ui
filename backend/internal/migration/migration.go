@@ -50,6 +50,11 @@ func DetectDatabase(db *sql.DB) (Source, error) {
 	return detectSource(sch), nil
 }
 
+// maxXrayConfigBytes caps the raw Xray JSON fallback read when archive
+// extraction fails, preventing a large non-archive upload from loading up to
+// maxUploadBytes (128 MiB) into the Go heap.
+const maxXrayConfigBytes = 4 << 20 // 4 MiB
+
 // Parse inspects an uploaded backup and returns a vendor-neutral snapshot.
 // It is read-only: nothing is written to the panel database.
 func Parse(r io.Reader) (*Snapshot, error) {
@@ -91,10 +96,13 @@ func ParseWithTempDir(r io.Reader, tempDir string) (*Snapshot, error) {
 	sourcePath, err := extractUploadFile(uploadPath, dir)
 	if err != nil {
 		// A raw Xray JSON config is text, not an archive. Read it only on the
-		// failure path after the structural checks above.
-		raw, readErr := os.ReadFile(uploadPath)
-		if readErr == nil && looksLikeXrayConfig(raw) {
-			return parseXrayConfig(raw)
+		// failure path when within maxXrayConfigBytes so a large non-archive
+		// upload cannot load 128 MiB into the Go heap.
+		if written <= maxXrayConfigBytes {
+			raw, readErr := os.ReadFile(uploadPath)
+			if readErr == nil && looksLikeXrayConfig(raw) {
+				return parseXrayConfig(raw)
+			}
 		}
 		return nil, err
 	}

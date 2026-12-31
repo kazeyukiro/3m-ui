@@ -67,28 +67,12 @@ func fetchAIACertificate(rawURL string) ([]byte, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("refusing AIA URL %q", rawURL)
 	}
+	transport := newAIATransport()
+	defer transport.CloseIdleConnections()
 	client := &http.Client{
 		Timeout:       5 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				host, port, err := net.SplitHostPort(addr)
-				if err != nil {
-					return nil, err
-				}
-				ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-				if err != nil {
-					return nil, err
-				}
-				d := &net.Dialer{Timeout: 3 * time.Second}
-				for _, ip := range ips {
-					if isPublicIP(ip.IP) {
-						return d.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
-					}
-				}
-				return nil, fmt.Errorf("AIA host %q resolves to non-public addresses", host)
-			},
-		},
+		Transport:     transport,
 	}
 	resp, err := client.Get(rawURL)
 	if err != nil {
@@ -99,6 +83,30 @@ func fetchAIACertificate(rawURL string) ([]byte, error) {
 		return nil, fmt.Errorf("AIA %s: HTTP %d", rawURL, resp.StatusCode)
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+}
+
+func newAIATransport() *http.Transport {
+	return &http.Transport{
+		DisableKeepAlives:   true,
+		TLSHandshakeTimeout: 5 * time.Second,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			d := &net.Dialer{Timeout: 3 * time.Second}
+			for _, ip := range ips {
+				if isPublicIP(ip.IP) {
+					return d.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+				}
+			}
+			return nil, fmt.Errorf("AIA host %q resolves to non-public addresses", host)
+		},
+	}
 }
 
 func isPublicIP(ip net.IP) bool {

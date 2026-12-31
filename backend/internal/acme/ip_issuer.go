@@ -90,6 +90,8 @@ type ipIssuer struct {
 	alpnCert *tls.Certificate
 	cert     *tls.Certificate
 	stop     chan struct{}
+	ctx      context.Context
+	cancel   context.CancelFunc
 	// challengeBound is set when permanent panel listeners answer ACME challenges.
 	challengeBound bool
 }
@@ -102,12 +104,15 @@ func newIPIssuer(ip, email, cacheDir string) (*ipIssuer, error) {
 	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	iss := &ipIssuer{
 		ip:       ip,
 		email:    strings.TrimSpace(email),
 		cacheDir: cacheDir,
 		http01:   &memoryHTTP01{},
 		stop:     make(chan struct{}),
+		ctx:      ctx,
+		cancel:   cancel,
 	}
 	if cert, err := iss.loadFromDisk(); err == nil && cert != nil {
 		iss.cert = cert
@@ -194,13 +199,13 @@ func (iss *ipIssuer) startTempChallengeListeners() (cleanup func()) {
 	if err != nil {
 		log.Printf("panel SSL: temp HTTP-01 :80 unavailable (%v); will try TLS-ALPN-01 if needed", err)
 	} else {
-		closers = append(closers, ln80)
 		srv := &http.Server{
 			Handler: iss.httpHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "ACME challenge only", http.StatusNotFound)
 			})),
 			ReadHeaderTimeout: 5 * time.Second,
 		}
+		closers = append(closers, ln80, srv)
 		safego.Go("acme temp http-01 server", func() { _ = srv.Serve(ln80) })
 		log.Printf("panel SSL: temp ACME HTTP-01 listening on :80")
 	}
@@ -228,10 +233,7 @@ func (iss *ipIssuer) startTempChallengeListeners() (cleanup func()) {
 					return
 				}
 				safego.Go("acme temp tls-alpn-01 conn", func() {
-					defer conn.Close()
-					tlsConn := tls.Server(conn, tlsCfg)
-					_ = tlsConn.Handshake()
-					_ = tlsConn.Close()
+					handleTempALPNConn(conn, tlsCfg, 10*time.Second)
 				})
 			}
 		})
@@ -273,8 +275,27 @@ func (s *ipChallengeSolver) CleanUp(_ context.Context, chal zacme.Challenge) err
 	return nil
 }
 
+func handleTempALPNConn(conn net.Conn, tlsCfg *tls.Config, timeout time.Duration) {
+	defer conn.Close()
+	if timeout > 0 {
+		_ = conn.SetDeadline(time.Now().Add(timeout))
+	}
+	tlsConn := tls.Server(conn, tlsCfg)
+	_ = tlsConn.Handshake()
+	_ = tlsConn.Close()
+}
+
+func (iss *ipIssuer) obtainContext() context.Context {
+	iss.mu.Lock()
+	defer iss.mu.Unlock()
+	if iss.ctx == nil {
+		iss.ctx, iss.cancel = context.WithCancel(context.Background())
+	}
+	return iss.ctx
+}
+
 func (iss *ipIssuer) obtainLocked() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(iss.obtainContext(), 5*time.Minute)
 	defer cancel()
 
 	iss.mu.Lock()
@@ -450,6 +471,12 @@ func (iss *ipIssuer) httpHandler(fallback http.Handler) http.Handler {
 }
 
 func (iss *ipIssuer) close() {
+	iss.mu.Lock()
+	cancel := iss.cancel
+	iss.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 	select {
 	case <-iss.stop:
 	default:

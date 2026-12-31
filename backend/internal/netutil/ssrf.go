@@ -163,8 +163,12 @@ func SafeDialContext(dialer *net.Dialer) func(context.Context, string, string) (
 func NewSafeHTTPClient(timeout time.Duration) *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
-		Proxy:       http.ProxyFromEnvironment,
-		DialContext: SafeDialContext(dialer),
+		Proxy:               http.ProxyFromEnvironment,
+		DialContext:         SafeDialContext(dialer),
+		IdleConnTimeout:     60 * time.Second,
+		TLSHandshakeTimeout: 10 * time.Second,
+		MaxIdleConns:        16,
+		MaxIdleConnsPerHost: 4,
 	}
 	return &http.Client{
 		Timeout:   timeout,
