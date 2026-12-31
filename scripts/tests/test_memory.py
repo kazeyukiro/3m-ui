@@ -28,3 +28,24 @@ class MemoryTuning(unittest.TestCase):
                 command += '\ncompute_mem_tuning\necho "$PANEL_GOMEMLIMIT $PANEL_GOGC $PANEL_MEMORYHIGH $PANEL_MEMORYMAX"'
                 result = subprocess.check_output(["sh", "-c", command], env=env, text=True)
                 self.assertEqual(result.strip(), expected)
+
+    def test_memory_high_stays_below_memory_max(self):
+        script = (Path(__file__).resolve().parents[1] / "install.sh").read_text()
+        start = script.index("compute_mem_tuning() {")
+        function = script[start:script.index("\n}", start) + 2]
+        cases = [
+            (150 * 1024, "", "107M 127M"),
+            (280 * 1024, "", "202M 238M"),
+            (256 * 1024, "200MiB", "184M 217M"),
+        ]
+        for kb, limit, expected in cases:
+            with self.subTest(kb=kb, limit=limit):
+                env = {"PATH": os.environ["PATH"]}
+                if limit:
+                    env["THREE_M_UI_GOMEMLIMIT"] = limit
+                command = "set -eu\nawk() { echo %d; }\nsay() { :; }\n" % kb + function
+                command += '\ncompute_mem_tuning\necho "$PANEL_MEMORYHIGH $PANEL_MEMORYMAX"'
+                result = subprocess.check_output(["sh", "-c", command], env=env, text=True)
+                self.assertEqual(result.strip(), expected)
+                high, hard = result.strip().split()
+                self.assertLessEqual(int(high.rstrip("M")), int(hard.rstrip("M")))

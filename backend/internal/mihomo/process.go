@@ -697,7 +697,7 @@ func (pm *ProcessManager) watchAdopted(pid int, done chan struct{}) {
 			return
 		default:
 		}
-		if !processAlive(pid) {
+		if !processAlive(pid) || !pm.matchesMihomoExe(pid) {
 			pm.handleProcessExit(nil, done, fmt.Errorf("adopted process PID %d exited", pid))
 			return
 		}
@@ -864,7 +864,10 @@ func (pm *ProcessManager) Stop() error {
 func (pm *ProcessManager) matchesMihomoExe(pid int) bool {
 	binary, err := filepath.EvalSymlinks(pm.BinaryPath())
 	if err != nil {
-		return false
+		// The configured binary can disappear while an adopted core is still
+		// running. Fall back to the configured path so Stop can still identify
+		// and signal that process instead of waiting forever.
+		binary = filepath.Clean(pm.BinaryPath())
 	}
 	return pm.exeMatchesManagedCore(pid, binary)
 }
@@ -976,7 +979,12 @@ func (pm *ProcessManager) stop() error {
 				_ = cmd.Process.Kill()
 			}
 
-			<-done
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				// Never hold lifecycleMu forever if the watcher cannot observe
+				// the exit. A later Start still scans /proc for a surviving core.
+			}
 		}
 	} else {
 		deadline :=

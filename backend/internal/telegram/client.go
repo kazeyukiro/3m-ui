@@ -59,9 +59,11 @@ var (
 
 func telegramBaseTransport() *http.Transport {
 	return &http.Transport{
-		IdleConnTimeout:       60 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 20 * time.Second,
+		IdleConnTimeout:     60 * time.Second,
+		TLSHandshakeTimeout: 10 * time.Second,
+		// No ResponseHeaderTimeout: getUpdates long-polls for 30s before the
+		// response headers arrive, and SendDocument waits on the server after a
+		// large upload. Each caller already sets http.Client.Timeout.
 		DialContext: (&net.Dialer{
 			Timeout:   10 * time.Second,
 			KeepAlive: 30 * time.Second,

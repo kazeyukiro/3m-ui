@@ -76,7 +76,11 @@ func (h *Handler) PreviewMigration(c *gin.Context) {
 	}
 	snap, err := h.parseMigrationUpload(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		status := http.StatusBadRequest
+		if uploadTooLarge(err) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	validateNodeConfigs(snap)
@@ -130,7 +134,11 @@ func (h *Handler) ImportMigration(c *gin.Context) {
 	}
 	snap, err := h.parseMigrationUpload(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		status := http.StatusBadRequest
+		if uploadTooLarge(err) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	validateNodeConfigs(snap)
@@ -174,8 +182,12 @@ func (h *Handler) parseMigrationUpload(c *gin.Context) (*migration.Snapshot, err
 	// Stream the uploaded part to a disk temp file (under the database
 	// directory so a tmpfs /tmp cannot absorb large uploads) and parse from
 	// disk without reading the whole archive into memory.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxRestoreUploadBytes)
 	mr, err := c.Request.MultipartReader()
 	if err != nil {
+		if uploadTooLarge(err) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("parse upload: invalid multipart request")
 	}
 	for {
@@ -184,6 +196,9 @@ func (h *Handler) parseMigrationUpload(c *gin.Context) (*migration.Snapshot, err
 			break
 		}
 		if nextErr != nil {
+			if uploadTooLarge(nextErr) {
+				return nil, nextErr
+			}
 			return nil, fmt.Errorf("parse upload: %w", nextErr)
 		}
 		if part.FormName() == "database" {

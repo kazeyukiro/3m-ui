@@ -25,6 +25,15 @@ import (
 
 const maxRestoreDatabaseBytes = 128 << 20
 
+// maxRestoreUploadBytes leaves room for multipart boundaries and part headers
+// around a maximum-sized database upload.
+const maxRestoreUploadBytes = maxRestoreDatabaseBytes + 4<<20
+
+func uploadTooLarge(err error) bool {
+	var maxErr *http.MaxBytesError
+	return errors.As(err, &maxErr)
+}
+
 var (
 	restartReqMu   sync.Mutex
 	restartRequest func()
@@ -397,8 +406,15 @@ func (h *Handler) RestoreDatabase(c *gin.Context) {
 	// Stream the multipart "database" part directly into queueRestore, which
 	// copies it to a disk temp file under the database directory with a hard
 	// 128 MiB cap. Nothing is buffered in RAM or spilled to /tmp tmpfs.
+	// MaxBytesReader bounds the whole request, including parts that arrive
+	// before the database file, so a client cannot stream an unbounded body.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxRestoreUploadBytes)
 	mr, err := c.Request.MultipartReader()
 	if err != nil {
+		if uploadTooLarge(err) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "upload exceeds the restore size limit"})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid upload (missing multipart boundary); refresh the page and retry"})
 		return
 	}
@@ -412,6 +428,10 @@ func (h *Handler) RestoreDatabase(c *gin.Context) {
 			break
 		}
 		if nextErr != nil {
+			if uploadTooLarge(nextErr) {
+				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "upload exceeds the restore size limit"})
+				return
+			}
 			c.JSON(http.StatusBadRequest, gin.H{"error": "upload was empty or interrupted"})
 			return
 		}
@@ -434,6 +454,9 @@ func (h *Handler) RestoreDatabase(c *gin.Context) {
 		}
 		if errors.Is(err, errRestorePending) {
 			status = http.StatusConflict
+		}
+		if uploadTooLarge(err) {
+			status = http.StatusRequestEntityTooLarge
 		}
 		c.JSON(status, gin.H{"error": err.Error()})
 		return

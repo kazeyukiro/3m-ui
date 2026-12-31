@@ -229,7 +229,9 @@ func backfillTrafficRecordUnix(db *gorm.DB) error {
 			substr(created_at, 23 + instr(substr(created_at, 20), ' '), 2)
 		ELSE created_at
 	END`
+	// unixepoch() returns NULL for text SQLite cannot parse. created_at_unix is
+	// NOT NULL, so keep those rows at 0 and let the created_at fallback handle them.
 	return db.Exec(`UPDATE traffic_records
-		SET created_at_unix = CAST(unixepoch(` + normalized + `) AS INTEGER)
+		SET created_at_unix = COALESCE(CAST(unixepoch(` + normalized + `) AS INTEGER), 0)
 		WHERE created_at_unix IS NULL OR created_at_unix = 0`).Error
 }
