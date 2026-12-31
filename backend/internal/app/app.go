@@ -385,13 +385,13 @@ func servePanel(panel *http.Server, ln net.Listener, db *gorm.DB, cfg *config.Co
 	}
 	serveErr := make(chan error, 1)
 	go func() {
-		defer safego.Recover("panel server")
-		if panel.TLSConfig != nil {
-			// The manager already loaded the certificate (and completed its chain).
-			serveErr <- panel.ServeTLS(ln, "", "")
-			return
-		}
-		serveErr <- panel.Serve(ln)
+		serveErr <- safego.Do("panel server", func() error {
+			if panel.TLSConfig != nil {
+				// The manager already loaded the certificate (and completed its chain).
+				return panel.ServeTLS(ln, "", "")
+			}
+			return panel.Serve(ln)
+		})
 	}()
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)

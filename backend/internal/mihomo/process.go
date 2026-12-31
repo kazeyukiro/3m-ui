@@ -437,32 +437,31 @@ func processAlive(pid int) bool {
 	return process.Signal(syscall.Signal(0)) == nil
 }
 
-// adoptExistingLocked 接管已经存在的 Mihomo。
-func (pm *ProcessManager) adoptExistingLocked(
-	pids []int,
-) int {
+// stopDuplicateProcesses picks the lowest PID to keep and terminates any extra
+// Mihomo processes without holding pm.mu during the shutdown wait.
+func (pm *ProcessManager) stopDuplicateProcesses(pids []int) int {
 	if len(pids) == 0 {
 		return 0
 	}
 
 	keep := pids[0]
-
 	for _, pid := range pids[1:] {
 		if pid < keep {
 			keep = pid
 		}
 	}
 
+	var dups []int
 	for _, pid := range pids {
 		if pid == keep {
 			continue
 		}
-
+		dups = append(dups, pid)
 		process, err := os.FindProcess(pid)
 		if err == nil {
 			_ = process.Signal(syscall.SIGTERM)
 		}
-
+		pm.mu.Lock()
 		pm.appendLogLocked(
 			fmt.Sprintf(
 				"stopped duplicate Mihomo process PID %d; keeping PID %d",
@@ -470,16 +469,18 @@ func (pm *ProcessManager) adoptExistingLocked(
 				keep,
 			),
 		)
+		pm.mu.Unlock()
+	}
+
+	if len(dups) == 0 {
+		return keep
 	}
 
 	// Wait for duplicate cores to release their listener sockets before
 	// adopting the keeper. Otherwise a replacement core can keep failing to
 	// bind the same port on every apply.
 	deadline := time.Now().Add(3 * time.Second)
-	for _, pid := range pids {
-		if pid == keep {
-			continue
-		}
+	for _, pid := range dups {
 		for processAlive(pid) && time.Now().Before(deadline) {
 			time.Sleep(50 * time.Millisecond)
 		}
@@ -490,14 +491,17 @@ func (pm *ProcessManager) adoptExistingLocked(
 		}
 	}
 
+	return keep
+}
+
+// adoptExistingPIDLocked records keep as the adopted Mihomo process.
+func (pm *ProcessManager) adoptExistingPIDLocked(keep int) {
 	pm.pid = keep
 	pm.startTime = time.Now()
 	pm.desired = true
 	pm.external = true
 	pm.cmd = nil
 	pm.done = make(chan struct{})
-
-	return keep
 }
 
 func (pm *ProcessManager) Start() error {
@@ -578,39 +582,31 @@ func (pm *ProcessManager) start() error {
 	// which are immutable after construction, so it can be computed before the
 	// lock is acquired. Only the subsequent state mutation needs the lock.
 	existing := pm.findExistingProcesses()
-
-	pm.mu.Lock()
-
-	if pm.isRunning() {
-		pid := pm.pid
-
-		pm.mu.Unlock()
-
-		return fmt.Errorf(
-			"mihomo is already running (PID: %d)",
-			pid,
-		)
-	}
-
 	if len(existing) > 0 {
-		pid := pm.adoptExistingLocked(existing)
-		done := pm.done
+		keep := pm.stopDuplicateProcesses(existing)
 
+		pm.mu.Lock()
+		if pm.isRunning() {
+			pid := pm.pid
+			pm.mu.Unlock()
+			return fmt.Errorf(
+				"mihomo is already running (PID: %d)",
+				pid,
+			)
+		}
+		pm.adoptExistingPIDLocked(keep)
+		done := pm.done
 		pm.appendLogLocked(
 			fmt.Sprintf(
 				"adopted existing Mihomo process PID %d",
-				pid,
+				keep,
 			),
 		)
-
 		pm.mu.Unlock()
 
-		safego.Go("mihomo watch-adopted", func() { pm.watchAdopted(pid, done) })
-
+		safego.Go("mihomo watch-adopted", func() { pm.watchAdopted(keep, done) })
 		return nil
 	}
-
-	pm.mu.Unlock()
 
 	cmd := exec.Command(
 		binaryPath,
@@ -645,7 +641,10 @@ func (pm *ProcessManager) start() error {
 	pm.pid = cmd.Process.Pid
 	pm.startTime = time.Now()
 	pm.done = make(chan struct{})
-	pm.desired = true
+	// Leave desired=false during the initial 500ms startup probe so an
+	// immediate exit is reported synchronously by start() instead of racing
+	// handleProcessExit into firing crash recovery / crash notifications.
+	pm.desired = false
 	pm.external = false
 
 	done := pm.done
@@ -673,6 +672,11 @@ func (pm *ProcessManager) start() error {
 		)
 
 	case <-time.After(500 * time.Millisecond):
+		pm.mu.Lock()
+		if pm.cmd == cmd {
+			pm.desired = true
+		}
+		pm.mu.Unlock()
 		return nil
 	}
 }
@@ -727,8 +731,6 @@ func (pm *ProcessManager) handleProcessExit(
 	done chan struct{},
 	err error,
 ) {
-	close(done)
-
 	pm.mu.Lock()
 
 	if err != nil {
@@ -779,6 +781,7 @@ func (pm *ProcessManager) handleProcessExit(
 	applyMu := pm.applyMutex
 
 	pm.mu.Unlock()
+	close(done)
 
 	if crashed && crashHandler != nil && crashes <= 3 {
 		go func() {
@@ -1033,8 +1036,9 @@ func (pm *ProcessManager) Restart() error {
 		// The panel restarted and has not adopted the surviving core yet.
 		// Adopt it just long enough to stop it; otherwise start() would adopt
 		// the old process instead of applying the new config/secret.
+		pid := pm.stopDuplicateProcesses(pids)
 		pm.mu.Lock()
-		pid := pm.adoptExistingLocked(pids)
+		pm.adoptExistingPIDLocked(pid)
 		done := pm.done
 		pm.mu.Unlock()
 		safego.Go("mihomo watch-adopted", func() { pm.watchAdopted(pid, done) })

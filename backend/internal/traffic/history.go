@@ -223,7 +223,7 @@ func historyQuerySQL() string {
 		SELECT (created_at_unix / ?) * ? AS bucket, upload_bytes AS up, download_bytes AS down
 		FROM traffic_records
 		WHERE proxy_user_id = ? AND deleted_at IS NULL
-			AND created_at_unix >= ? AND created_at_unix <= ?
+			AND created_at_unix > 0 AND created_at_unix >= ? AND created_at_unix <= ?
 		UNION ALL
 		SELECT (CAST(unixepoch(` + normalizedCreatedAtSQL + `) AS INTEGER) / ?) * ? AS bucket, upload_bytes AS up, download_bytes AS down
 		FROM traffic_records
