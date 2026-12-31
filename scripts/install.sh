@@ -196,6 +196,9 @@ arch(){
 # No swap creation. No mmap hacks. Pure Go runtime tuning.
 #
 # Override: THREE_M_UI_GOMEMLIMIT=80MiB THREE_M_UI_GOGC=75
+# These overrides affect this installer's helper processes and the unit's
+# MemoryHigh. The long-running panel sets its own GOMEMLIMIT in memlimit.go
+# and does not inherit these values from the service unit.
 compute_mem_tuning() {
   TOTAL_KB=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 524288)
   TOTAL_MB=$((TOTAL_KB / 1024))
@@ -225,6 +228,14 @@ compute_mem_tuning() {
       # The cgroup holds the panel and Mihomo together, so size the hard cap
       # against host RAM rather than 1.5× the panel's own heap budget.
       PANEL_MEMORYMAX="$((TOTAL_MB * 85 / 100))M"
+      # MemoryHigh above MemoryMax disables the soft reclaim threshold and the
+      # process hits the hard cap instead. Keep the soft limit below the hard cap.
+      _high=${PANEL_MEMORYHIGH%M}
+      _max=${PANEL_MEMORYMAX%M}
+      _cap=$((_max * 85 / 100))
+      if [ "$_high" -gt "$_cap" ]; then
+        PANEL_MEMORYHIGH="${_cap}M"
+      fi
       ;;
     *)
       PANEL_MEMORYHIGH="infinity"

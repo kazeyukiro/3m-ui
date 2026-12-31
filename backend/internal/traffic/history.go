@@ -181,18 +181,7 @@ func QueryHistory(db *gorm.DB, userID uint, p HistoryParams) (HistoryResponse, e
 	// Rows written before the created_at_unix migration (or by legacy tools)
 	// have unix=0; fall back to parsing created_at only for those rows so the
 	// normal path stays index-friendly.
-	err = db.Raw(`SELECT (CASE WHEN created_at_unix > 0 THEN created_at_unix
-			ELSE CAST(unixepoch(`+normalizedCreatedAtSQL+`) AS INTEGER) END / ?) * ? AS bucket,
-		COALESCE(SUM(upload_bytes), 0) AS up,
-		COALESCE(SUM(download_bytes), 0) AS down
-		FROM traffic_records
-		WHERE proxy_user_id = ? AND deleted_at IS NULL
-			AND (
-				(created_at_unix >= ? AND created_at_unix <= ?)
-				OR (created_at_unix = 0 AND unixepoch(`+normalizedCreatedAtSQL+`) >= ? AND unixepoch(`+normalizedCreatedAtSQL+`) <= ?)
-			)
-		GROUP BY bucket ORDER BY bucket`,
-		intervalSec, intervalSec, userID, from.Unix(), now.Unix(), from.Unix(), now.Unix()).Scan(&rows).Error
+	err = db.Raw(historyQuerySQL(), historyQueryArgs(userID, from, now, intervalSec)...).Scan(&rows).Error
 	if err != nil {
 		return HistoryResponse{}, err
 	}
@@ -226,6 +215,31 @@ func QueryHistory(db *gorm.DB, userID uint, p HistoryParams) (HistoryResponse, e
 	}, nil
 }
 
+// historyQuerySQL splits backfilled rows from legacy unix=0 rows so SQLite can
+// range-seek idx_traffic_records_user_unix even when the database has no
+// ANALYZE statistics. The previous OR predicate scanned every row for the user.
+func historyQuerySQL() string {
+	return `SELECT bucket, COALESCE(SUM(up), 0) AS up, COALESCE(SUM(down), 0) AS down FROM (
+		SELECT (created_at_unix / ?) * ? AS bucket, upload_bytes AS up, download_bytes AS down
+		FROM traffic_records
+		WHERE proxy_user_id = ? AND deleted_at IS NULL
+			AND created_at_unix >= ? AND created_at_unix <= ?
+		UNION ALL
+		SELECT (CAST(unixepoch(` + normalizedCreatedAtSQL + `) AS INTEGER) / ?) * ? AS bucket, upload_bytes AS up, download_bytes AS down
+		FROM traffic_records
+		WHERE proxy_user_id = ? AND deleted_at IS NULL
+			AND created_at_unix = 0
+			AND unixepoch(` + normalizedCreatedAtSQL + `) >= ? AND unixepoch(` + normalizedCreatedAtSQL + `) <= ?
+	) GROUP BY bucket ORDER BY bucket`
+}
+
+func historyQueryArgs(userID uint, from, now time.Time, intervalSec int64) []interface{} {
+	return []interface{}{
+		intervalSec, intervalSec, userID, from.Unix(), now.Unix(),
+		intervalSec, intervalSec, userID, from.Unix(), now.Unix(),
+	}
+}
+
 // CleanupFilter selects which traffic_records rows to purge. An empty filter
 // (neither field set) purges every row. Rows are hard-deleted (including any
 // soft-deleted rows) so the table actually shrinks; ProxyUser.TrafficUsed,
@@ -249,7 +263,10 @@ func CleanupHistory(db *gorm.DB, f CleanupFilter) (int64, error) {
 			q = q.Where("proxy_user_id = ?", *f.UserID)
 		}
 		if f.Before != nil {
-			q = q.Where("created_at_unix < ? OR (created_at_unix = 0 AND unixepoch("+normalizedCreatedAtSQL+") < ?)", f.Before.Unix(), f.Before.Unix())
+			// created_at_unix = 0 means the row has not been backfilled yet.
+			// 0 < cutoff is always true, so the indexed branch must require a
+			// real timestamp and leave those rows to the created_at fallback.
+			q = q.Where("(created_at_unix > 0 AND created_at_unix < ?) OR (created_at_unix = 0 AND unixepoch("+normalizedCreatedAtSQL+") < ?)", f.Before.Unix(), f.Before.Unix())
 		}
 		var ids []uint
 		if err := q.Limit(batch).Find(&ids).Error; err != nil {

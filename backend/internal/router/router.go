@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -202,6 +203,7 @@ type frontendAsset struct {
 	name, contentType, etag, cacheControl string
 	gzipEligible                          bool
 	gzipOnce                              sync.Once
+	gzipReady                             atomic.Bool
 	compressed                            []byte
 	compressedETag                        string
 }
@@ -273,6 +275,21 @@ func MountFrontend(r *gin.Engine, frontendFS fs.FS, webPath string) {
 			}
 			name, asset = "index.html", assets["index.html"]
 		}
+		if asset.gzipEligible {
+			// Both the gzip and identity bodies can be served for this URL.
+			c.Writer.Header().Add("Vary", "Accept-Encoding")
+		}
+		wantGzip := asset.gzipEligible && c.Request.Header.Get("Range") == "" && acceptsFrontendGzip(c.Request.Header.Values("Accept-Encoding"))
+		if wantGzip {
+			if compressed, compressedETag := asset.cachedGzip(); compressed != nil {
+				c.Header("Content-Type", asset.contentType)
+				c.Header("Cache-Control", asset.cacheControl)
+				c.Header("ETag", compressedETag)
+				c.Header("Content-Encoding", "gzip")
+				http.ServeContent(c.Writer, c.Request, name, time.Time{}, bytes.NewReader(compressed))
+				return
+			}
+		}
 		data := asset.data
 		if data == nil {
 			var readErr error
@@ -284,12 +301,11 @@ func MountFrontend(r *gin.Engine, frontendFS fs.FS, webPath string) {
 			}
 		}
 		etag := asset.etag
-		if asset.gzipEligible && c.Request.Header.Get("Range") == "" && acceptsFrontendGzip(c.Request.Header.Values("Accept-Encoding")) {
+		if wantGzip {
 			compressed, compressedETag := asset.compressedRepresentation(data)
 			if compressed != nil {
 				data = compressed
 				etag = compressedETag
-				c.Writer.Header().Add("Vary", "Accept-Encoding")
 				c.Header("Content-Encoding", "gzip")
 			}
 		}
@@ -298,6 +314,15 @@ func MountFrontend(r *gin.Engine, frontendFS fs.FS, webPath string) {
 		c.Header("ETag", etag)
 		http.ServeContent(c.Writer, c.Request, name, time.Time{}, bytes.NewReader(data))
 	})
+}
+
+// cachedGzip returns the gzip body after the first successful compression.
+// Later requests can serve it without reading the uncompressed asset again.
+func (a *frontendAsset) cachedGzip() ([]byte, string) {
+	if a == nil || !a.gzipReady.Load() {
+		return nil, ""
+	}
+	return a.compressed, a.compressedETag
 }
 
 // compressedRepresentation lazily builds and caches the gzip body for a
@@ -318,6 +343,7 @@ func (a *frontendAsset) compressedRepresentation(raw []byte) ([]byte, string) {
 		if buffer.Len() < len(raw) {
 			a.compressed = buffer.Bytes()
 			a.compressedETag = fmt.Sprintf(`"%x"`, sha256.Sum256(a.compressed))
+			a.gzipReady.Store(true)
 		}
 	})
 	return a.compressed, a.compressedETag
