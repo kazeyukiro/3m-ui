@@ -131,6 +131,13 @@ func shadowrocketSubscriptionFromLinks(links []string) ([]byte, int, error) {
 			skippedReasons = append(skippedReasons, "TUIC v4 token link unsupported")
 			continue
 		}
+		if (scheme == "hysteria2" || scheme == "hy2") && shadowrocketHy2Obfs(uri) == "webrtc" {
+			// No official Shadowrocket document lists webrtc obfuscation.
+			// Passing the link through would hand the client an obfs value it
+			// does not document.
+			skippedReasons = append(skippedReasons, "Hysteria2 obfs webrtc unsupported")
+			continue
+		}
 
 		norm, name := normalizeShadowrocketURI(uri)
 		if name != "" {
@@ -239,6 +246,14 @@ func normalizeShadowrocketURI(uri string) (string, string) {
 		out += "?" + encoded
 	}
 	return out, frag
+}
+
+func shadowrocketHy2Obfs(uri string) string {
+	parsed, err := url.Parse(uri)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(parsed.Query().Get("obfs")))
 }
 
 func isTruthyFlag(v string) bool {

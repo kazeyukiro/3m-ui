@@ -347,7 +347,7 @@ export default {
     "client_fingerprintHint": "uTLS fingerprint (wiki: client-fingerprint): chrome, firefox, random…",
     "public_portHint": "Port written to clients when different from listen (NAT map).",
     "masqueradeHint": "HTTP masquerade (wiki: masquerade) for probe camouflage.",
-    "obfsHint": "Obfuscation type (wiki: obfs), e.g. salamander / gecko for Hysteria2.",
+    "obfsHint": "Obfuscation type (wiki: obfs), e.g. salamander / gecko / webrtc for Hysteria2.",
     "downHint": "Hysteria2 max download rate (wiki: down).",
     "upHint": "Hysteria2 max upload rate (wiki: up), e.g. 100 Mbps.",
     "service-nameHint": "gRPC service name.",

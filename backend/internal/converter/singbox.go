@@ -482,11 +482,15 @@ func mihomoProxyToSingbox(p map[string]interface{}) (map[string]interface{}, str
 				ob["down_mbps"] = n
 			}
 		}
-		// 官方 hysteria2 outbound 的 obfs.type 只接受 salamander / gecko。
-		// 面板两种都允许；写入闭集外的值会让内核拒绝整份订阅，
-		// 因此仅在闭集内输出 obfs 对象，其余情况省略（等同不混淆）。
+		// Official sing-box hysteria2 outbound obfs.type is salamander or gecko
+		// (https://sing-box.sagernet.org/configuration/outbound/hysteria2/).
+		// webrtc is a Mihomo Alpha obfuscator and is not in that set. Omitting
+		// it would export a node that cannot complete the handshake, so skip it.
 		if obfs, ok := p["obfs"].(string); ok {
 			obfs = strings.ToLower(strings.TrimSpace(obfs))
+			if obfs == "webrtc" {
+				return nil, ""
+			}
 			if obfs == "salamander" || obfs == "gecko" {
 				obf := map[string]interface{}{"type": obfs}
 				if pwd, ok := p["obfs-password"].(string); ok && pwd != "" {

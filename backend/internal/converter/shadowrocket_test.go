@@ -88,6 +88,12 @@ func TestShadowrocketSubscriptionOnlyUnsupportedReturnsError(t *testing.T) {
 	if skipped != 2 {
 		t.Fatalf("skipped = %d, want 2", skipped)
 	}
+	_, skippedWebRTC, err := shadowrocketSubscriptionFromLinks([]string{
+		"hysteria2://pw@hy2.example.com:443?obfs=webrtc&obfs-password=opw#hy",
+	})
+	if err == nil || skippedWebRTC != 1 {
+		t.Fatalf("webrtc hysteria2 must be skipped for Shadowrocket, skipped=%d err=%v", skippedWebRTC, err)
+	}
 
 	if _, _, err := shadowrocketSubscriptionFromLinks(nil); err == nil {
 		t.Fatalf("empty input must return an error")

@@ -265,7 +265,7 @@ func hysteria2Capability() ProtocolCapability {
 		Fields: []FieldCapability{
 			{Path: "up", Label: "Up", Type: FieldString, Description: "Max upload bandwidth (wiki: up), e.g. 100 Mbps."},
 			{Path: "down", Label: "Down", Type: FieldString, Description: "Max download bandwidth (wiki: down)."},
-			{Path: "obfs", Label: "Obfs", Type: FieldString, Options: []string{"salamander", "gecko"}, Description: "QUIC obfuscation type (wiki: obfs). Mihomo and Loon support salamander and gecko."},
+			{Path: "obfs", Label: "Obfs", Type: FieldString, Options: []string{"salamander", "gecko", "webrtc"}, Description: "QUIC obfuscation type. Mihomo Alpha accepts salamander, gecko, and webrtc. webrtc still requires obfs-password."},
 			{Path: "obfs-password", Label: "Obfs Password", Type: FieldSecret, Description: "Obfuscation password (wiki: obfs-password); must match client."},
 			{Path: "obfs-min-packet-size", Label: "Obfs Min Packet Size", Type: FieldInteger, Description: "Gecko-only minimum packet size in bytes (mihomo: obfs-min-packet-size). Ignored unless obfs is gecko."},
 			{Path: "obfs-max-packet-size", Label: "Obfs Max Packet Size", Type: FieldInteger, Description: "Gecko-only maximum packet size in bytes (mihomo: obfs-max-packet-size). Must be >= the minimum."},
