@@ -60,7 +60,7 @@ Five steps are enough for a first run; the full walkthrough is in the [Quick sta
 
 Open **Share**, select a user and tap **Import into Shadowrocket**. You can also select **Shadowrocket** after creating a node, or scan the subscription QR code with the app.
 
-To force this format, append `?target=shadowrocket` to the user's subscription URL. The server returns a Base64 list of share links and leaves routing rules to the app. It skips ShadowQUIC, TUIC v4 and listeners without a share URI, including Naive. If no compatible nodes remain, the endpoint returns HTTP 422 and the built-in subscription page hides the Shadowrocket actions.
+To force this format, append `?target=shadowrocket` to the user's subscription URL. The server returns a Base64 list of share links (covering local listeners, remote cluster mirrors and the user's external subscriptions) and leaves routing rules to the app. Supported protocols include VLESS, VMess (including REALITY), Trojan (including REALITY), Shadowsocks/SSR, Hysteria/Hysteria2, TUIC v5, AnyTLS, Snell (v1–v6), Mieru (`mierus://`), HTTP/HTTPS, SOCKS5/Mixed and WireGuard; unsupported protocols (ShadowQUIC, Naive, Tsubasa, Sudoku, TrustTunnel and TUIC v4) are skipped. If no compatible nodes remain, the endpoint returns HTTP 422 and the built-in subscription page hides the Shadowrocket actions.
 
 ### Use an AI assistant (optional)
 

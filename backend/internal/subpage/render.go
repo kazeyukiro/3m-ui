@@ -307,7 +307,7 @@ func RenderHTML(db *gorm.DB, pu models.ProxyUser, subBase string, links []string
 		SingboxDeepLink:      template.URL("sing-box://import-remote?url=" + url.QueryEscape(base+"?target=singbox")),
 		SubShadowrocketURL:   base + "?target=shadowrocket",
 		ShadowrocketDeepLink: template.URL("shadowrocket://add/" + url.QueryEscape(base+"?target=shadowrocket")),
-		HasShadowrocketLinks: converter.HasShadowrocketLinks(links),
+		HasShadowrocketLinks: converter.HasShadowrocketLinks(links) || converter.HasUserShadowrocketExtraNodes(db, pu),
 		HistoryURL:           base + "/traffic/history",
 	}
 
