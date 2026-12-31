@@ -2,6 +2,7 @@ package converter
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -193,5 +194,99 @@ func TestShadowrocketSubscriptionNaiveSchemesFiltered(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "no Shadowrocket-compatible share links") {
 		t.Fatalf("expected unsupported-links error for Naive-only URIs, got %v", err)
+	}
+}
+
+func TestShadowrocketVMessNamesAndTLS(t *testing.T) {
+	vmess := "vmess://" + EncodeBase64([]byte(`{"ps":"香港","add":"hk.example","id":"client","port":443,"net":"ws","path":"/socket","tls":"tls","allowInsecure":"1","extra":{"value":2}}`))
+	raw, skipped, err := shadowrocketSubscriptionFromLinks([]string{
+		"vless://id@one.example:443#香港",
+		"trojan://pw@two.example:443#香港-2",
+		vmess, vmess,
+		"trojan://pw@three.example:443#香港",
+	})
+	if err != nil || skipped != 0 {
+		t.Fatalf("skipped=%d err=%v", skipped, err)
+	}
+	lines := decodeB64Sub(t, raw)
+	if len(lines) != 5 || !strings.HasSuffix(lines[4], "#"+url.PathEscape("香港-5")) {
+		t.Fatalf("unexpected names: %v", lines)
+	}
+	for i, want := range []string{"香港-3", "香港-4"} {
+		b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(lines[i+2], "vmess://"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(b, &obj); err != nil {
+			t.Fatal(err)
+		}
+		if string(obj["ps"]) != `"`+want+`"` || string(obj["skip-cert-verify"]) != "true" ||
+			string(obj["port"]) != "443" || string(obj["path"]) != `"/socket"` || string(obj["extra"]) != `{"value":2}` {
+			t.Fatalf("unexpected VMess fields: %s", b)
+		}
+	}
+}
+
+func TestShadowrocketNativeProtocols(t *testing.T) {
+	secret := "key+/@?="
+	server := "[2001:db8::1]:443"
+	credential := "chacha20-ietf-poly1305:" + secret
+	snell := "snell://" + server + "?psk=" + url.QueryEscape(secret)
+	links := []string{
+		snell + "&version=6&mode=unshaped&udp=1#V6",
+		snell + "&version=5&obfs=tls&obfs-host=cdn.example#V5",
+		"tuic://uuid:p%40ss@" + server + "?congestion_control=cubic&allow_insecure=1#TUIC",
+		"ss://" + EncodeBase64([]byte(credential)) + "@" + server + "?plugin=obfs-local%3Bobfs%3Dtls#SS",
+	}
+	raw, skipped, err := shadowrocketSubscriptionFromLinks(links)
+	if err != nil || skipped != 0 {
+		t.Fatalf("skipped=%d err=%v", skipped, err)
+	}
+	lines := decodeB64Sub(t, raw)
+	if len(lines) != len(links) {
+		t.Fatalf("got %d links, want %d", len(lines), len(links))
+	}
+	payload, query, _ := strings.Cut(strings.TrimPrefix(lines[0], "snell://"), "?")
+	endpoint, err := base64.RawStdEncoding.DecodeString(payload)
+	if err != nil || string(endpoint) != credential+"@"+server || query != "mode=unshaped&udp=1&version=6#V6" {
+		t.Fatalf("invalid Snell endpoint: %s", lines[0])
+	}
+	for index, plugin := range map[int]string{1: "obfs-local;obfs=tls;obfs-host=cdn.example", 3: "obfs-local;obfs=tls"} {
+		u, err := url.Parse(lines[index])
+		if err != nil || u.Host != server || u.User == nil || u.Query().Get("plugin") != plugin || u.Query().Has("psk") {
+			t.Fatalf("invalid plugin URI: %s", lines[index])
+		}
+		decoded, err := base64.RawURLEncoding.DecodeString(u.User.Username())
+		if err != nil || string(decoded) != credential {
+			t.Fatalf("invalid plugin credentials: %s", lines[index])
+		}
+	}
+	tuic, err := url.Parse(lines[2])
+	if err != nil || tuic.User.String() != "uuid:p%40ss" || tuic.Query().Get("congestion_controller") != "cubic" ||
+		tuic.Query().Get("allowInsecure") != "1" {
+		t.Fatalf("invalid TUIC URI: %s", lines[2])
+	}
+}
+
+func TestShadowrocketAccessTokenStopsOnCredentialFailure(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Omit listener_users to force the credentials lookup to fail.
+	if err := db.AutoMigrate(&models.Listener{}); err != nil {
+		t.Fatal(err)
+	}
+	l := models.Listener{Name: "node", Protocol: "vless", Enabled: true, Port: "443"}
+	if err := db.Create(&l).Error; err != nil {
+		t.Fatal(err)
+	}
+	gen := func(models.Listener, string, []user.Credential) ([]string, error) {
+		t.Fatal("must not fall back to listener defaults on a credential lookup error")
+		return nil, nil
+	}
+	if _, err := GenerateAccessTokenShadowrocketSubscription(db, models.AccessToken{ListenerID: l.ID}, nil, gen); err == nil {
+		t.Fatal("expected a credentials error")
 	}
 }

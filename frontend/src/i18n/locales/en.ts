@@ -1706,6 +1706,7 @@ export default {
     "subtitle": "Unified view of subscription URLs and per-node share URIs for a user.",
     "selectUser": "User",
     "tabSub": "Subscription links",
+    "importShadowrocket": "Import into Shadowrocket",
     "tabUri": "Node URIs",
     "noSub": "No subscription URL",
     "noNodes": "No nodes bound. Bind listeners under Users first.",

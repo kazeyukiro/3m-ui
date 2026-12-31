@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "Tampilan terpadu URL langganan dan URI berbagi per node untuk seorang pengguna.",
     "selectUser": "Pengguna",
     "tabSub": "Tautan langganan",
+    "importShadowrocket": "Impor ke Shadowrocket",
     "tabUri": "URI node",
     "noSub": "Tidak ada URL langganan",
     "noNodes": "Belum ada node terikat. Ikat dulu di Pengguna.",

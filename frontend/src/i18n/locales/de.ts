@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "Einheitliche Ansicht der Abonnement-URLs und der Share-URIs pro Knoten für einen Benutzer.",
     "selectUser": "Benutzer",
     "tabSub": "Abo-Links",
+    "importShadowrocket": "In Shadowrocket importieren",
     "tabUri": "Knoten-URIs",
     "noSub": "Keine Abo-URL",
     "noNodes": "Keine Knoten gebunden. Zuerst unter Benutzer binden.",

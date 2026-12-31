@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "Xem thống nhất URL subscribe và URI chia sẻ theo nút của một người dùng.",
     "selectUser": "Người dùng",
     "tabSub": "Liên kết đăng ký",
+    "importShadowrocket": "Nhập vào Shadowrocket",
     "tabUri": "URI nút",
     "noSub": "Không có URL đăng ký",
     "noNodes": "Chưa gán nút. Hãy gán trong Người dùng trước.",

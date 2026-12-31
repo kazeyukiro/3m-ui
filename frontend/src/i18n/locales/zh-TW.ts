@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "统一查看使用者訂閱連結与已綁定節點的分享 URI。",
     "selectUser": "選擇使用者",
     "tabSub": "訂閱連結",
+    "importShadowrocket": "一鍵匯入 Shadowrocket",
     "tabUri": "節點 URI",
     "noSub": "暂無訂閱位址",
     "noNodes": "该使用者未綁定節點，請先在使用者管理中綁定。",

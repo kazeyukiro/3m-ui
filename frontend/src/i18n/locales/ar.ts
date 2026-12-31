@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "عرض موحد لعناوين URL الاشتراك وURIs المشاركة لكل عقدة الخاصة بمستخدم واحد.",
     "selectUser": "المستخدم",
     "tabSub": "روابط الاشتراك",
+    "importShadowrocket": "استيراد إلى Shadowrocket",
     "tabUri": "معرفات العقد",
     "noSub": "لا يوجد رابط اشتراك",
     "noNodes": "لا عقد مربوطة. اربط أولاً في المستخدمين.",

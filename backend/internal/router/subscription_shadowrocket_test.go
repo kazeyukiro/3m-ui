@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -23,17 +23,16 @@ import (
 
 func TestShadowrocketSubscriptionRoutesAndUserAgent(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	dir := "/tmp/3m-ui-shadowrocket-sub-test"
-	_ = os.RemoveAll(dir)
-	defer os.RemoveAll(dir)
+	t.Setenv("PUBLIC_URL", "https://subs.example")
+	dir := t.TempDir()
 
 	cfg := &config.Config{}
 	cfg.Server.Mode = "debug"
+	cfg.Server.SubPath = "/members/sub/"
 	cfg.Database.Path = dir + "/db.sqlite"
 	cfg.Mihomo.Binary = "/tmp/dummy-nonexistent"
 	cfg.Mihomo.Config = dir + "/config.yaml"
 	cfg.JWT.Secret = "test-secret-for-shadowrocket-sub"
-	_ = os.MkdirAll(dir, 0o755)
 
 	db, err := database.InitDB(cfg.Database.Path)
 	if err != nil {
@@ -134,6 +133,27 @@ func TestShadowrocketSubscriptionRoutesAndUserAgent(t *testing.T) {
 		assertBase64VLESS(get(p, "curl/8.0"), p)
 	}
 
+	// A browser-like Accept header must not turn client imports into a web page.
+	for _, tc := range []struct{ path, ua string }{
+		{"/members/sub/" + pu.SubToken + "?encrypt=0", "Shadowrocket/2.2.93"},
+		{"/sub/" + pu.SubToken + "?target=shadowrocket&encrypt=false", "Mozilla/5.0"},
+		{"/shadowrocket/" + pu.SubToken + "?target=clash", "Clash"},
+		{"/api/v1/client/shadowrocket/" + pu.SubToken, "Mozilla/5.0"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		req.Header.Set("User-Agent", tc.ua)
+		req.Header.Set("Accept", "text/html, */*")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		assertBase64VLESS(w, tc.path)
+		if got := w.Header().Get("Profile-Web-Page-Url"); got != "https://subs.example/members/sub/"+pu.SubToken+"?html=1" {
+			t.Fatalf("profile page URL = %q", got)
+		}
+	}
+	if w := get("/sub/"+pu.SubToken+"?target=clash", "Shadowrocket"); !strings.HasPrefix(w.Header().Get("Content-Type"), "text/yaml") {
+		t.Fatal("explicit Clash target must override Shadowrocket auto-detection")
+	}
+
 	// 3. AccessToken shadowrocket_link works (previously returned 400).
 	accW := get("/api/v1/client/sub/"+access.Token+"?target=shadowrocket", "curl/8.0")
 	if accW.Code != http.StatusOK {
@@ -154,28 +174,47 @@ func TestShadowrocketSubscriptionRoutesAndUserAgent(t *testing.T) {
 	if err := json.Unmarshal(infoW.Body.Bytes(), &info); err != nil {
 		t.Fatalf("parse info json: %v", err)
 	}
-	if !strings.Contains(info.Links["shadowrocket"], "?target=shadowrocket") {
+	srURL := "https://subs.example/members/sub/" + pu.SubToken + "?target=shadowrocket"
+	if info.Links["shadowrocket"] != srURL {
 		t.Fatalf("info links.shadowrocket = %q", info.Links["shadowrocket"])
 	}
 
 	// 5. HTML subscription page includes Shadowrocket one-tap import and copy URL.
-	htmlW := get("/api/v1/client/sub/"+pu.SubToken+"?html=1", "Mozilla/5.0")
+	htmlW := get("/api/v1/client/sub/"+pu.SubToken+"?html=1", "Shadowrocket")
 	if htmlW.Code != http.StatusOK {
 		t.Fatalf("html page status = %d", htmlW.Code)
 	}
-	for _, want := range []string{"shadowrocket://add/", "id=\"copyShadowrocket\"", "target=shadowrocket"} {
+	for _, want := range []string{"shadowrocket://add/" + url.QueryEscape(srURL), `id="copyShadowrocket" data-link="` + srURL + `"`} {
 		if !strings.Contains(htmlW.Body.String(), want) {
 			t.Fatalf("html subpage missing %q", want)
+		}
+	}
+
+	// Exercise the actual node builder and both targets for the same account.
+	snell := models.Listener{
+		Name: "snell", Protocol: "snell", Port: "41000", Enabled: true, PublicHost: "snell.example",
+		Config: `{"psk":"node-key","version":6,"mode":"unshaped"}`,
+	}
+	if err := db.Create(&snell).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.ListenerUser{ListenerID: snell.ID, ProxyUserID: pu.ID}).Error; err != nil {
+		t.Fatal(err)
+	}
+	native := "snell://" + base64.RawStdEncoding.EncodeToString([]byte("chacha20-ietf-poly1305:node-key@snell.example:41000"))
+	for target, want := range map[string]string{"shadowrocket": native, "v2ray": "snell://snell.example:41000?"} {
+		w := get("/sub/"+pu.SubToken+"?target="+target+"&encrypt=0", "Shadowrocket")
+		assertBase64VLESS(w, target)
+		dec, _ := base64.StdEncoding.DecodeString(w.Body.String())
+		if !strings.Contains(string(dec), want) || !strings.Contains(string(dec), "mode=unshaped") {
+			t.Fatalf("%s lost the expected Snell format: %s", target, dec)
 		}
 	}
 }
 
 func TestShadowrocketSubscriptionRejectsOnlyUnsupportedProtocols(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	dir := "/tmp/3m-ui-shadowrocket-only-unsupported-test"
-	_ = os.RemoveAll(dir)
-	defer os.RemoveAll(dir)
-	_ = os.MkdirAll(dir, 0o755)
+	dir := t.TempDir()
 
 	cfg := &config.Config{}
 	cfg.Server.Mode = "debug"
@@ -221,14 +260,21 @@ func TestShadowrocketSubscriptionRejectsOnlyUnsupportedProtocols(t *testing.T) {
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("ShadowQUIC-only user: expected 422 for Shadowrocket, got %d body=%s", w.Code, w.Body.String())
 	}
+
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/sub/"+pu.SubToken, nil)
+	req.Header.Set("Accept", "text/html")
+	r.ServeHTTP(w, req)
+	page := w.Body.String()
+	if w.Code != http.StatusOK || !strings.Contains(page, "clash://") ||
+		strings.Contains(page, "shadowrocket://add/") || strings.Contains(page, `id="copyShadowrocket"`) {
+		t.Fatal("browser page must omit unusable Shadowrocket actions while keeping Clash import")
+	}
 }
 
 func TestShadowrocketSubscriptionNaiveListenerHandling(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	dir := "/tmp/3m-ui-shadowrocket-naive-test"
-	_ = os.RemoveAll(dir)
-	defer os.RemoveAll(dir)
-	_ = os.MkdirAll(dir, 0o755)
+	dir := t.TempDir()
 
 	cfg := &config.Config{}
 	cfg.Server.Mode = "debug"

@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "Vue unifiée des URL d'abonnement et des URI de partage par nœud pour un utilisateur.",
     "selectUser": "Utilisateur",
     "tabSub": "Liens d’abonnement",
+    "importShadowrocket": "Importer dans Shadowrocket",
     "tabUri": "URI des nœuds",
     "noSub": "Aucune URL d’abonnement",
     "noNodes": "Aucun nœud lié. Liez d’abord sous Utilisateurs.",

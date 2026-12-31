@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "มุมมองรวมของ URL สมาชิกและ URI แชร์ต่อโหนดของผู้ใช้รายหนึ่ง",
     "selectUser": "ผู้ใช้",
     "tabSub": "ลิงก์สมัครสมาชิก",
+    "importShadowrocket": "นำเข้าใน Shadowrocket",
     "tabUri": "URI โหนด",
     "noSub": "ไม่มี URL สมัคร",
     "noNodes": "ยังไม่ผูกโหนด ผูกในผู้ใช้ก่อน",

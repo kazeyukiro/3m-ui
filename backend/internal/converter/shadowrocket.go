@@ -1,6 +1,8 @@
 package converter
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -9,7 +11,6 @@ import (
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
-	"github.com/kazeyukiro/3m-ui/backend/internal/protocol"
 	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 	"gorm.io/gorm"
 )
@@ -50,7 +51,7 @@ func GenerateUserShadowrocketSubscription(db *gorm.DB, pu models.ProxyUser, req 
 	if !user.IsCredentialActive(pu) {
 		return nil, fmt.Errorf("user is not active")
 	}
-	links, err := clientShareLinks(db, pu, req, gen)
+	links, err := GenerateUserShareLinks(db, pu, req, gen)
 	if err != nil {
 		// Reached when every bound listener failed share-URI export — for
 		// example a user bound only to Naive (or HTTP/SOCKS) listeners. Those
@@ -86,26 +87,42 @@ func GenerateAccessTokenShadowrocketSubscription(db *gorm.DB, token models.Acces
 		return nil, fmt.Errorf("listener is disabled")
 	}
 	host := ResolveListenerServer(config.Current(), req, listener)
-	credentials := []user.Credential{}
-	if byListener, err := user.NewService(db).ActiveCredentialsByListener(); err == nil {
-		credentials = byListener[listener.ID]
+	byListener, err := user.NewService(db).ActiveCredentialsByListener()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load listener credentials: %w", err)
 	}
-	uris, err := gen(listener, host, credentials)
-	if err != nil || len(uris) == 0 {
-		pcreds := make([]protocol.UserCred, 0, len(credentials))
-		for _, c := range credentials {
-			pcreds = append(pcreds, protocol.UserCred{Username: c.Username, Password: c.Password, UUID: c.UUID})
-		}
-		if shares, ferr := protocol.ExportShareURIs(listener, host, pcreds); ferr == nil && len(shares) > 0 {
-			uris = shares
-			err = nil
-		}
-	}
+	uris, err := listenerShareURIs(listener, host, byListener[listener.ID], gen)
 	if err != nil {
 		return nil, fmt.Errorf("no exportable share links for listener %q: %w (protocols without a share URI such as Naive cannot be represented in a Shadowrocket Base64 list; use ?target=mihomo instead)", listener.Name, err)
 	}
 	out, _, err := shadowrocketSubscriptionFromLinks(uris)
 	return out, err
+}
+
+// HasShadowrocketLinks lets the subscription page offer the import action
+// only when the same links can produce a non-empty subscription.
+func HasShadowrocketLinks(links []string) bool {
+	for _, uri := range links {
+		if shadowrocketSkipReason(strings.TrimSpace(uri)) == "" {
+			return true
+		}
+	}
+	return false
+}
+
+func shadowrocketSkipReason(uri string) string {
+	scheme, payload, ok := strings.Cut(uri, "://")
+	if !ok || payload == "" || strings.ContainsAny(uri, "\r\n") {
+		return "invalid share URI"
+	}
+	scheme = strings.ToLower(scheme)
+	if !shadowrocketURISchemes[scheme] {
+		return fmt.Sprintf("scheme %q unsupported", scheme)
+	}
+	if scheme == "tuic" && !isTUICv5Link(uri) {
+		return "TUIC v4 token link unsupported"
+	}
+	return ""
 }
 
 // shadowrocketSubscriptionFromLinks filters unsupported entries, normalizes
@@ -114,7 +131,7 @@ func GenerateAccessTokenShadowrocketSubscription(db *gorm.DB, token models.Acces
 // were skipped.
 func shadowrocketSubscriptionFromLinks(links []string) ([]byte, int, error) {
 	kept := make([]string, 0, len(links))
-	seenNames := map[string]int{}
+	names := shadowrocketNames{}
 	var skippedReasons []string
 
 	for _, raw := range links {
@@ -122,27 +139,14 @@ func shadowrocketSubscriptionFromLinks(links []string) ([]byte, int, error) {
 		if uri == "" {
 			continue
 		}
-		scheme := strings.ToLower(strings.TrimSpace(strings.SplitN(uri, "://", 2)[0]))
-		if !shadowrocketURISchemes[scheme] || !strings.Contains(uri, "://") {
-			skippedReasons = append(skippedReasons, fmt.Sprintf("scheme %q unsupported", scheme))
-			continue
-		}
-		if scheme == "tuic" && !isTUICv5Link(uri) {
-			skippedReasons = append(skippedReasons, "TUIC v4 token link unsupported")
+		if reason := shadowrocketSkipReason(uri); reason != "" {
+			skippedReasons = append(skippedReasons, reason)
 			continue
 		}
 
-		norm, name := normalizeShadowrocketURI(uri)
+		norm, name := normalizeShadowrocketURI(uri, names)
 		if name != "" {
-			seenNames[name]++
-			if n := seenNames[name]; n > 1 {
-				name = fmt.Sprintf("%s-%d", name, n)
-			}
-			// Replace the fragment with the (possibly deduplicated) name.
-			if i := strings.LastIndex(norm, "#"); i >= 0 {
-				norm = norm[:i]
-			}
-			norm += "#" + url.PathEscape(name)
+			norm += "#" + url.PathEscape(names.unique(name))
 		}
 		kept = append(kept, norm)
 	}
@@ -155,6 +159,54 @@ func shadowrocketSubscriptionFromLinks(links []string) ([]byte, int, error) {
 	}
 	body := strings.Join(kept, "\n")
 	return []byte(EncodeBase64([]byte(body))), len(skippedReasons), nil
+}
+
+// Both VMess ps fields and URI fragments share one display-name namespace.
+// Reserve generated suffixes too, e.g. HK, HK-2, HK must become HK-3.
+type shadowrocketNames map[string]int
+
+func (names shadowrocketNames) unique(name string) string {
+	candidate := name
+	for names[candidate] != 0 {
+		names[name]++
+		candidate = name + "-" + strconv.Itoa(names[name])
+	}
+	names[candidate] = 1
+	return candidate
+}
+
+// VMess stores its remark and TLS flags inside Base64 JSON. Preserve other
+// fields (including numeric values) and leave non-JSON mirror formats alone.
+func (names shadowrocketNames) vmessURI(payload, fragment string) (string, bool) {
+	raw, err := decodeBase64Any(payload)
+	var obj map[string]json.RawMessage
+	if err != nil || json.Unmarshal(raw, &obj) != nil || obj == nil {
+		return "", false
+	}
+	var ps string
+	_ = json.Unmarshal(obj["ps"], &ps)
+	if fragment == "" {
+		fragment = ps
+	}
+	changed := false
+	if fragment != "" {
+		if name := names.unique(fragment); name != ps {
+			obj["ps"], _ = json.Marshal(name)
+			changed = true
+		}
+	}
+	if _, set := obj["skip-cert-verify"]; !set && isTruthyFlag(strings.Trim(string(obj["allowInsecure"]), `"`)) {
+		obj["skip-cert-verify"] = json.RawMessage("true")
+		changed = true
+	}
+	if !changed {
+		return "vmess://" + payload, true
+	}
+	data, err := json.Marshal(obj)
+	if err != nil {
+		return "", false
+	}
+	return "vmess://" + EncodeBase64(data), true
 }
 
 // isTUICv5Link reports whether a tuic:// URI carries uuid:password userinfo
@@ -175,12 +227,11 @@ func isTUICv5Link(uri string) bool {
 	return hasColon && strings.TrimSpace(uuid) != "" && pass != ""
 }
 
-// normalizeShadowrocketURI adjusts query parameters while leaving userinfo and
-// host:port byte-for-byte intact (so credential escaping is never rewritten).
-// It returns the normalized URI and its decoded display name (without #).
-func normalizeShadowrocketURI(uri string) (string, string) {
+// normalizeShadowrocketURI returns the client URI and its decoded display
+// name. Keep escaped userinfo intact for schemes already using URL credentials.
+func normalizeShadowrocketURI(uri string, names shadowrocketNames) (string, string) {
 	frag := ""
-	if i := strings.LastIndex(uri, "#"); i >= 0 {
+	if i := strings.IndexByte(uri, '#'); i >= 0 {
 		rawFrag := uri[i+1:]
 		uri = uri[:i]
 		if decoded, err := url.PathUnescape(rawFrag); err == nil {
@@ -190,22 +241,18 @@ func normalizeShadowrocketURI(uri string) (string, string) {
 		}
 	}
 
-	scheme := strings.ToLower(strings.TrimSpace(strings.SplitN(uri, "://", 2)[0]))
-	base := uri
-	rawQuery := ""
-	if i := strings.Index(base, "?"); i >= 0 {
-		rawQuery = base[i+1:]
-		base = base[:i]
+	base, rawQuery, _ := strings.Cut(uri, "?")
+	scheme, authority, _ := strings.Cut(base, "://")
+	scheme = strings.ToLower(scheme)
+	if scheme == "vmess" && rawQuery == "" {
+		if vmess, ok := names.vmessURI(authority, frag); ok {
+			return vmess, ""
+		}
 	}
-
 	q, err := url.ParseQuery(rawQuery)
 	if err != nil {
 		// Malformed query: leave untouched rather than dropping fields.
-		out := base
-		if rawQuery != "" {
-			out += "?" + rawQuery
-		}
-		return out, frag
+		return uri, frag
 	}
 
 	// Shadowrocket's native skip-cert-verify key is allowInsecure=1. Mirror
@@ -222,10 +269,30 @@ func normalizeShadowrocketURI(uri string) (string, string) {
 		q.Set("sni", q.Get("peer"))
 	}
 
-	// Hysteria2: panel URIs often carry up/down as "100 Mbps". Shadowrocket's
-	// bandwidth fields are plain Mbps numbers (upmbps / downmbps in .conf and
-	// up / down in share links). Emit clean numeric up/down plus upmbps/downmbps.
-	if scheme == "hysteria2" || scheme == "hy2" {
+	switch scheme {
+	case "ss":
+		// SIP002 userinfo must not contain a literal slash: URL parsers
+		// otherwise treat the remainder (including the server) as a path.
+		if userinfo, server, ok := strings.Cut(authority, "@"); ok {
+			if strings.ContainsAny(userinfo, "+/") {
+				if decoded, err := decodeBase64Any(userinfo); err == nil {
+					base = "ss://" + base64.RawURLEncoding.EncodeToString(decoded) + "@" + server
+				}
+			}
+			if q.Has("plugin") && !strings.HasSuffix(base, "/") {
+				base += "/"
+			}
+		}
+	case "snell":
+		if psk := q.Get("psk"); psk != "" {
+			base = shadowrocketSnell(authority, psk, q)
+		}
+	case "tuic":
+		if cc := q.Get("congestion_control"); cc != "" && !q.Has("congestion_controller") {
+			q.Set("congestion_controller", cc)
+		}
+	case "hysteria2", "hy2":
+		// Shadowrocket expects Mbps as plain numbers, without the unit.
 		for _, key := range []string{"up", "down"} {
 			if num, ok := shadowrocketMbpsNumber(q.Get(key)); ok {
 				q.Set(key, num)
@@ -239,6 +306,26 @@ func normalizeShadowrocketURI(uri string) (string, string) {
 		out += "?" + encoded
 	}
 	return out, frag
+}
+
+// Shadowrocket uses an SS-style method placeholder for Snell. Plain links
+// encode the whole endpoint. The v5/plugin form encodes just the credentials.
+func shadowrocketSnell(server, psk string, q url.Values) string {
+	q.Del("psk")
+	credentials := "chacha20-ietf-poly1305:" + psk
+	if mode := q.Get("obfs"); mode != "" && mode != "none" {
+		plugin := "obfs-local;obfs=" + mode
+		if host := q.Get("obfs-host"); host != "" {
+			plugin += ";obfs-host=" + host
+		}
+		q.Set("plugin", plugin)
+		q.Del("obfs")
+		q.Del("obfs-host")
+	}
+	if q.Get("version") == "5" || q.Has("plugin") {
+		return "snell://" + base64.RawURLEncoding.EncodeToString([]byte(credentials)) + "@" + server
+	}
+	return "snell://" + base64.RawStdEncoding.EncodeToString([]byte(credentials+"@"+server))
 }
 
 func isTruthyFlag(v string) bool {

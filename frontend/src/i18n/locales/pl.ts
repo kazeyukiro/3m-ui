@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "Ujednolicony widok adresów URL subskrypcji i URI udostępniania na węzeł dla użytkownika.",
     "selectUser": "Użytkownik",
     "tabSub": "Linki subskrypcji",
+    "importShadowrocket": "Importuj do Shadowrocket",
     "tabUri": "URI węzłów",
     "noSub": "Brak URL subskrypcji",
     "noNodes": "Brak powiązanych węzłów. Najpierw powiąż w Użytkownikach.",

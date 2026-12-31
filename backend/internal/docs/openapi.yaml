@@ -1020,8 +1020,10 @@ paths:
       summary: User subscription (UA or ?target= selects format)
       description: |
         Public (no JWT). Formats via User-Agent or `?target=clash|v2ray|shadowrocket|singbox|html`.
-        Shadowrocket UA and `?target=shadowrocket` return a Base64 share-link list filtered
-        for Shadowrocket (ShadowQUIC and legacy TUIC v4 links are skipped).
+        Shadowrocket UA and `?target=shadowrocket` return a standard Base64 list of
+        newline-separated share links, even with `encrypt=0` or `Accept: text/html`.
+        ShadowQUIC, TUIC v4 and nodes without a share URI (including Naive) are skipped.
+        Request `html=1` explicitly for the user's subscription page.
         When `server.sub_path` is set (e.g. `/sub`), the same handler is also mounted at
         `{sub_path}/{token}` on the panel port and, if configured, on `server.sub_port`.
       security: []
@@ -1045,6 +1047,8 @@ paths:
       responses:
         "200":
           description: YAML / base64 / JSON / HTML; headers include Subscription-Userinfo
+        "422":
+          description: Cannot generate the selected format, including when no compatible nodes remain
 
   /client/clash/{token}:
     get:
@@ -1079,6 +1083,7 @@ paths:
       tags: [subscription]
       security: []
       summary: Force Shadowrocket Base64 URI list
+      description: Uses the same Shadowrocket export as `?target=shadowrocket` for user and listener access tokens.
       parameters:
         - in: path
           name: token
@@ -1087,6 +1092,8 @@ paths:
       responses:
         "200":
           description: text/plain base64
+        "422":
+          description: No compatible share links or export failed
 
   /client/json/{token}:
     get:

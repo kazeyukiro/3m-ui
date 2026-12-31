@@ -185,6 +185,33 @@ type URIGenerator func(listener models.Listener, host string, credentials []user
 // share links (vless://, vmess://, trojan://, …) joined by newlines, then base64-encoded.
 // v2rayNG / Hiddify / Streisand clients can import it.
 func GenerateUserBase64Subscription(db *gorm.DB, pu models.ProxyUser, req *http.Request, gen URIGenerator) ([]byte, error) {
+	links, err := userShareLinks(db, pu, req, gen)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(EncodeBase64([]byte(strings.Join(links, "\n")))), nil
+}
+
+// GenerateUserShareLinks supplies individual URIs to native renderers without
+// first encoding and decoding a v2ray subscription. A mirror may store several
+// lines in a single entry, each of which needs its own compatibility check.
+func GenerateUserShareLinks(db *gorm.DB, pu models.ProxyUser, req *http.Request, gen URIGenerator) ([]string, error) {
+	entries, err := userShareLinks(db, pu, req, gen)
+	if err != nil {
+		return nil, err
+	}
+	links := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		for line := range strings.SplitSeq(entry, "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				links = append(links, line)
+			}
+		}
+	}
+	return links, nil
+}
+
+func userShareLinks(db *gorm.DB, pu models.ProxyUser, req *http.Request, gen URIGenerator) ([]string, error) {
 	if db == nil {
 		return nil, fmt.Errorf("database is not initialized")
 	}
@@ -213,20 +240,7 @@ func GenerateUserBase64Subscription(db *gorm.DB, pu models.ProxyUser, req *http.
 		if host == "" {
 			host = serverHost
 		}
-		// Primary: ClientURIsWithCredentials (export.BuildProfile). If the URI
-		// encoder cannot represent this protocol/user shape, try protocol share
-		// which uses the SAME export TLS resolver — never a divergent SNI policy.
-		uris, err := gen(listener, host, creds)
-		if err != nil || len(uris) == 0 {
-			pcreds := make([]protocol.UserCred, 0, len(creds))
-			for _, c := range creds {
-				pcreds = append(pcreds, protocol.UserCred{Username: c.Username, Password: c.Password, UUID: c.UUID})
-			}
-			if shares, err2 := protocol.ExportShareURIs(listener, host, pcreds); err2 == nil && len(shares) > 0 {
-				uris = shares
-				err = nil
-			}
-		}
+		uris, err := listenerShareURIs(listener, host, creds, gen)
 		if err != nil {
 			skipReasons = append(skipReasons, fmt.Sprintf("%s: %v", listener.Name, err))
 			continue
@@ -251,6 +265,21 @@ func GenerateUserBase64Subscription(db *gorm.DB, pu models.ProxyUser, req *http.
 		}
 		return nil, fmt.Errorf("no exportable share links for user")
 	}
-	body := strings.Join(links, "\n")
-	return []byte(EncodeBase64([]byte(body))), nil
+	return links, nil
+}
+
+// Keep credential and TLS resolution identical for user and access-token links.
+func listenerShareURIs(listener models.Listener, host string, creds []user.Credential, gen URIGenerator) ([]string, error) {
+	uris, err := gen(listener, host, creds)
+	if err == nil && len(uris) > 0 {
+		return uris, nil
+	}
+	pcreds := make([]protocol.UserCred, 0, len(creds))
+	for _, c := range creds {
+		pcreds = append(pcreds, protocol.UserCred{Username: c.Username, Password: c.Password, UUID: c.UUID})
+	}
+	if shares, fallbackErr := protocol.ExportShareURIs(listener, host, pcreds); fallbackErr == nil && len(shares) > 0 {
+		return shares, nil
+	}
+	return uris, err
 }

@@ -39,7 +39,7 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 			return
 		}
 		if strings.EqualFold(c.Query("format"), "info") {
-			writeSubInfo(c, db, tok)
+			writeSubInfo(c, db, cfg, tok)
 			return
 		}
 		// Browser / ?html=1 → subscription information page (custom template support).
@@ -48,9 +48,10 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 		if target == "" {
 			target = detectSubTarget(c.GetHeader("User-Agent"))
 		}
-		// Built-in subscription info page — always rendered locally.
+		// A Shadowrocket fetch can advertise text/html. Only an explicit
+		// request for the page should replace its Base64 subscription.
 		wantsHTML := c.Query("html") == "1" || target == "html" || target == "page" ||
-			(strings.HasPrefix(strings.TrimSpace(accept), "text/html") && !strings.Contains(accept, "application/"))
+			(target != "shadowrocket" && strings.HasPrefix(strings.TrimSpace(accept), "text/html") && !strings.Contains(accept, "application/"))
 
 		var raw []byte
 		var err error
@@ -96,11 +97,9 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 				writeSubHTML(c, db, cfg, pu, tok)
 				return
 			}
-			// Native v2ray / base64 subscription (classic client subscription).
-			// v2rayNG / v2rayN / most classic clients require a Base64 body of
-			// share links. target=v2ray|base64 always returns Base64.
-			// target=uri|raw may return plaintext when encrypt=0.
-			if target == "v2ray" || target == "base64" || target == "raw" || target == "uri" || target == "shadowrocket" {
+			// Each client gets its own URI list. Only raw/uri allow plaintext.
+			switch target {
+			case "shadowrocket", "v2ray", "base64", "raw", "uri":
 				if target == "shadowrocket" {
 					raw, err = converter.GenerateUserShadowrocketSubscription(db, pu, c.Request, node.ClientURIsWithCredentials)
 				} else {
@@ -111,26 +110,24 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 					c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 					return
 				}
-				forceBase64 := target == "v2ray" || target == "base64" || target == "shadowrocket"
-				page := subpage.LoadPageSettings(db)
-				encrypt := page.Encrypt
-				if q := strings.ToLower(c.Query("encrypt")); q == "0" || q == "false" {
-					encrypt = false
-				} else if q == "1" || q == "true" {
-					encrypt = true
-				}
-				// Classic v2ray subscription must stay Base64 regardless of the
-				// HTML page "encrypt URI list" toggle — that toggle only applies
-				// to target=uri|raw (human-readable link lists).
-				if !forceBase64 && !encrypt {
-					if decoded, decErr := base64.StdEncoding.DecodeString(string(raw)); decErr == nil {
-						raw = decoded
+				if target == "raw" || target == "uri" {
+					encrypt := subpage.LoadPageSettings(db).Encrypt
+					switch strings.ToLower(c.Query("encrypt")) {
+					case "0", "false":
+						encrypt = false
+					case "1", "true":
+						encrypt = true
+					}
+					if !encrypt {
+						if decoded, decErr := base64.StdEncoding.DecodeString(string(raw)); decErr == nil {
+							raw = decoded
+						}
 					}
 				}
 				if !commitSubscription(c, db, &pu, nil) {
 					return
 				}
-				writeSubHeaders(c, db, &pu)
+				writeSubHeaders(c, db, cfg, &pu)
 				c.Header("Cache-Control", "no-store")
 				c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(pu.Username)+`.txt"`)
 				c.Data(http.StatusOK, "text/plain; charset=utf-8", raw)
@@ -147,7 +144,7 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 				if !commitSubscription(c, db, &pu, nil) {
 					return
 				}
-				writeSubHeaders(c, db, &pu)
+				writeSubHeaders(c, db, cfg, &pu)
 				c.Header("Cache-Control", "no-store")
 				c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(pu.Username)+`.json"`)
 				c.Data(http.StatusOK, "application/json; charset=utf-8", raw)
@@ -174,7 +171,7 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 				if !commitSubscription(c, db, &pu, nil) {
 					return
 				}
-				writeSubHeaders(c, db, &pu)
+				writeSubHeaders(c, db, cfg, &pu)
 				c.Header("Cache-Control", "no-store")
 				c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(pu.Username)+`.conf"`)
 				c.Data(http.StatusOK, "text/plain; charset=utf-8", raw)
@@ -196,7 +193,7 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 				if !commitSubscription(c, db, &pu, nil) {
 					return
 				}
-				writeSubHeaders(c, db, &pu)
+				writeSubHeaders(c, db, cfg, &pu)
 			} else {
 				c.Header("Content-Disposition", "attachment; filename=3m-ui.yaml")
 			}
@@ -268,7 +265,7 @@ func commitSubscription(c *gin.Context, db *gorm.DB, pu *models.ProxyUser, rende
 // writeSubHeaders emits the standard subscription response headers that
 // compatible clients (v2rayNG, Hiddify, Clash, …) read for traffic / expiry.
 // Profile-Title / support-url / announce mirror common client subscription metadata.
-func writeSubHeaders(c *gin.Context, db *gorm.DB, pu *models.ProxyUser) {
+func writeSubHeaders(c *gin.Context, db *gorm.DB, cfg *config.Config, pu *models.ProxyUser) {
 	if pu == nil {
 		return
 	}
@@ -326,7 +323,7 @@ func writeSubHeaders(c *gin.Context, db *gorm.DB, pu *models.ProxyUser) {
 			tok = strings.TrimSpace(c.Param("token"))
 		}
 		if tok != "" {
-			c.Header("Profile-Web-Page-Url", subBaseURL(c, tok)+"?html=1")
+			c.Header("Profile-Web-Page-Url", subBaseURL(c, cfg, tok)+"?html=1")
 		}
 	}
 	c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(title)+`.yaml"`)
@@ -482,7 +479,7 @@ func subscriptionHistoryHandler(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
-func writeSubInfo(c *gin.Context, db *gorm.DB, tok string) {
+func writeSubInfo(c *gin.Context, db *gorm.DB, cfg *config.Config, tok string) {
 	var pu models.ProxyUser
 	if err := db.Where("sub_token = ?", tok).First(&pu).Error; err == nil {
 		if !user.IsCredentialActive(pu) {
@@ -493,7 +490,7 @@ func writeSubInfo(c *gin.Context, db *gorm.DB, tok string) {
 		if !pu.ExpireTime.IsZero() {
 			expire = pu.ExpireTime.UTC().Format(time.RFC3339)
 		}
-		base := subBaseURL(c, tok)
+		base := subBaseURL(c, cfg, tok)
 		c.JSON(http.StatusOK, gin.H{
 			"username":       pu.Username,
 			"remark":         pu.Remark,
@@ -515,8 +512,8 @@ func writeSubInfo(c *gin.Context, db *gorm.DB, tok string) {
 				"loon":         base + "?target=loon",
 				"surge":        base + "?target=surge",
 				"quanx":        base + "?target=quanx",
-				"json":         subRootURL(c) + "json/" + url.PathEscape(tok),
-				"clash_path":   subRootURL(c) + "clash/" + url.PathEscape(tok),
+				"json":         subRootURL(c, cfg) + "/api/v1/client/json/" + url.PathEscape(tok),
+				"clash_path":   subRootURL(c, cfg) + "/api/v1/client/clash/" + url.PathEscape(tok),
 				"html":         base + "?html=1",
 				"info":         base + "?format=info",
 			},
@@ -540,17 +537,20 @@ func writeSubInfo(c *gin.Context, db *gorm.DB, tok string) {
 	})
 }
 
-// subRootURL is the panel's client API root (scheme://host<basePath>/api/v1/client/),
+// subRootURL is the panel's public root (scheme://host<basePath>),
 // including the random "hidden entry" prefix when one is configured. It honours
 // server.public_url (normalized, including domain:port deployments) so links on
 // the subscription page match the subscription link shown in the panel.
-func subRootURL(c *gin.Context) string {
+func subRootURL(c *gin.Context, cfg *config.Config) string {
+	if current := config.Current(); current != nil {
+		cfg = current
+	}
 	prefix := strings.TrimSuffix(c.GetHeader("X-Web-Path"), "/")
-	base := strings.TrimRight(config.PublicBaseURL(config.Current(), c.Request), "/")
+	base := strings.TrimRight(config.PublicBaseURL(cfg, c.Request), "/")
 	if prefix != "" && !strings.HasSuffix(base, prefix) {
 		base += prefix
 	}
-	return base + "/api/v1/client/"
+	return base
 }
 
 // subBaseURL builds the canonical subscription URL for a token, including the
@@ -559,8 +559,8 @@ func subRootURL(c *gin.Context) string {
 // header, so links / QR codes / app deep links rendered on the subscription
 // page stay reachable through the hidden path instead of pointing at the bare
 // domain (which always 404s).
-func subBaseURL(c *gin.Context, tok string) string {
-	return subRootURL(c) + "sub/" + url.PathEscape(tok)
+func subBaseURL(c *gin.Context, cfg *config.Config, tok string) string {
+	return subRootURL(c, cfg) + config.SubscriptionBasePath(cfg) + "/" + url.PathEscape(tok)
 }
 
 func detectSubTarget(ua string) string {
@@ -596,18 +596,9 @@ func detectSubTarget(ua string) string {
 }
 
 func writeSubHTML(c *gin.Context, db *gorm.DB, cfg *config.Config, pu models.ProxyUser, tok string) {
-	base := subBaseURL(c, tok)
-	var links []string
-	if raw, err := converter.GenerateUserBase64Subscription(db, pu, c.Request, node.ClientURIsWithCredentials); err == nil {
-		if decoded, err := base64.StdEncoding.DecodeString(string(raw)); err == nil {
-			for _, line := range strings.Split(string(decoded), "\n") {
-				line = strings.TrimSpace(line)
-				if line != "" {
-					links = append(links, line)
-				}
-			}
-		}
-	}
+	base := subBaseURL(c, cfg, tok)
+	// Accounts without URI-exportable nodes still have a valid info page.
+	links, _ := converter.GenerateUserShareLinks(db, pu, c.Request, node.ClientURIsWithCredentials)
 	var html []byte
 	if !commitSubscription(c, db, &pu, func(tx *gorm.DB) error {
 		var err error

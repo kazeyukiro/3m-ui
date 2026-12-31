@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kazeyukiro/3m-ui/backend/internal/converter"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
 	"github.com/skip2/go-qrcode"
 	"gorm.io/gorm"
@@ -114,6 +115,7 @@ type ViewModel struct {
 	// Base64 subscription and shadowrocket://add/{url} one-tap import.
 	SubShadowrocketURL   string
 	ShadowrocketDeepLink template.URL
+	HasShadowrocketLinks bool
 	// HistoryURL is the subscription-token-authenticated traffic history API
 	// endpoint (GET {HistoryURL}?range=24h&interval=auto) exposed for custom
 	// subscription templates and used by the built-in chart.
@@ -305,6 +307,7 @@ func RenderHTML(db *gorm.DB, pu models.ProxyUser, subBase string, links []string
 		SingboxDeepLink:      template.URL("sing-box://import-remote?url=" + url.QueryEscape(base+"?target=singbox")),
 		SubShadowrocketURL:   base + "?target=shadowrocket",
 		ShadowrocketDeepLink: template.URL("shadowrocket://add/" + url.QueryEscape(base+"?target=shadowrocket")),
+		HasShadowrocketLinks: converter.HasShadowrocketLinks(links),
 		HistoryURL:           base + "/traffic/history",
 	}
 
@@ -1035,7 +1038,7 @@ const defaultHTML = `<!DOCTYPE html>
     <div class="frame"><img src="{{.SubQRDataURI}}" width="208" height="208" alt="Subscription QR"></div>
     <div class="cap">
       <span data-i18n="scanImport">扫码导入订阅</span>
-      <small><span data-i18n="scanSupport">支持 Mihomo / Clash / sing-box / Shadowrocket</span></small>
+      <small><span data-i18n="scanSupport">支持 Mihomo / Clash / sing-box</span>{{if .HasShadowrocketLinks}} / Shadowrocket{{end}}</small>
     </div>
   </section>
   {{end}}
@@ -1049,6 +1052,7 @@ const defaultHTML = `<!DOCTYPE html>
     <span class="go">&#8250;</span>
   </a>
 
+  {{if .HasShadowrocketLinks}}
   <a class="import-btn" href="{{.ShadowrocketDeepLink}}" data-deeplink="Shadowrocket">
     <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9z"/></svg></span>
     <span class="tx">
@@ -1064,6 +1068,7 @@ const defaultHTML = `<!DOCTYPE html>
       <span data-i18n="copyShadowrocket">复制 Shadowrocket 订阅链接</span>
     </button>
   </div>
+  {{end}}
 
   <div class="mini-row">
     <button type="button" class="mini-btn wide" id="copyV2ray" data-link="{{.SubV2RayURL}}">
@@ -1166,7 +1171,7 @@ const defaultHTML = `<!DOCTYPE html>
       noticeCount: "{n} 条",
       pinned: "置顶",
       scanImport: "扫码导入订阅",
-      scanSupport: "支持 Mihomo / Clash / sing-box / Shadowrocket",
+      scanSupport: "支持 Mihomo / Clash / sing-box",
       importClash: "一键导入 Clash / Mihomo",
       importClashSub: "点击自动唤起客户端",
       importShadowrocket: "一键导入 Shadowrocket（小火箭）",
@@ -1207,7 +1212,7 @@ const defaultHTML = `<!DOCTYPE html>
       noticeCount: "{n}",
       pinned: "Pinned",
       scanImport: "Scan to import",
-      scanSupport: "Mihomo / Clash / sing-box / Shadowrocket",
+      scanSupport: "Mihomo / Clash / sing-box",
       importClash: "One-tap import Clash / Mihomo",
       importClashSub: "Opens your client automatically",
       importShadowrocket: "One-tap import Shadowrocket",
@@ -1364,10 +1369,12 @@ const defaultHTML = `<!DOCTYPE html>
   document.getElementById("copyV2ray").addEventListener("click", function () {
     copyText(this.getAttribute("data-link") || "", I18N[lang].v2rayCopied);
   });
-  document.getElementById("copyShadowrocket").addEventListener("click", function () {
+  var copyShadowrocket = document.getElementById("copyShadowrocket");
+  if (copyShadowrocket) copyShadowrocket.addEventListener("click", function () {
     copyText(this.getAttribute("data-link") || "", I18N[lang].shadowrocketCopied);
   });
-  document.getElementById("copyAll").addEventListener("click", function () {
+  var copyAll = document.getElementById("copyAll");
+  if (copyAll) copyAll.addEventListener("click", function () {
     var uris = [];
     document.querySelectorAll(".n-row .raw").forEach(function (r) {
       var t = (r.textContent || "").replace(/^\s+|\s+$/g, "");

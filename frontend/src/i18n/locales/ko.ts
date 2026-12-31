@@ -1705,6 +1705,7 @@ export default {
     "subtitle": "사용자의 구독 URL과 노드별 공유 URI를 한눈에 확인.",
     "selectUser": "사용자",
     "tabSub": "구독 링크",
+    "importShadowrocket": "Shadowrocket으로 가져오기",
     "tabUri": "노드 URI",
     "noSub": "구독 URL 없음",
     "noNodes": "노드가 바인딩되지 않았습니다. 사용자 관리에서 먼저 바인딩하세요.",

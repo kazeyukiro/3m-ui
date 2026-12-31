@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Button, Card, Collapse, Input, Modal, Radio, Select, Space, Spin, Tag, Typography, message } from 'antd';
 import { Link } from 'react-router-dom';
 import QRCode from './QRCode';
+import ShadowrocketImport from './ShadowrocketImport';
 import { IconCopyAlt, IconRocket } from '../icons';
 import { useI18n } from '../i18n';
 import useIsMobile from '../hooks/useIsMobile';
 import { copyText } from '../utils/clipboard';
+import { withTarget } from '../utils/subscription';
 import { exportNodeURI, Listener, OneClickNodeResult, oneClickCreateNode } from '../api/nodes';
 
 interface Props {
@@ -49,6 +51,13 @@ export default function OneClickNodeModal({ open, onClose, onCreated }: Props) {
     setUriLoading(false);
     setFormat('mihomo');
   };
+
+  // Reset when the dialog opens rather than when its open animation ends:
+  // afterOpenChange can fire after a fast create response and wipe the result.
+  useEffect(() => {
+    if (open) resetForm();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const submit = async () => {
     if (submitting) return;
@@ -100,7 +109,10 @@ export default function OneClickNodeModal({ open, onClose, onCreated }: Props) {
   };
   const clientOptions = allClients.filter((item) => (supportedClients[protocol] || []).includes(item.value));
   const activeFormat = clientOptions.some((item) => item.value === format) ? format : (clientOptions[0]?.value || 'mihomo');
-  const url = result ? result.links[activeFormat] || result.subscription : '';
+  const subscription = result?.subscription || '';
+  const url = result?.links[activeFormat] || (
+    activeFormat === 'shadowrocket' ? withTarget(subscription, activeFormat) : subscription
+  );
 
   const footer = result
     ? [
@@ -128,7 +140,6 @@ export default function OneClickNodeModal({ open, onClose, onCreated }: Props) {
       className={mobile ? 'mobile-full-modal' : undefined}
       styles={{ body: { maxHeight: '68vh', overflowY: 'auto' } }}
       destroyOnHidden
-      afterOpenChange={(visible) => { if (visible) resetForm(); }}
       closable={!submitting}
       mask={{ closable: !submitting }}
       keyboard={!submitting}
@@ -162,6 +173,7 @@ export default function OneClickNodeModal({ open, onClose, onCreated }: Props) {
           />
           <div style={{ textAlign: 'center', margin: '16px 0' }}>
             <QRCode value={url} size={mobile ? 132 : 156} />
+            {activeFormat === 'shadowrocket' && <ShadowrocketImport url={url} />}
           </div>
           <Collapse
             items={[{
