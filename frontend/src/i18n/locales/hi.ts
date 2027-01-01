@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "TLS स्ट्रीम में पैडिंग जोड़ता है ताकि सामान्य HTTPS जैसा दिखे; Mihomo, sing-box, Loon, Surge और Quantumult X पर समर्थित।",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "QUIC आधारित, कमज़ोर नेटवर्क में जल्दी जुड़ता है; केवल Mihomo (Clash Meta), अन्य क्लाइंट इस नोड को छोड़ देते हैं।",
+    "oneClickShadowQuicDesc": "QUIC आधारित, कमज़ोर नेटवर्क में जल्दी जुड़ता है; Mihomo (Clash Meta) और Shadowrocket समर्थित, अन्य क्लाइंट इस नोड को छोड़ देते हैं।",
     "oneClickName": "नोड नाम (वैकल्पिक)",
     "oneClickNamePlaceholder": "स्वतः बनाने के लिए खाली छोड़ें",
     "oneClickCreate": "बनाएँ और लिंक पाएँ",

@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "在 TLS 內填充混淆，特徵接近一般 HTTPS；Mihomo、sing-box、Loon、Surge、Quantumult X 均支援。",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "基於 QUIC，弱網下建立連線更快；僅 Mihomo（Clash Meta）支援，其他用戶端會略過此節點。",
+    "oneClickShadowQuicDesc": "基於 QUIC，弱網下建立連線更快；Mihomo（Clash Meta）和小火箭（Shadowrocket）支援，其他用戶端會略過此節點。",
     "oneClickName": "節點名稱（選填）",
     "oneClickNamePlaceholder": "留空自動產生",
     "oneClickCreate": "建立並取得連結",

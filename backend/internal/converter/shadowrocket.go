@@ -38,12 +38,17 @@ import (
 //
 // Intentionally excluded (Sub-Store shadowrocket.js:42-56 without Shadowrocket
 // support evidence):
-//   - shadowquic, tsubasa, tailscale, openvpn, gost-relay, zerotier,
+//   - tsubasa, tailscale, openvpn, gost-relay, zerotier,
 //     masque-surge, easytier
 //   - ss v2ray-plugin modes outside [websocket, quic, http2, mkcp, grpc] (L22-30)
 //   - snell versions outside 1..6 (L31-35) or shadow-tls + obfs conflict (L36-41, L318-326)
+//
+// Deviation from Sub-Store: shadowquic is still listed in Sub-Store
+// shadowrocket.js:49 (@ 4e08f54f), but a real-device test on 2027-01-01 showed
+// Shadowrocket listing the ShadowQUIC node as "SHADOWQUIC / CUBIC / NATIVE" with a passing
+// latency test (102ms). The screenshot does not show the Shadowrocket build.
+// ShadowQUIC is therefore emitted unchanged in the Mihomo field form.
 var shadowrocketExcludedTypes = map[string]bool{
-	"shadowquic":   true,
 	"tsubasa":      true,
 	"tailscale":    true,
 	"openvpn":      true,
@@ -237,7 +242,8 @@ func uniqueShadowrocketName(base string, used map[string]bool) string {
 }
 
 // shadowrocketProxyFilterReason mirrors Sub-Store shadowrocket.js:20-56,
-// keeping naive and sudoku enabled per @ShadowrocketNews client support.
+// keeping naive and sudoku enabled per @ShadowrocketNews client support and
+// shadowquic enabled per the 2027-01-01 real-device Shadowrocket test.
 func shadowrocketProxyFilterReason(p map[string]interface{}) string {
 	typ := strings.ToLower(strings.TrimSpace(srMapStr(p, "type")))
 	if typ == "" {

@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "Adiciona padding ao fluxo TLS para parecer HTTPS comum; funciona no Mihomo, sing-box, Loon, Surge e Quantumult X.",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "Baseado em QUIC, conecta mais rápido em redes ruins; apenas Mihomo (Clash Meta), outros clientes ignoram este nó.",
+    "oneClickShadowQuicDesc": "Baseado em QUIC, conecta mais rápido em redes ruins; compatível com Mihomo (Clash Meta) e Shadowrocket, outros clientes ignoram este nó.",
     "oneClickName": "Nome do nó (opcional)",
     "oneClickNamePlaceholder": "Deixe vazio para gerar",
     "oneClickCreate": "Criar e obter link",

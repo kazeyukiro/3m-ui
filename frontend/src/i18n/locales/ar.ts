@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "يحشو مسار TLS ليبدو مثل HTTPS عادي؛ يدعمه Mihomo وsing-box وLoon وSurge وQuantumult X.",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "يعتمد على QUIC ويتصل أسرع في الشبكات الضعيفة؛ Mihomo (Clash Meta) فقط، والعملاء الآخرون يتجاوزون هذه العقدة.",
+    "oneClickShadowQuicDesc": "يعتمد على QUIC ويتصل أسرع في الشبكات الضعيفة؛ يدعمه Mihomo (Clash Meta) وShadowrocket، والعملاء الآخرون يتجاوزون هذه العقدة.",
     "oneClickName": "اسم العقدة (اختياري)",
     "oneClickNamePlaceholder": "اتركه فارغاً للإنشاء التلقائي",
     "oneClickCreate": "إنشاء والحصول على الرابط",

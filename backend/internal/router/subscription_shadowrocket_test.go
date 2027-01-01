@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -183,7 +184,11 @@ func TestShadowrocketSubscriptionRoutesAndUserAgent(t *testing.T) {
 	}
 }
 
-func TestShadowrocketSubscriptionRejectsOnlyUnsupportedProtocols(t *testing.T) {
+// TestShadowrocketSubscriptionIncludesShadowQUICOnlyUser checks that a user
+// bound only to a ShadowQUIC listener gets that node from ?target=shadowrocket
+// in the same Mihomo field form as ?target=clash, and that the HTML page offers
+// the Shadowrocket actions. Evidence: real-device Shadowrocket test, 2027-01-01.
+func TestShadowrocketSubscriptionIncludesShadowQUICOnlyUser(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()
 
@@ -228,8 +233,38 @@ func TestShadowrocketSubscriptionRejectsOnlyUnsupportedProtocols(t *testing.T) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/client/sub/"+pu.SubToken+"?target=shadowrocket", nil)
 	r.ServeHTTP(w, req)
-	if w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("ShadowQUIC-only user: expected 422 for Shadowrocket, got %d body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("ShadowQUIC-only user: expected 200 for Shadowrocket, got %d body=%s", w.Code, w.Body.String())
+	}
+	var srDoc, clashDoc map[string]interface{}
+	if err := yaml.Unmarshal(w.Body.Bytes(), &srDoc); err != nil {
+		t.Fatalf("shadowrocket yaml: %v\n%s", err, w.Body.String())
+	}
+	srProxies, _ := srDoc["proxies"].([]interface{})
+	if len(srProxies) != 1 {
+		t.Fatalf("expected 1 Shadowrocket proxy, got %d:\n%s", len(srProxies), w.Body.String())
+	}
+	srSQ, _ := srProxies[0].(map[string]interface{})
+	if srSQ["type"] != "shadowquic" || srSQ["username"] != "squser" {
+		t.Fatalf("unexpected ShadowQUIC proxy: %#v", srSQ)
+	}
+
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/client/sub/"+pu.SubToken+"?target=clash", nil)
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("clash target: got %d body=%s", w.Code, w.Body.String())
+	}
+	if err := yaml.Unmarshal(w.Body.Bytes(), &clashDoc); err != nil {
+		t.Fatalf("clash yaml: %v", err)
+	}
+	clashProxies, _ := clashDoc["proxies"].([]interface{})
+	if len(clashProxies) != 1 {
+		t.Fatalf("expected 1 clash proxy, got %d", len(clashProxies))
+	}
+	clashSQ, _ := clashProxies[0].(map[string]interface{})
+	if !reflect.DeepEqual(srSQ, clashSQ) {
+		t.Fatalf("Shadowrocket ShadowQUIC block differs from clash:\nshadowrocket=%#v\nclash=%#v", srSQ, clashSQ)
 	}
 
 	w = httptest.NewRecorder()
@@ -238,8 +273,8 @@ func TestShadowrocketSubscriptionRejectsOnlyUnsupportedProtocols(t *testing.T) {
 	r.ServeHTTP(w, req)
 	page := w.Body.String()
 	if w.Code != http.StatusOK || !strings.Contains(page, "clash://") ||
-		strings.Contains(page, "shadowrocket://add/") || strings.Contains(page, "id=\"copyShadowrocket\"") {
-		t.Fatal("browser page must omit unusable Shadowrocket actions while keeping Clash import")
+		!strings.Contains(page, "shadowrocket://add/") {
+		t.Fatal("browser page must offer Shadowrocket actions for a ShadowQUIC-only user")
 	}
 }
 

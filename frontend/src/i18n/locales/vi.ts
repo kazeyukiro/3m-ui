@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "Đệm trong luồng TLS để giống HTTPS thường; hỗ trợ trên Mihomo, sing-box, Loon, Surge và Quantumult X.",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "Dựa trên QUIC, kết nối nhanh hơn khi mạng yếu; chỉ Mihomo (Clash Meta), ứng dụng khác sẽ bỏ qua nút này.",
+    "oneClickShadowQuicDesc": "Dựa trên QUIC, kết nối nhanh hơn khi mạng yếu; Mihomo (Clash Meta) và Shadowrocket hỗ trợ, ứng dụng khác sẽ bỏ qua nút này.",
     "oneClickName": "Tên nút (không bắt buộc)",
     "oneClickNamePlaceholder": "Để trống để tự sinh",
     "oneClickCreate": "Tạo và lấy liên kết",

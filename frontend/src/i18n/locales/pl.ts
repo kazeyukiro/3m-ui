@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "Wypełnia strumień TLS, upodabniając go do zwykłego HTTPS; obsługiwany przez Mihomo, sing-box, Loon, Surge i Quantumult X.",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "Oparty na QUIC, szybciej łączy w słabej sieci; tylko Mihomo (Clash Meta), inne klienty pomijają ten węzeł.",
+    "oneClickShadowQuicDesc": "Oparty na QUIC, szybciej łączy w słabej sieci; obsługiwany przez Mihomo (Clash Meta) i Shadowrocket, inne klienty pomijają ten węzeł.",
     "oneClickName": "Nazwa węzła (opcjonalnie)",
     "oneClickNamePlaceholder": "Pozostaw puste, aby wygenerować",
     "oneClickCreate": "Utwórz i pobierz link",

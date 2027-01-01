@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "Дополняет TLS-поток паддингом, трафик похож на обычный HTTPS; поддерживают Mihomo, sing-box, Loon, Surge и Quantumult X.",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "На QUIC, быстрее подключается в слабой сети; только Mihomo (Clash Meta), другие клиенты пропускают узел.",
+    "oneClickShadowQuicDesc": "На QUIC, быстрее подключается в слабой сети; поддерживается Mihomo (Clash Meta) и Shadowrocket, другие клиенты пропускают узел.",
     "oneClickName": "Имя узла (необязательно)",
     "oneClickNamePlaceholder": "Оставьте пустым для автогенерации",
     "oneClickCreate": "Создать и получить ссылку",

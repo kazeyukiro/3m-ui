@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "Remplit le flux TLS pour ressembler à du HTTPS ordinaire ; compatible avec Mihomo, sing-box, Loon, Surge et Quantumult X.",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "Basé sur QUIC, connexion plus rapide sur réseau dégradé ; Mihomo (Clash Meta) uniquement, les autres clients ignorent ce nœud.",
+    "oneClickShadowQuicDesc": "Basé sur QUIC, connexion plus rapide sur réseau dégradé ; pris en charge par Mihomo (Clash Meta) et Shadowrocket, les autres clients ignorent ce nœud.",
     "oneClickName": "Nom du nœud (facultatif)",
     "oneClickNamePlaceholder": "Laisser vide pour générer",
     "oneClickCreate": "Créer et obtenir le lien",

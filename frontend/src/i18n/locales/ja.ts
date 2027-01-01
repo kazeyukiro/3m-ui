@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "TLS 内をパディングし、通常の HTTPS に近い通信に見えます。Mihomo、sing-box、Loon、Surge、Quantumult X に対応。",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "QUIC ベースで弱い回線でも接続が速い。Mihomo（Clash Meta）専用で、他のクライアントではこのノードをスキップします。",
+    "oneClickShadowQuicDesc": "QUIC ベースで弱い回線でも接続が速い。Mihomo（Clash Meta）と Shadowrocket が対応し、他のクライアントではこのノードをスキップします。",
     "oneClickName": "ノード名（任意）",
     "oneClickNamePlaceholder": "空欄で自動生成",
     "oneClickCreate": "作成してリンクを取得",
