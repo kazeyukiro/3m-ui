@@ -9,6 +9,7 @@ import (
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
+	"github.com/kazeyukiro/3m-ui/backend/internal/export"
 	"github.com/kazeyukiro/3m-ui/backend/internal/protocol"
 	"github.com/kazeyukiro/3m-ui/backend/internal/user"
 	"gopkg.in/yaml.v3"
@@ -120,6 +121,11 @@ func GenerateAccessTokenShadowrocketSubscription(db *gorm.DB, token models.Acces
 			} else {
 				skips = append(skips, fmt.Sprintf("%s: empty export", listener.Name))
 			}
+		}
+	}
+	if naiveListenerServesQUIC(listener) {
+		for _, p := range proxies {
+			p[shadowrocketNaiveQUICKey] = true
 		}
 	}
 	return buildShadowrocketYAML(proxies, skips)
@@ -490,6 +496,16 @@ func transformShadowrocketProxy(p map[string]interface{}) {
 		delete(p, k)
 	}
 
+	// Shadowrocket-only Naive HTTP/3 selection.
+	// Sub-Store README @ 4e08f54f: "For NaiveProxy (type: naive), use
+	// protocol: quic or quic: true to select HTTP/3. HTTPS is the default.
+	// If both fields are present, protocol takes precedence."
+	// getNaiveProtocol (backend/src/core/proxy-utils/naive.js) reads protocol
+	// first, then treats quic true/1/'1'/'true'/'on' as quic.
+	// clashmeta writes protocol; stash writes boolean quic. Shadowrocket's
+	// own field is not published, so emit both when the source inbound serves QUIC.
+	applyShadowrocketNaiveQUIC(p)
+
 	// L294-299: strip nil values and underscore-prefixed internal keys
 	for k, v := range p {
 		if v == nil || strings.HasPrefix(k, "_") {
@@ -797,4 +813,54 @@ func srFirstNonNil(a, b interface{}) interface{} {
 		return a
 	}
 	return b
+}
+
+// shadowrocketNaiveQUICKey marks a local Naive proxy whose listener enables UDP
+// (QUIC / HTTP/3) and has a certificate. The mihomo map itself omits protocol
+// for tcp+udp, so the mark is taken from the listener config. It is stripped
+// before Mihomo YAML is serialized and before Shadowrocket YAML is emitted.
+const shadowrocketNaiveQUICKey = "_shadowrocket-naive-quic"
+
+func naiveListenerServesQUIC(l models.Listener) bool {
+	protocol := strings.ToLower(strings.TrimSpace(l.Protocol))
+	if protocol == "" {
+		protocol = strings.ToLower(strings.TrimSpace(l.Type))
+	}
+	if protocol != "naive" {
+		return false
+	}
+	opts, err := decodeOptions(l.Config)
+	if err != nil {
+		return false
+	}
+	_, hasUDP, _ := naiveNetworksFromOpts(opts)
+	if !hasUDP {
+		return false
+	}
+	certRaw, _ := opts["certificate"].(string)
+	certPEM := export.MaterializeCertPEM(certRaw, l.ID)
+	return strings.Contains(certPEM, "BEGIN CERTIFICATE")
+}
+
+func stripShadowrocketNaiveQUICMarks(proxies []map[string]interface{}) {
+	for _, p := range proxies {
+		delete(p, shadowrocketNaiveQUICKey)
+	}
+}
+
+func applyShadowrocketNaiveQUIC(p map[string]interface{}) {
+	if !strings.EqualFold(strings.TrimSpace(srMapStr(p, "type")), "naive") {
+		delete(p, shadowrocketNaiveQUICKey)
+		return
+	}
+	marked, _ := p[shadowrocketNaiveQUICKey].(bool)
+	proto := strings.ToLower(strings.TrimSpace(srMapStr(p, "protocol")))
+	// Local udp-only / tcp+udp listeners are marked from listener config.
+	// Remote mirrors and external nodes are left unchanged unless they already
+	// carry protocol: quic, in which case also emit quic: true.
+	if marked || proto == "quic" {
+		p["protocol"] = "quic"
+		p["quic"] = true
+	}
+	delete(p, shadowrocketNaiveQUICKey)
 }

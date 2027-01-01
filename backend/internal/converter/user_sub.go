@@ -140,6 +140,11 @@ func collectUserMihomoProxies(db *gorm.DB, pu models.ProxyUser, req *http.Reques
 			}
 			err = nil
 		}
+		if naiveListenerServesQUIC(listener) {
+			for _, p := range proxies {
+				p[shadowrocketNaiveQUICKey] = true
+			}
+		}
 		// Naming: listenerToProxies already appends a per-user suffix when a
 		// listener carries several users. Do NOT append the subscription username
 		// unconditionally — that made the same node appear under three different
@@ -177,6 +182,7 @@ func GenerateUserRawConfig(db *gorm.DB, pu models.ProxyUser, req *http.Request) 
 	if err != nil {
 		return nil, err
 	}
+	stripShadowrocketNaiveQUICMarks(allProxies)
 	if len(allProxies) == 0 {
 		if len(skipReasons) > 0 {
 			return nil, fmt.Errorf("no exportable proxies for user (%s)", strings.Join(skipReasons, "; "))
