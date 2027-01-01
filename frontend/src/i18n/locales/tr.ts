@@ -654,6 +654,7 @@ export default {
     "muxHint": "Çoklama seçenekleri (wiki smux/mux). Gelişmiş.",
     "nameHint": "Benzersiz listener adı → Mihomo yapılandırmasındaki listeners[].name.",
     "obfsHint": "Gizleme türü (wiki: obfs), örn. Hysteria2 için salamander / gecko.",
+    "hy2WebRTCCoreHint": "webrtc gizlemesi mihomo Alpha çekirdeği gerektirir; istemci el sıkışma sorunu Alpha 65f9593'te düzeltildi, bu nedenle bu düzeltmeyi içeren bir Alpha çekirdeği kullanın. sing-box, Surge, Loon ve Shadowrocket abonelikleri webrtc düğümlerini atlar.",
     "obfs_passwordHint": "Gizleme parolası (wiki: obfs-password); istemciyle eşleşmelidir.",
     "paddingHint": "Protokol destekliyorsa dolguyla ilgili seçenek.",
     "passwordHint": "Password for this user/node (wiki users / password).",

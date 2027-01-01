@@ -654,6 +654,7 @@ export default {
     "muxHint": "Multiplexing-Optionen (wiki smux/mux). Fortgeschritten.",
     "nameHint": "Eindeutiger Listener-Name → listeners[].name in der Mihomo-Konfiguration.",
     "obfsHint": "Obfuscationstyp (wiki: obfs), z. B. salamander / gecko für Hysteria2.",
+    "hy2WebRTCCoreHint": "Die webrtc-Verschleierung erfordert einen mihomo-Alpha-Kern; der Handshake-Fehler des Clients wurde in Alpha 65f9593 behoben, verwenden Sie daher einen Alpha-Kern, der diese Korrektur enthält. sing-box-, Surge-, Loon- und Shadowrocket-Abonnements überspringen webrtc-Knoten.",
     "obfs_passwordHint": "Obfuscation-Passwort (wiki: obfs-password); muss mit dem Client übereinstimmen.",
     "paddingHint": "Padding-Option, sofern das Protokoll sie unterstützt.",
     "passwordHint": "Password for this user/node (wiki users / password).",

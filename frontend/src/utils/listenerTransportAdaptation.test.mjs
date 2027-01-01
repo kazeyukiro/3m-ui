@@ -122,6 +122,12 @@ test('hy2 obfs-password is only emitted when obfs is set, gecko sizes only for g
   const salamander = formValuesToConfig('hysteria2', { obfs: 'salamander', 'obfs-password': 'pw', 'obfs-min-packet-size': 100 });
   assert.equal(salamander['obfs-password'], 'pw');
   assert.equal('obfs-min-packet-size' in salamander, false);
+
+  const webrtc = formValuesToConfig('hysteria2', { obfs: 'webrtc', 'obfs-password': 'pw', 'obfs-min-packet-size': 100, 'obfs-max-packet-size': 200 });
+  assert.equal(webrtc.obfs, 'webrtc');
+  assert.equal(webrtc['obfs-password'], 'pw');
+  assert.equal('obfs-min-packet-size' in webrtc, false);
+  assert.equal('obfs-max-packet-size' in webrtc, false);
 });
 
 test('snell v6 omits obfs-opts and non-v6 omits mode even from previousConfig', () => {

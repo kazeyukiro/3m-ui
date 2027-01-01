@@ -654,6 +654,7 @@ export default {
     "muxHint": "多重化オプション（wiki smux/mux）。上級者向け。",
     "nameHint": "一意のリスナー名 → Mihomo 設定の listeners[].name。",
     "obfsHint": "難読化の種類（wiki: obfs）。例: Hysteria2 では salamander / gecko。",
+    "hy2WebRTCCoreHint": "webrtc 難読化には mihomo Alpha コアが必要です。クライアントのハンドシェイク問題は Alpha 65f9593 で修正されたため、この修正を含む Alpha コアを使用してください。sing-box、Surge、Loon、Shadowrocket のサブスクリプションでは webrtc ノードがスキップされます。",
     "obfs_passwordHint": "難読化パスワード（wiki: obfs-password）。クライアントと一致させてください。",
     "paddingHint": "プロトコルが対応している場合のパディング関連オプションです。",
     "passwordHint": "Password for this user/node (wiki users / password).",

@@ -654,6 +654,7 @@ export default {
     "muxHint": "मल्टीप्लेक्सिंग विकल्प (wiki smux/mux)। उन्नत।",
     "nameHint": "अद्वितीय सुनने वाला नाम → Mihomo कॉन्फ़िग में listeners[].name।",
     "obfsHint": "टमोह प्रकार (wiki: obfs), जैसे Hysteria2 के लिए salamander / gecko।",
+    "hy2WebRTCCoreHint": "webrtc ऑब्फ़स्केशन के लिए mihomo Alpha कोर चाहिए; क्लाइंट हैंडशेक की समस्या Alpha 65f9593 में ठीक हुई, इसलिए ऐसा Alpha कोर उपयोग करें जिसमें यह सुधार शामिल हो। sing-box, Surge, Loon और Shadowrocket सब्सक्रिप्शन webrtc नोड छोड़ देते हैं।",
     "obfs_passwordHint": "टमोह पासवर्ड (wiki: obfs-password); क्लाइंट से मेल खाना चाहिए।",
     "paddingHint": "जब प्रोटोकॉल समर्थन करे तो पैडिंग संबंधी विकल्प।",
     "passwordHint": "Password for this user/node (wiki users / password).",

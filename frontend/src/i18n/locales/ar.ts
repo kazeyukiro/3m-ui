@@ -654,6 +654,7 @@ export default {
     "muxHint": "خيارات تعدد الإرسال (wiki smux/mux). متقدم.",
     "nameHint": "اسم مستمع فريد → listeners[].name في تكوين Mihomo.",
     "obfsHint": "نوع التمويه (wiki: obfs)، مثلاً salamander / gecko لـ Hysteria2.",
+    "hy2WebRTCCoreHint": "يتطلب تمويه webrtc نواة mihomo Alpha؛ تم إصلاح مشكلة مصافحة العميل في Alpha 65f9593، لذا استخدم نواة Alpha تتضمن هذا الإصلاح. تتخطى اشتراكات sing-box وSurge وLoon وShadowrocket عقد webrtc.",
     "obfs_passwordHint": "كلمة مرور التمويه (wiki: obfs-password)؛ يجب أن تطابق العميل.",
     "paddingHint": "خيار متعلق بالحشو عندما يدعمه البروتوكول.",
     "passwordHint": "Password for this user/node (wiki users / password).",

@@ -654,6 +654,7 @@ export default {
     "muxHint": "Opcje multipleksowania (wiki smux/mux). Zaawansowane.",
     "nameHint": "Unikalna nazwa listenera → listeners[].name w konfiguracji Mihomo.",
     "obfsHint": "Typ zaciemniania (wiki: obfs), np. salamander / gecko dla Hysteria2.",
+    "hy2WebRTCCoreHint": "Zaciemnianie webrtc wymaga rdzenia mihomo Alpha; problem uzgadniania po stronie klienta naprawiono w Alpha 65f9593, więc użyj rdzenia Alpha zawierającego tę poprawkę. Subskrypcje sing-box, Surge, Loon i Shadowrocket pomijają węzły webrtc.",
     "obfs_passwordHint": "Hasło zaciemniania (wiki: obfs-password); musi odpowiadać klientowi.",
     "paddingHint": "Opcja wypełnienia, gdy protokół ją obsługuje.",
     "passwordHint": "Password for this user/node (wiki users / password).",

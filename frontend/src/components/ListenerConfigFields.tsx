@@ -2012,8 +2012,16 @@ const ListenerConfigFields: React.FC<Props> = ({ protocol, autoSelectReality = f
             title={t('listeners.hy2TransportHint', 'Hysteria2 固定运行于 QUIC（UDP）传输，不支持 WS / gRPC / XHTTP。此页配置 QUIC 混淆（obfs）参数；服务端与客户端必须保持一致。')}
           />
           <Form.Item name="obfs" label={t('listeners.obfs')} tooltip={fieldTip(t, 'listeners.obfsHint')}>
-            <Select allowClear options={[{ value: 'salamander', label: 'salamander' }, { value: 'gecko', label: 'gecko' }]} placeholder={t('listeners.obfsDisabledPlaceholder', '不启用')} />
+            <Select allowClear options={[{ value: 'salamander', label: 'salamander' }, { value: 'gecko', label: 'gecko' }, { value: 'webrtc', label: 'webrtc' }]} placeholder={t('listeners.obfsDisabledPlaceholder', '不启用')} />
           </Form.Item>
+          {hy2Obfs === 'webrtc' && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              title={t('listeners.hy2WebRTCCoreHint', 'webrtc 混淆需要 mihomo Alpha 核心；客户端握手问题在 Alpha 65f9593 修复，请使用包含该修复的 Alpha 核心。sing-box、Surge、Loon 与 Shadowrocket 订阅会跳过 webrtc 节点。')}
+            />
+          )}
           {hy2Obfs && (
             <>
               <Form.Item

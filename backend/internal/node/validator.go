@@ -232,12 +232,17 @@ func validateProtocolSpecific(proto string, cfg map[string]interface{}) error {
 			}
 		}
 	case "hysteria2":
-		// Mihomo listener/inbound/hysteria2.go accepts both obfs types
-		// (ObfsTypeSalamander, ObfsTypeGecko); Loon exports them as
-		// salamander-password / gecko-password.
+		// Mihomo Alpha listener/sing_hysteria2/server.go accepts salamander,
+		// gecko, and webrtc. webrtc still requires obfs-password.
 		obfsType, _ := cfg["obfs"].(string)
-		if obfsType != "" && obfsType != "salamander" && obfsType != "gecko" {
-			return fmt.Errorf("hysteria2 obfs must be salamander or gecko")
+		if obfsType != "" && obfsType != "salamander" && obfsType != "gecko" && obfsType != "webrtc" {
+			return fmt.Errorf("hysteria2 obfs must be salamander, gecko, or webrtc")
+		}
+		if obfsType != "" {
+			pw, _ := cfg["obfs-password"].(string)
+			if strings.TrimSpace(pw) == "" {
+				return fmt.Errorf("hysteria2 obfs requires obfs-password")
+			}
 		}
 		// obfs-min/max-packet-size exist on Hysteria2Server but are only
 		// wired into the gecko obfuscator (listener/sing_hysteria2/server.go

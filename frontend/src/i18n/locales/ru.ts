@@ -654,6 +654,7 @@ export default {
     "muxHint": "Параметры мультиплексирования (wiki smux/mux). Расширенные.",
     "nameHint": "Уникальное имя слушателя → listeners[].name в конфигурации Mihomo.",
     "obfsHint": "Тип обфускации (wiki: obfs), например salamander / gecko для Hysteria2.",
+    "hy2WebRTCCoreHint": "Обфускация webrtc требует ядра mihomo Alpha; проблема рукопожатия клиента исправлена в Alpha 65f9593, поэтому используйте ядро Alpha с этим исправлением. Подписки sing-box, Surge, Loon и Shadowrocket пропускают узлы webrtc.",
     "obfs_passwordHint": "Пароль обфускации (wiki: obfs-password); должен совпадать с клиентом.",
     "paddingHint": "Опция дополнения, если протокол её поддерживает.",
     "passwordHint": "Password for this user/node (wiki users / password).",

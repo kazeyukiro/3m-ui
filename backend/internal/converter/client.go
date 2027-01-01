@@ -466,7 +466,11 @@ func listenerToProxies(l models.Listener, server string, credentials []user.Cred
 			if v, ok := opts["ports"].(string); ok && v != "" {
 				p["ports"] = v
 			}
-			for _, k := range []string{"hop-interval", "obfs-min-packet-size", "obfs-max-packet-size"} {
+			packetKeys := []string{"hop-interval"}
+			if obfs, _ := opts["obfs"].(string); strings.EqualFold(strings.TrimSpace(obfs), "gecko") {
+				packetKeys = append(packetKeys, "obfs-min-packet-size", "obfs-max-packet-size")
+			}
+			for _, k := range packetKeys {
 				if v, ok := opts[k]; ok {
 					switch n := v.(type) {
 					case float64:
