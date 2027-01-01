@@ -91,6 +91,12 @@ func userBoundListeners(db *gorm.DB, pu models.ProxyUser) ([]models.Listener, ma
 // Clash/Mihomo subscription links. Shared by both the Mihomo and Shadowrocket
 // YAML subscription targets.
 func collectUserMihomoProxies(db *gorm.DB, pu models.ProxyUser, req *http.Request) ([]map[string]interface{}, []string, []string, error) {
+	return collectUserMihomoProxiesTracked(db, pu, req, nil)
+}
+
+// collectUserMihomoProxiesTracked is the shared collector. tracker is only
+// non-nil for the HTML info page, which records the source of every proxy.
+func collectUserMihomoProxiesTracked(db *gorm.DB, pu models.ProxyUser, req *http.Request, tracker *proxySourceTracker) ([]map[string]interface{}, []string, []string, error) {
 	if db == nil {
 		return nil, nil, nil, fmt.Errorf("database is not initialized")
 	}
@@ -114,6 +120,9 @@ func collectUserMihomoProxies(db *gorm.DB, pu models.ProxyUser, req *http.Reques
 		host := ResolveListenerServer(config.Current(), req, listener)
 		if host == "" {
 			host = serverHost
+		}
+		if tracker != nil {
+			tracker.begin(len(allProxies), proxySourceGroup{kind: "local", listener: listener, host: host, creds: creds})
 		}
 		// Primary Clash path: listenerToProxies (export TLS). If empty, Share
 		// ClientYAML uses the same export.resolveShareTLS — not a second SNI policy.
@@ -167,10 +176,21 @@ func collectUserMihomoProxies(db *gorm.DB, pu models.ProxyUser, req *http.Reques
 	}
 	// Merge mirrored remote cluster nodes bound to this user.
 	if mirrors, mErr := loadBoundRemoteMirrors(db, pu.ID); mErr == nil && len(mirrors) > 0 {
-		allProxies, names = appendRemoteProxyMaps(mirrors, allProxies, names)
+		if tracker == nil {
+			allProxies, names = appendRemoteProxyMaps(mirrors, allProxies, names)
+		} else {
+			for _, m := range mirrors {
+				tracker.begin(len(allProxies), proxySourceGroup{kind: "remote", mirror: m})
+				allProxies, names = appendRemoteProxyMaps([]models.RemoteNodeMirror{m}, allProxies, names)
+			}
+		}
 	}
 	if strings.TrimSpace(pu.ExternalLinks) != "" {
+		externalStart := len(allProxies)
 		allProxies, names = mergeExternalSubscriptionLinks(pu.ExternalLinks, allProxies, names)
+		if tracker != nil && len(allProxies) > externalStart {
+			tracker.begin(externalStart, proxySourceGroup{kind: "external"})
+		}
 	}
 	return allProxies, names, skipReasons, nil
 }

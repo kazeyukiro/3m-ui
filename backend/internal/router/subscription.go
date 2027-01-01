@@ -610,12 +610,22 @@ func detectSubTarget(ua string) string {
 
 func writeSubHTML(c *gin.Context, db *gorm.DB, cfg *config.Config, pu models.ProxyUser, tok string) {
 	base := subBaseURL(c, cfg, tok)
-	// Accounts without URI-exportable nodes still have a valid info page.
-	links, _ := converter.GenerateUserShareLinks(db, pu, c.Request, node.ClientURIsWithCredentials)
+	// Collect outside the transaction: external subscriptions are fetched here,
+	// just as for the default Mihomo subscription.
+	// Accounts without exportable nodes still have a valid info page.
+	nodes, nodesErr := converter.GenerateUserPageNodes(db, pu, c.Request, node.ClientURIsWithCredentials)
+	var fallbackLinks []string
+	if nodesErr != nil {
+		fallbackLinks, _ = converter.GenerateUserShareLinks(db, pu, c.Request, node.ClientURIsWithCredentials)
+	}
 	var html []byte
 	if !commitSubscription(c, db, &pu, func(tx *gorm.DB) error {
 		var err error
-		html, err = subpage.RenderHTML(tx, pu, base, links)
+		if nodesErr == nil {
+			html, err = subpage.RenderHTMLWithNodes(tx, pu, base, nodes)
+		} else {
+			html, err = subpage.RenderHTML(tx, pu, base, fallbackLinks)
+		}
 		return err
 	}) {
 		return
