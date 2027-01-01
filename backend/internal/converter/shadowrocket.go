@@ -27,9 +27,15 @@ import (
 //   - enfein/mieru docs/client-install.md & #267 (Shadowrocket 2.2.81+)
 //     (https://github.com/enfein/mieru @ 36efbffcbc247d61136a4073d171fe0d02cb0bd0)
 //
-// Intentionally skipped (unsupported by Shadowrocket or no verified URI spec):
-//   - shadowquic, naive, tsubasa, sudoku (Sub-Store shadowrocket.js @ 4e08f54f)
-//   - trusttunnel (no Shadowrocket URI spec; Sub-Store lists it only for Surge/mihomo)
+// Intentionally skipped in this Base64 URI target:
+//   - naive, sudoku, trusttunnel: Shadowrocket supports NaiveProxy (2.2.30+ / 2.2.79 UoT),
+//     TrustTunnel (2.2.81/2.2.82), and Sudoku (2.2.92+) per @ShadowrocketNews, and Sub-Store
+//     producers/shadowrocket.js (@ 4e08f54f, since 506d8c3) allows trusttunnel in Clash YAML
+//     output; however, Sub-Store producers/uri.js (@ 4e08f54f) emits none of them and no
+//     verifiable Shadowrocket share-URI format exists for Base64 URI subscriptions.
+//     Users needing these protocols should import ?target=mihomo (Clash YAML) or ?target=sing-box.
+//   - shadowquic, tsubasa: excluded by Sub-Store producers/shadowrocket.js (@ 4e08f54f L49/L53),
+//     not emitted by producers/uri.js, and no verifiable Shadowrocket support or URI spec.
 //   - tuic v4 token-only links (Shadowrocket implements TUIC v5 uuid:password)
 var shadowrocketURISchemes = map[string]bool{
 	"ss":         true,
@@ -96,15 +102,19 @@ func GenerateUserShadowrocketSubscription(db *gorm.DB, pu models.ProxyUser, req 
 		extraSkipReasons = append(extraSkipReasons, lSkips...)
 	}
 
-	// Merge remote cluster mirrors (ShareURI first; fall back to ClientYAML proxy maps).
+	// Merge remote cluster mirrors, preserving all primary and additional share
+	// URIs. Fall back to ClientYAML only for mirrors without stored share URIs.
 	if mirrors, mErr := loadBoundRemoteMirrors(db, pu.ID); mErr == nil && len(mirrors) > 0 {
 		for _, m := range mirrors {
-			if raw := strings.TrimSpace(m.ShareURI); raw != "" {
+			mirrorCount := len(links)
+			for _, raw := range appendRemoteShareURIs([]models.RemoteNodeMirror{m}, nil) {
 				for line := range strings.SplitSeq(raw, "\n") {
 					if line = strings.TrimSpace(line); line != "" {
 						links = append(links, line)
 					}
 				}
+			}
+			if len(links) > mirrorCount {
 				continue
 			}
 			for _, p := range proxiesFromClientYAML(m.ClientYAML, m.Name, m.RemoteServerID) {
@@ -633,9 +643,11 @@ func proxyMapToShadowrocketURI(p map[string]interface{}) (string, string) {
 	port := strings.TrimSpace(mapPort(p["port"]))
 
 	switch typ {
-	case "shadowquic", "naive", "tsubasa", "sudoku", "trusttunnel",
+	case "naive", "sudoku", "trusttunnel":
+		return "", fmt.Sprintf("protocol %q has no verified Shadowrocket share URI (use ?target=mihomo)", typ)
+	case "shadowquic", "tsubasa",
 		"tailscale", "openvpn", "gost-relay", "zerotier", "masque-surge", "easytier":
-		return "", fmt.Sprintf("protocol %q unsupported by Shadowrocket", typ)
+		return "", fmt.Sprintf("protocol %q unsupported by Shadowrocket URI subscription", typ)
 	}
 
 	if server == "" {

@@ -65,7 +65,7 @@
 
 在「分享/订阅」中选好用户，点击「一键导入 Shadowrocket」。一键创建节点后，也可以在结果弹窗里选择 Shadowrocket，直接导入或用小火箭扫描订阅二维码。
 
-手动订阅时，在用户的订阅地址末尾加上 `?target=shadowrocket`。服务端返回 Base64 编码的节点列表（含本机入站、远程集群镜像及用户配置的外部订阅节点），分流规则由小火箭管理。支持 VLESS、VMess（含 REALITY）、Trojan（含 REALITY）、Shadowsocks/SSR、Hysteria/Hysteria2、TUIC v5、AnyTLS、Snell（v1–v6）、Mieru（`mierus://`）、HTTP/HTTPS、SOCKS5/Mixed 与 WireGuard；会跳过小火箭不支持的 ShadowQUIC、Naive、Tsubasa、Sudoku、TrustTunnel 与 TUIC v4。如果没有兼容节点，接口返回 HTTP 422，内置订阅页会隐藏小火箭的导入和复制按钮。
+手动订阅时，在用户的订阅地址末尾加上 `?target=shadowrocket`。服务端返回 Base64 编码的节点列表（含本机入站、远程集群镜像及用户配置的外部订阅节点），分流规则由小火箭管理。支持 VLESS、VMess（含 REALITY）、Trojan（含 REALITY）、Shadowsocks/SSR、Hysteria/Hysteria2、TUIC v5、AnyTLS、Snell（v1–v6）、Mieru（`mierus://`）、HTTP/HTTPS、SOCKS5/Mixed 与 WireGuard；没有可验证 Shadowrocket 分享 URI 规范或小火箭不支持的协议（Naive、Sudoku、TrustTunnel、ShadowQUIC、Tsubasa 与 TUIC v4）会自动跳过；如需导入 Naive / Sudoku / TrustTunnel 等节点，请改用 `?target=mihomo`（Clash YAML）或 `?target=sing-box`。如果没有兼容节点，接口返回 HTTP 422，内置订阅页会隐藏小火箭的导入和复制按钮。
 
 ### 使用 AI 助手安装（可选）
 

@@ -454,29 +454,34 @@ func TestShadowrocketProxyMapConverterAllProtocols(t *testing.T) {
 			wantSkip: true,
 		},
 		{
-			name:     "sudoku-skipped",
-			proxy:    map[string]interface{}{"name": "SD", "type": "sudoku", "server": "sd.example.com", "port": 443},
-			wantSkip: true,
+			name:       "sudoku-skipped",
+			proxy:      map[string]interface{}{"name": "SD", "type": "sudoku", "server": "sd.example.com", "port": 443},
+			wantSkip:   true,
+			wantSubstr: []string{"no verified Shadowrocket share URI", "?target=mihomo"},
 		},
 		{
-			name:     "trusttunnel-skipped",
-			proxy:    map[string]interface{}{"name": "TT", "type": "trusttunnel", "server": "tt.example.com", "port": 443},
-			wantSkip: true,
+			name:       "trusttunnel-skipped",
+			proxy:      map[string]interface{}{"name": "TT", "type": "trusttunnel", "server": "tt.example.com", "port": 443},
+			wantSkip:   true,
+			wantSubstr: []string{"no verified Shadowrocket share URI", "?target=mihomo"},
 		},
 		{
-			name:     "tsubasa-skipped",
-			proxy:    map[string]interface{}{"name": "TS", "type": "tsubasa", "server": "ts.example.com", "port": 443},
-			wantSkip: true,
+			name:       "tsubasa-skipped",
+			proxy:      map[string]interface{}{"name": "TS", "type": "tsubasa", "server": "ts.example.com", "port": 443},
+			wantSkip:   true,
+			wantSubstr: []string{"unsupported by Shadowrocket URI subscription"},
 		},
 		{
-			name:     "naive-skipped",
-			proxy:    map[string]interface{}{"name": "NV", "type": "naive", "server": "nv.example.com", "port": 443},
-			wantSkip: true,
+			name:       "naive-skipped",
+			proxy:      map[string]interface{}{"name": "NV", "type": "naive", "server": "nv.example.com", "port": 443},
+			wantSkip:   true,
+			wantSubstr: []string{"no verified Shadowrocket share URI", "?target=mihomo"},
 		},
 		{
-			name:     "shadowquic-skipped",
-			proxy:    map[string]interface{}{"name": "SQ", "type": "shadowquic", "server": "sq.example.com", "port": 443},
-			wantSkip: true,
+			name:       "shadowquic-skipped",
+			proxy:      map[string]interface{}{"name": "SQ", "type": "shadowquic", "server": "sq.example.com", "port": 443},
+			wantSkip:   true,
+			wantSubstr: []string{"unsupported by Shadowrocket URI subscription"},
 		},
 		{
 			name: "snell-shadowtls-obfs-conflict-skipped",
@@ -494,6 +499,11 @@ func TestShadowrocketProxyMapConverterAllProtocols(t *testing.T) {
 			if tc.wantSkip {
 				if u != "" || reason == "" {
 					t.Fatalf("expected skip, got uri=%q reason=%q", u, reason)
+				}
+				for _, sub := range tc.wantSubstr {
+					if !strings.Contains(reason, sub) {
+						t.Fatalf("skip reason %q missing %q", reason, sub)
+					}
 				}
 				return
 			}
