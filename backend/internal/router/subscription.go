@@ -49,7 +49,7 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 			target = detectSubTarget(c.GetHeader("User-Agent"))
 		}
 		// A Shadowrocket fetch can advertise text/html. Only an explicit
-		// request for the page should replace its Base64 subscription.
+		// request for the page should replace its YAML subscription.
 		wantsHTML := c.Query("html") == "1" || target == "html" || target == "page" ||
 			(target != "shadowrocket" && strings.HasPrefix(strings.TrimSpace(accept), "text/html") && !strings.Contains(accept, "application/"))
 
@@ -64,18 +64,18 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 				c.JSON(http.StatusGone, gin.H{"error": "subscription expired"})
 				return
 			}
-			// Access-token path defaults to Mihomo YAML, plus native Shadowrocket
-			// Base64 links (the access-token API already advertises shadowrocket_link).
+			// Access-token path defaults to Mihomo YAML, plus Shadowrocket
+			// Clash/Mihomo proxies-only YAML (the access-token API advertises shadowrocket_link).
 			if target == "shadowrocket" {
-				raw, err = converter.GenerateAccessTokenShadowrocketSubscription(db, access, c.Request, node.ClientURIsWithCredentials)
+				raw, err = converter.GenerateAccessTokenShadowrocketSubscription(db, access, c.Request)
 				if err != nil {
 					log.Printf("subscription error: %v", err)
 					c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 					return
 				}
 				c.Header("Cache-Control", "no-store")
-				c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(access.Name)+`.txt"`)
-				c.Data(http.StatusOK, "text/plain; charset=utf-8", raw)
+				c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(access.Name)+`.yaml"`)
+				c.Data(http.StatusOK, "text/yaml; charset=utf-8", raw)
 				return
 			}
 			raw, err = converter.GenerateRawConfig(db, access, c.Request)
@@ -97,14 +97,27 @@ func subscriptionHandler(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 				writeSubHTML(c, db, cfg, pu, tok)
 				return
 			}
+			// Shadowrocket receives Clash/Mihomo proxies-only YAML (Sub-Store shadowrocket.js style).
+			if target == "shadowrocket" {
+				raw, err = converter.GenerateUserShadowrocketSubscription(db, pu, c.Request)
+				if err != nil {
+					log.Printf("subscription error: %v", err)
+					c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+					return
+				}
+				if !commitSubscription(c, db, &pu, nil) {
+					return
+				}
+				writeSubHeaders(c, db, cfg, &pu)
+				c.Header("Cache-Control", "no-store")
+				c.Header("Content-Disposition", `attachment; filename="`+sanitizeFilename(pu.Username)+`.yaml"`)
+				c.Data(http.StatusOK, "text/yaml; charset=utf-8", raw)
+				return
+			}
 			// Each client gets its own URI list. Only raw/uri allow plaintext.
 			switch target {
-			case "shadowrocket", "v2ray", "base64", "raw", "uri":
-				if target == "shadowrocket" {
-					raw, err = converter.GenerateUserShadowrocketSubscription(db, pu, c.Request, node.ClientURIsWithCredentials)
-				} else {
-					raw, err = converter.GenerateUserBase64Subscription(db, pu, c.Request, node.ClientURIsWithCredentials)
-				}
+			case "v2ray", "base64", "raw", "uri":
+				raw, err = converter.GenerateUserBase64Subscription(db, pu, c.Request, node.ClientURIsWithCredentials)
 				if err != nil {
 					log.Printf("subscription error: %v", err)
 					c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
@@ -577,7 +590,7 @@ func detectSubTarget(ua string) string {
 	case strings.Contains(u, "loon"):
 		return "loon"
 	case strings.Contains(u, "shadowrocket"):
-		// Shadowrocket's Subscribe type natively parses a Base64 share-link
+		// Shadowrocket's Subscribe type natively parses a Clash/Mihomo proxies YAML
 		// list; Mihomo YAML loses/drops fields on import.
 		return "shadowrocket"
 	case strings.Contains(u, "sing-box") || strings.Contains(u, "sfa") || strings.Contains(u, "sfm") ||
