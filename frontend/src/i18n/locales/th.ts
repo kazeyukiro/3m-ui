@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "เติม padding ในสตรีม TLS ให้ดูเหมือน HTTPS ทั่วไป รองรับ Mihomo, sing-box, Loon, Surge และ Quantumult X",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "ใช้ QUIC เชื่อมต่อเร็วขึ้นในเครือข่ายแย่ รองรับเฉพาะ Mihomo (Clash Meta) ไคลเอนต์อื่นจะข้ามโหนดนี้",
+    "oneClickShadowQuicDesc": "ใช้ QUIC เชื่อมต่อเร็วขึ้นในเครือข่ายแย่ รองรับ Mihomo (Clash Meta) และ Shadowrocket ไคลเอนต์อื่นจะข้ามโหนดนี้",
     "oneClickName": "ชื่อโหนด (ไม่บังคับ)",
     "oneClickNamePlaceholder": "เว้นว่างเพื่อสร้างอัตโนมัติ",
     "oneClickCreate": "สร้างและรับลิงก์",

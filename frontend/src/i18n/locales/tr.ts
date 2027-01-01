@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "TLS akışını dolgular ve normal HTTPS gibi görünür; Mihomo, sing-box, Loon, Surge ve Quantumult X destekler.",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "QUIC tabanlı, zayıf ağda daha hızlı bağlanır; yalnızca Mihomo (Clash Meta), diğer istemciler bu düğümü atlar.",
+    "oneClickShadowQuicDesc": "QUIC tabanlı, zayıf ağda daha hızlı bağlanır; Mihomo (Clash Meta) ve Shadowrocket destekler, diğer istemciler bu düğümü atlar.",
     "oneClickName": "Düğüm adı (isteğe bağlı)",
     "oneClickNamePlaceholder": "Otomatik oluşturmak için boş bırakın",
     "oneClickCreate": "Oluştur ve bağlantıyı al",

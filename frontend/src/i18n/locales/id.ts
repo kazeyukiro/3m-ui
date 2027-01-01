@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "Menambahkan padding pada aliran TLS agar mirip HTTPS biasa; didukung Mihomo, sing-box, Loon, Surge, dan Quantumult X.",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "Berbasis QUIC, koneksi lebih cepat di jaringan lemah; hanya Mihomo (Clash Meta), klien lain melewati node ini.",
+    "oneClickShadowQuicDesc": "Berbasis QUIC, koneksi lebih cepat di jaringan lemah; didukung Mihomo (Clash Meta) dan Shadowrocket, klien lain melewati node ini.",
     "oneClickName": "Nama node (opsional)",
     "oneClickNamePlaceholder": "Kosongkan untuk dibuat otomatis",
     "oneClickCreate": "Buat dan dapatkan tautan",

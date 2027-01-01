@@ -1,6 +1,7 @@
 package converter
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -113,7 +114,11 @@ func TestShadowrocketYAMLAllProtocolsAndTransforms(t *testing.T) {
 			"name": "vless-reality", "type": "vless", "server": "vl2.example.com", "port": 443,
 			"uuid": "44444444-4444-4444-4444-444444444444", "tls": true,
 		},
-		{"name": "sq-drop", "type": "shadowquic", "server": "sq.example.com", "port": 443},
+		{
+			"name": "sq-keep", "type": "shadowquic", "server": "sq.example.com", "port": 443,
+			"username": "squ", "password": "sqp", "sni": "www.microsoft.com", "servername": "www.microsoft.com",
+			"alpn": []interface{}{"h3"}, "congestion-controller": "cubic", "udp": true,
+		},
 		{"name": "ts-drop", "type": "tsubasa", "server": "ts.example.com", "port": 443},
 	}
 
@@ -122,8 +127,8 @@ func TestShadowrocketYAMLAllProtocolsAndTransforms(t *testing.T) {
 		t.Fatalf("buildShadowrocketYAML error: %v", err)
 	}
 	proxies := parseShadowrocketYAML(t, raw)
-	if len(proxies) != 16 {
-		t.Fatalf("got %d proxies, want 16 (shadowquic and tsubasa filtered)", len(proxies))
+	if len(proxies) != 17 {
+		t.Fatalf("got %d proxies, want 17 (tsubasa filtered, shadowquic kept)", len(proxies))
 	}
 
 	byName := map[string]map[string]interface{}{}
@@ -224,6 +229,33 @@ func TestShadowrocketYAMLAllProtocolsAndTransforms(t *testing.T) {
 	if _, hasTLS := tt["tls"]; hasTLS {
 		t.Fatalf("trusttunnel tls must be deleted (shadowrocket.js:266): %#v", tt)
 	}
+
+	// ShadowQUIC is kept and emitted unchanged in the Mihomo field form that
+	// the default Clash/Mihomo subscription delivers (real-device Shadowrocket
+	// test, 2027-01-01).
+	sq := byName["sq-keep"]
+	if sq == nil {
+		t.Fatalf("shadowquic proxy missing: %#v", byName)
+	}
+	want := map[string]interface{}{
+		"name": "sq-keep", "type": "shadowquic", "server": "sq.example.com", "port": 443,
+		"username": "squ", "password": "sqp", "sni": "www.microsoft.com", "servername": "www.microsoft.com",
+		"congestion-controller": "cubic", "udp": true,
+	}
+	for k, v := range want {
+		if fmt.Sprint(sq[k]) != fmt.Sprint(v) {
+			t.Fatalf("shadowquic field %q = %#v, want %#v (proxy %#v)", k, sq[k], v, sq)
+		}
+	}
+	if alpn, ok := sq["alpn"].([]interface{}); !ok || len(alpn) != 1 || alpn[0] != "h3" {
+		t.Fatalf("shadowquic alpn changed: %#v", sq["alpn"])
+	}
+	if len(sq) != len(want)+1 {
+		t.Fatalf("shadowquic gained or lost fields: %#v", sq)
+	}
+	if byName["ts-drop"] != nil {
+		t.Fatalf("tsubasa must stay filtered")
+	}
 }
 
 func TestShadowrocketYAMLExclusionsReturnError(t *testing.T) {
@@ -232,11 +264,6 @@ func TestShadowrocketYAMLExclusionsReturnError(t *testing.T) {
 		proxy map[string]interface{}
 		want  string
 	}{
-		{
-			name:  "shadowquic",
-			proxy: map[string]interface{}{"name": "SQ", "type": "shadowquic", "server": "sq.example.com", "port": 443},
-			want:  "shadowquic",
-		},
 		{
 			name:  "tsubasa",
 			proxy: map[string]interface{}{"name": "TS", "type": "tsubasa", "server": "ts.example.com", "port": 443},

@@ -105,7 +105,7 @@ export default function OneClickNodeModal({ open, onClose, onCreated }: Props) {
     vless: allClients.map((item) => item.value),
     hysteria2: ['mihomo', 'clash', 'singbox', 'v2ray', 'shadowrocket', 'loon', 'surge'],
     anytls: allClients.map((item) => item.value),
-    shadowquic: ['mihomo', 'clash'],
+    shadowquic: ['mihomo', 'clash', 'shadowrocket'],
   };
   const clientOptions = allClients.filter((item) => (supportedClients[protocol] || []).includes(item.value));
   const activeFormat = clientOptions.some((item) => item.value === format) ? format : (clientOptions[0]?.value || 'mihomo');

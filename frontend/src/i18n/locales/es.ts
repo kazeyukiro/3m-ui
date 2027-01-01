@@ -276,7 +276,7 @@ export default {
     "oneClickAnyTls": "AnyTLS",
     "oneClickAnyTlsDesc": "Rellena el flujo TLS para parecerse a HTTPS normal; compatible con Mihomo, sing-box, Loon, Surge y Quantumult X.",
     "oneClickShadowQuic": "ShadowQUIC",
-    "oneClickShadowQuicDesc": "Basado en QUIC, conecta más rápido en redes deficientes; solo Mihomo (Clash Meta), otros clientes omiten este nodo.",
+    "oneClickShadowQuicDesc": "Basado en QUIC, conecta más rápido en redes deficientes; compatible con Mihomo (Clash Meta) y Shadowrocket, otros clientes omiten este nodo.",
     "oneClickName": "Nombre del nodo (opcional)",
     "oneClickNamePlaceholder": "Déjalo vacío para generarlo",
     "oneClickCreate": "Crear y obtener enlace",
