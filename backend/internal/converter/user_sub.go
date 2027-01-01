@@ -86,18 +86,20 @@ func userBoundListeners(db *gorm.DB, pu models.ProxyUser) ([]models.Listener, ma
 	return listeners, filtered, nil
 }
 
-// GenerateUserRawConfig builds a multi-proxy Mihomo YAML for one ProxyUser
-// across all bound enabled listeners (client subscription token).
-func GenerateUserRawConfig(db *gorm.DB, pu models.ProxyUser, req *http.Request) ([]byte, error) {
+// collectUserMihomoProxies collects all Mihomo proxy maps for one ProxyUser
+// across bound local listeners, mirrored remote cluster nodes, and external
+// Clash/Mihomo subscription links. Shared by both the Mihomo and Shadowrocket
+// YAML subscription targets.
+func collectUserMihomoProxies(db *gorm.DB, pu models.ProxyUser, req *http.Request) ([]map[string]interface{}, []string, []string, error) {
 	if db == nil {
-		return nil, fmt.Errorf("database is not initialized")
+		return nil, nil, nil, fmt.Errorf("database is not initialized")
 	}
 	if !user.IsCredentialActive(pu) {
-		return nil, fmt.Errorf("user is not active")
+		return nil, nil, nil, fmt.Errorf("user is not active")
 	}
 	listeners, filtered, err := userBoundListeners(db, pu)
 	if err != nil && !strings.Contains(err.Error(), "not bound") && !strings.Contains(err.Error(), "no exportable") {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	if err != nil {
 		listeners, filtered = nil, map[uint][]user.Credential{}
@@ -164,6 +166,16 @@ func GenerateUserRawConfig(db *gorm.DB, pu models.ProxyUser, req *http.Request) 
 	}
 	if strings.TrimSpace(pu.ExternalLinks) != "" {
 		allProxies, names = mergeExternalSubscriptionLinks(pu.ExternalLinks, allProxies, names)
+	}
+	return allProxies, names, skipReasons, nil
+}
+
+// GenerateUserRawConfig builds a multi-proxy Mihomo YAML for one ProxyUser
+// across all bound enabled listeners (client subscription token).
+func GenerateUserRawConfig(db *gorm.DB, pu models.ProxyUser, req *http.Request) ([]byte, error) {
+	allProxies, names, skipReasons, err := collectUserMihomoProxies(db, pu, req)
+	if err != nil {
+		return nil, err
 	}
 	if len(allProxies) == 0 {
 		if len(skipReasons) > 0 {

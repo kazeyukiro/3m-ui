@@ -112,7 +112,7 @@ type ViewModel struct {
 	ClashDeepLink   template.URL
 	SingboxDeepLink template.URL
 	// SubShadowrocketURL / ShadowrocketDeepLink target Shadowrocket's native
-	// Base64 subscription and shadowrocket://add/{url} one-tap import.
+	// Clash/Mihomo YAML subscription and shadowrocket://add/{url} one-tap import.
 	SubShadowrocketURL   string
 	ShadowrocketDeepLink template.URL
 	HasShadowrocketLinks bool
@@ -307,7 +307,7 @@ func RenderHTML(db *gorm.DB, pu models.ProxyUser, subBase string, links []string
 		SingboxDeepLink:      template.URL("sing-box://import-remote?url=" + url.QueryEscape(base+"?target=singbox")),
 		SubShadowrocketURL:   base + "?target=shadowrocket",
 		ShadowrocketDeepLink: template.URL("shadowrocket://add/" + url.QueryEscape(base+"?target=shadowrocket")),
-		HasShadowrocketLinks: converter.HasShadowrocketLinks(links) || converter.HasUserShadowrocketExtraNodes(db, pu),
+		HasShadowrocketLinks: converter.HasUserShadowrocketNodes(db, pu),
 		HistoryURL:           base + "/traffic/history",
 	}
 
@@ -1057,7 +1057,7 @@ const defaultHTML = `<!DOCTYPE html>
     <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9z"/></svg></span>
     <span class="tx">
       <span data-i18n="importShadowrocket">一键导入 Shadowrocket（小火箭）</span>
-      <small><span data-i18n="importShadowrocketSub">Base64 订阅 · 自动唤起小火箭</span></small>
+      <small><span data-i18n="importShadowrocketSub">YAML 订阅 · 自动唤起小火箭</span></small>
     </span>
     <span class="go">&#8250;</span>
   </a>
@@ -1175,7 +1175,7 @@ const defaultHTML = `<!DOCTYPE html>
       importClash: "一键导入 Clash / Mihomo",
       importClashSub: "点击自动唤起客户端",
       importShadowrocket: "一键导入 Shadowrocket（小火箭）",
-      importShadowrocketSub: "Base64 订阅 · 自动唤起小火箭",
+      importShadowrocketSub: "YAML 订阅 · 自动唤起小火箭",
       copySub: "复制链接",
       copyV2ray: "复制 V2Ray / Base64 链接",
       copyShadowrocket: "复制 Shadowrocket 订阅链接",
@@ -1216,7 +1216,7 @@ const defaultHTML = `<!DOCTYPE html>
       importClash: "One-tap import Clash / Mihomo",
       importClashSub: "Opens your client automatically",
       importShadowrocket: "One-tap import Shadowrocket",
-      importShadowrocketSub: "Base64 subscription · opens Shadowrocket",
+      importShadowrocketSub: "YAML subscription · opens Shadowrocket",
       copySub: "Copy link",
       copyV2ray: "Copy V2Ray / Base64 link",
       copyShadowrocket: "Copy Shadowrocket subscription link",

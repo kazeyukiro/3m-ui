@@ -1538,7 +1538,7 @@ export default {
     "subPage": "訂閱页範本",
     "subPageHint": "自訂 HTML 範本目录（index.html 或 sub.html）。留空使用内置页面。浏览器以 Accept: text/html 访问訂閱 URL 时将显示此页。",
     "subscriptionFormatHint": "訂閱格式自動识别",
-    "subscriptionFormatHintDesc": "根據用戶端 User-Agent 自動選擇 Clash/Mihomo YAML、Shadowrocket Base64、v2ray Base64 或 sing-box JSON；也可用 ?target=clash|v2ray|shadowrocket|singbox|html 强制。響應頭含 Subscription-Userinfo（流量/到期）。",
+    "subscriptionFormatHintDesc": "根據用戶端 User-Agent 自動選擇 Clash/Mihomo YAML、Shadowrocket YAML、v2ray Base64 或 sing-box JSON；也可用 ?target=clash|v2ray|shadowrocket|singbox|html 强制。響應頭含 Subscription-Userinfo（流量/到期）。",
     "subThemeDir": "主題目录",
     "subTitle": "页面标题",
     "subSupportUrl": "支持連結",
@@ -1711,7 +1711,7 @@ export default {
     "noNodes": "该使用者未綁定節點，請先在使用者管理中綁定。",
     "uri": "URI",
     "loadUri": "載入 URI",
-    "subHint": "將連結粘貼到用戶端。不帶 ?target= 時按 User-Agent 自動匹配（Clash/Mihomo → YAML，Shadowrocket 小火箭 → Base64 訂閱，v2rayNG → Base64，sing-box → JSON，Loon / Surge / Quantumult X → 各自原生格式）。響應頭含流量/到期資訊（Subscription-Userinfo）。",
+    "subHint": "將連結粘貼到用戶端。不帶 ?target= 時按 User-Agent 自動匹配（Clash/Mihomo → YAML，Shadowrocket 小火箭 → YAML 訂閱，v2rayNG → Base64，sing-box → JSON，Loon / Surge / Quantumult X → 各自原生格式）。響應頭含流量/到期資訊（Subscription-Userinfo）。",
     "subHtml": "訂閱資訊页 (HTML)",
     "exportAll": "匯出全部訂閱連結",
     "exported": "已匯出訂閱連結"

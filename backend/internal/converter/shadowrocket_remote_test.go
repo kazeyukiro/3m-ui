@@ -1,26 +1,27 @@
 package converter
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
-	"github.com/kazeyukiro/3m-ui/backend/internal/security"
-	"github.com/kazeyukiro/3m-ui/backend/internal/user"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
+
+	"github.com/kazeyukiro/3m-ui/backend/internal/database/models"
+	"github.com/kazeyukiro/3m-ui/backend/internal/security"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
-func TestShadowrocketRemoteMirrorAdditionalURIs(t *testing.T) {
+func TestShadowrocketRemoteMirrorMultipleProxies(t *testing.T) {
 	security.InitCredentialKey("test-secret")
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.User{}, &models.Listener{}, &models.ListenerUser{}, &models.ProxyUser{}, &models.AccessToken{}, &models.RemoteServer{}, &models.RemoteNodeMirror{}, &models.ProxyUserRemoteNode{}); err != nil {
+	if err := db.AutoMigrate(
+		&models.User{}, &models.Listener{}, &models.ListenerUser{},
+		&models.ProxyUser{}, &models.AccessToken{},
+		&models.RemoteServer{}, &models.RemoteNodeMirror{}, &models.ProxyUserRemoteNode{},
+	); err != nil {
 		t.Fatal(err)
 	}
 	must := func(v interface{}) {
@@ -28,29 +29,48 @@ func TestShadowrocketRemoteMirrorAdditionalURIs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pu := models.ProxyUser{Username: "alice", UUID: "11111111-1111-1111-1111-111111111111", SubToken: "test-proactive", Enabled: true}
+	pu := models.ProxyUser{Username: "alice", UUID: "11111111-1111-1111-1111-111111111111", SubToken: "test-remote-multi", Enabled: true}
 	must(&pu)
 	server := models.RemoteServer{Name: "remote", BaseURL: "http://remote.example.com", Enabled: true}
 	must(&server)
-	a := "trojan://alice@remote.example.com:443?security=tls&sni=remote.example.com#alice"
-	b := "trojan://bob@remote.example.com:443?security=tls&sni=remote.example.com#bob"
-	extra, _ := json.Marshal([]string{a, b})
-	m := models.RemoteNodeMirror{RemoteServerID: server.ID, RemoteNodeID: 1, Name: "remote", Protocol: "trojan", Enabled: true, ShareURI: a, ShareURIsJSON: string(extra)}
+
+	clientYAML := `proxies:
+  - name: alice
+    type: trojan
+    server: remote.example.com
+    port: 443
+    password: alice
+    tls: true
+    sni: remote.example.com
+  - name: bob
+    type: trusttunnel
+    server: remote.example.com
+    port: 8443
+    username: bob
+    password: secret
+    tls: true
+    sni: remote.example.com
+`
+	m := models.RemoteNodeMirror{
+		RemoteServerID: server.ID, RemoteNodeID: 1, Name: "remote",
+		Protocol: "trojan", Enabled: true, ClientYAML: clientYAML,
+	}
 	must(&m)
 	must(&models.ProxyUserRemoteNode{ProxyUserID: pu.ID, RemoteNodeMirrorID: m.ID})
-	gen := func(l models.Listener, host string, creds []user.Credential) ([]string, error) { return nil, nil }
+
 	req := httptest.NewRequest(http.MethodGet, "http://panel.example.com/sub/test?target=shadowrocket", nil)
-	raw, err := GenerateUserShadowrocketSubscription(db, pu, req, gen)
+	raw, err := GenerateUserShadowrocketSubscription(db, pu, req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dec, err := base64.StdEncoding.DecodeString(string(raw))
-	if err != nil {
-		t.Fatal(err)
+	proxies := parseShadowrocketYAML(t, raw)
+	if len(proxies) != 2 {
+		t.Fatalf("got %d remote proxies, want 2:\n%s", len(proxies), raw)
 	}
-	lines := strings.Split(strings.TrimSpace(string(dec)), "\n")
-	t.Logf("lines=%d\n%s", len(lines), dec)
-	if !strings.Contains(string(dec), "trojan://bob@") {
-		t.Error("additional remote share URI missing")
+	if proxies[0]["name"] != "R1-alice" || proxies[1]["name"] != "R1-bob" {
+		t.Fatalf("unexpected remote proxy names: %#v, %#v", proxies[0]["name"], proxies[1]["name"])
+	}
+	if _, hasTLS := proxies[1]["tls"]; hasTLS {
+		t.Fatalf("trusttunnel tls should be stripped in shadowrocket YAML: %#v", proxies[1])
 	}
 }

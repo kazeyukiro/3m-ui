@@ -1539,7 +1539,7 @@ export default {
     "subPage": "Subscription page template",
     "subPageHint": "Custom HTML template directory (index.html or sub.html). Leave empty for the built-in page. Browsers hitting the subscription URL with Accept: text/html will see this page.",
     "subscriptionFormatHint": "Subscription auto-format",
-    "subscriptionFormatHintDesc": "Format follows User-Agent (Clash/Mihomo YAML, Shadowrocket Base64, sing-box JSON, v2ray Base64). Override with ?target=clash|v2ray|shadowrocket|singbox|html. Traffic/expiry via Subscription-Userinfo headers.",
+    "subscriptionFormatHintDesc": "Format follows User-Agent (Clash/Mihomo YAML, Shadowrocket YAML, sing-box JSON, v2ray Base64). Override with ?target=clash|v2ray|shadowrocket|singbox|html. Traffic/expiry via Subscription-Userinfo headers.",
     "subThemeDir": "Theme directory",
     "subTitle": "Page title",
     "subSupportUrl": "Support URL",
@@ -1712,7 +1712,7 @@ export default {
     "noNodes": "No nodes bound. Bind listeners under Users first.",
     "uri": "URI",
     "loadUri": "Load URI",
-    "subHint": "Paste into the client. Without ?target=, format follows User-Agent (Clash/Mihomo → YAML, Shadowrocket → Base64 subscription, v2rayNG → Base64, sing-box → JSON, Loon/Surge/Quantumult X → their native formats). Headers include traffic/expiry (Subscription-Userinfo).",
+    "subHint": "Paste into the client. Without ?target=, format follows User-Agent (Clash/Mihomo → YAML, Shadowrocket → YAML subscription, v2rayNG → Base64, sing-box → JSON, Loon/Surge/Quantumult X → their native formats). Headers include traffic/expiry (Subscription-Userinfo).",
     "subHtml": "Info page (HTML)",
     "exportAll": "Export all subscription links",
     "exported": "Exported subscription links"
