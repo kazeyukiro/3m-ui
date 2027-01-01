@@ -293,6 +293,20 @@ func TestStrict_LoonHysteria2_Obfs(t *testing.T) {
 	}
 	// Surge documents both, and they are mutually exclusive.
 	mustContain(t, renderSurgeNode(base("gecko")), "gecko-password=opw")
+	// Mihomo Alpha webrtc is not in the Surge or Loon manuals.
+	webrtc := base("webrtc")
+	if reason, skip := loonSkipMsg(webrtc); !skip || !strings.Contains(reason, "混淆") {
+		t.Fatalf("Loon must skip webrtc obfs: skip=%v reason=%q", skip, reason)
+	}
+	if reason, skip := surgeSkipMsg(webrtc); !skip || !strings.Contains(reason, "salamander") {
+		t.Fatalf("Surge must skip webrtc obfs: skip=%v reason=%q", skip, reason)
+	}
+	if got := renderLoonNode(webrtc); got != "" {
+		t.Fatalf("Loon webrtc node must render empty, got %q", got)
+	}
+	if got := renderSurgeNode(webrtc); got != "" {
+		t.Fatalf("Surge webrtc node must render empty, got %q", got)
+	}
 }
 
 // ---- Loon: official declaration forms and kept empirical behaviour --------

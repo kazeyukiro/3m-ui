@@ -654,6 +654,7 @@ export default {
     "muxHint": "Opções de multiplexação (wiki smux/mux). Avançado.",
     "nameHint": "Nome exclusivo do listener → listeners[].name na configuração do Mihomo.",
     "obfsHint": "Tipo de ofuscação (wiki: obfs), ex.: salamander / gecko para Hysteria2.",
+    "hy2WebRTCCoreHint": "A ofuscação webrtc requer um núcleo mihomo Alpha; a falha de handshake do cliente foi corrigida no Alpha 65f9593, então use um núcleo Alpha que inclua essa correção. As assinaturas sing-box, Surge, Loon e Shadowrocket ignoram nós webrtc.",
     "obfs_passwordHint": "Senha de ofuscação (wiki: obfs-password); deve coincidir com o cliente.",
     "paddingHint": "Opção de padding quando o protocolo suporta.",
     "passwordHint": "Password for this user/node (wiki users / password).",

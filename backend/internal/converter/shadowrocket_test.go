@@ -265,6 +265,22 @@ func TestShadowrocketYAMLExclusionsReturnError(t *testing.T) {
 			want: "v2ray-plugin mode",
 		},
 	}
+	_, err := buildShadowrocketYAML([]map[string]interface{}{
+		{"name": "HYW", "type": "hysteria2", "server": "hy2.example.com", "port": 443, "password": "pw", "obfs": "webrtc", "obfs-password": "opw"},
+	}, nil)
+	if err == nil || !strings.Contains(err.Error(), "obfs webrtc") {
+		t.Fatalf("webrtc hysteria2 must be skipped for Shadowrocket, err=%v", err)
+	}
+	kept, err := buildShadowrocketYAML([]map[string]interface{}{
+		{"name": "HYW", "type": "hysteria2", "server": "hy2.example.com", "port": 443, "password": "pw", "obfs": "webrtc", "obfs-password": "opw"},
+		{"name": "HYS", "type": "hysteria2", "server": "hy2.example.com", "port": 443, "password": "pw", "obfs": "salamander", "obfs-password": "opw"},
+	}, nil)
+	if err != nil {
+		t.Fatalf("salamander hysteria2 must stay exportable: %v", err)
+	}
+	if got := parseShadowrocketYAML(t, kept); len(got) != 1 || got[0]["name"] != "HYS" {
+		t.Fatalf("expected only the salamander node, got %#v", got)
+	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

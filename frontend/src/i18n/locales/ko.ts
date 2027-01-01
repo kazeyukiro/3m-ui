@@ -654,6 +654,7 @@ export default {
     "muxHint": "멀티플렉싱 옵션 (wiki smux/mux). 고급.",
     "nameHint": "고유한 리스너 이름 → Mihomo 설정의 listeners[].name.",
     "obfsHint": "난독화 유형 (wiki: obfs). 예: Hysteria2용 salamander / gecko.",
+    "hy2WebRTCCoreHint": "webrtc 난독화에는 mihomo Alpha 코어가 필요합니다. 클라이언트 핸드셰이크 문제는 Alpha 65f9593에서 수정되었으므로 해당 수정이 포함된 Alpha 코어를 사용하세요. sing-box, Surge, Loon, Shadowrocket 구독은 webrtc 노드를 건너뜁니다.",
     "obfs_passwordHint": "난독화 비밀번호 (wiki: obfs-password); 클라이언트와 일치해야 합니다.",
     "paddingHint": "프로토콜이 지원할 때의 패딩 관련 옵션.",
     "passwordHint": "Password for this user/node (wiki users / password).",

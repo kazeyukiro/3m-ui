@@ -196,23 +196,38 @@ func TestValidateProtocolSpecificHysteria2GeckoPacketSize(t *testing.T) {
 		return cfg
 	}
 	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
-		"obfs": "gecko", "obfs-min-packet-size": float64(500), "obfs-max-packet-size": float64(1200),
+		"obfs": "gecko", "obfs-password": "pw", "obfs-min-packet-size": float64(500), "obfs-max-packet-size": float64(1200),
 	})); err != nil {
 		t.Fatalf("valid gecko packet sizes rejected: %v", err)
 	}
+	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
+		"obfs": "webrtc", "obfs-password": "pw",
+	})); err != nil {
+		t.Fatalf("valid webrtc obfs rejected: %v", err)
+	}
+	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
+		"obfs": "webrtc",
+	})); err == nil || !strings.Contains(err.Error(), "obfs-password") {
+		t.Fatalf("webrtc without obfs-password must be rejected, got %v", err)
+	}
+	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
+		"obfs": "webrtc", "obfs-password": "pw", "obfs-min-packet-size": float64(500),
+	})); err == nil || !strings.Contains(err.Error(), "require obfs=gecko") {
+		t.Fatalf("webrtc must not accept gecko packet sizes, got %v", err)
+	}
 	// mihomo only wires the two values into the gecko obfuscator.
 	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
-		"obfs": "salamander", "obfs-min-packet-size": float64(500),
+		"obfs": "salamander", "obfs-password": "pw", "obfs-min-packet-size": float64(500),
 	})); err == nil || !strings.Contains(err.Error(), "require obfs=gecko") {
 		t.Fatalf("expected packet size without gecko to be rejected, got %v", err)
 	}
 	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
-		"obfs": "gecko", "obfs-min-packet-size": float64(0),
+		"obfs": "gecko", "obfs-password": "pw", "obfs-min-packet-size": float64(0),
 	})); err == nil || !strings.Contains(err.Error(), "positive integer") {
 		t.Fatalf("expected zero packet size to be rejected, got %v", err)
 	}
 	if err := validateProtocolSpecific("hysteria2", with(map[string]interface{}{
-		"obfs": "gecko", "obfs-min-packet-size": float64(1400), "obfs-max-packet-size": float64(1200),
+		"obfs": "gecko", "obfs-password": "pw", "obfs-min-packet-size": float64(1400), "obfs-max-packet-size": float64(1200),
 	})); err == nil || !strings.Contains(err.Error(), "must not exceed") {
 		t.Fatalf("expected inverted range to be rejected, got %v", err)
 	}

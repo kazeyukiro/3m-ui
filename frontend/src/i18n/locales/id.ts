@@ -654,6 +654,7 @@ export default {
     "muxHint": "Opsi multiplexing (wiki smux/mux). Lanjutan.",
     "nameHint": "Nama listener unik → listeners[].name pada konfigurasi Mihomo.",
     "obfsHint": "Jenis obfuscation (wiki: obfs), mis. salamander / gecko untuk Hysteria2.",
+    "hy2WebRTCCoreHint": "Obfuscation webrtc memerlukan core mihomo Alpha; masalah handshake klien diperbaiki di Alpha 65f9593, jadi gunakan core Alpha yang menyertakan perbaikan tersebut. Langganan sing-box, Surge, Loon, dan Shadowrocket melewati node webrtc.",
     "obfs_passwordHint": "Kata sandi obfuscation (wiki: obfs-password); harus cocok dengan klien.",
     "paddingHint": "Opsi padding bila protokol mendukungnya.",
     "passwordHint": "Password for this user/node (wiki users / password).",

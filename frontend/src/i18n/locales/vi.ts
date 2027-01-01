@@ -654,6 +654,7 @@ export default {
     "muxHint": "Tùy chọn ghép kênh (wiki smux/mux). Nâng cao.",
     "nameHint": "Tên listener duy nhất → listeners[].name trong cấu hình Mihomo.",
     "obfsHint": "Kiểu làm rối (wiki: obfs), ví dụ: salamander / gecko cho Hysteria2.",
+    "hy2WebRTCCoreHint": "Làm rối webrtc cần lõi mihomo Alpha; lỗi bắt tay phía máy khách đã được sửa trong Alpha 65f9593, vì vậy hãy dùng lõi Alpha có bản sửa này. Đăng ký sing-box, Surge, Loon và Shadowrocket sẽ bỏ qua các nút webrtc.",
     "obfs_passwordHint": "Mật khẩu làm rối (wiki: obfs-password); phải khớp với máy khách.",
     "paddingHint": "Tùy chọn liên quan đến đệm khi giao thức hỗ trợ.",
     "passwordHint": "Password for this user/node (wiki users / password).",

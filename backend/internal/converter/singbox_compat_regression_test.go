@@ -400,6 +400,9 @@ func TestSingboxHy2ObfsClosedSet(t *testing.T) {
 	if _, bad := ob["obfs"]; bad {
 		t.Errorf("hy2 obfs.type=bogus is not official, must be omitted, got %v", ob["obfs"])
 	}
+	if skipped, _ := mihomoProxyToSingbox(base("webrtc")); skipped != nil {
+		t.Fatalf("sing-box docs list only salamander and gecko; webrtc must be skipped, got %v", skipped)
+	}
 }
 
 func TestSingboxTuicClosedSets(t *testing.T) {

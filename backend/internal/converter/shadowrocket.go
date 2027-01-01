@@ -173,6 +173,13 @@ func isListenerShadowrocketCompatible(l models.Listener) bool {
 	if shadowrocketExcludedTypes[proto] {
 		return false
 	}
+	if proto == "hysteria2" {
+		if opts, err := decodeOptions(l.Config); err == nil {
+			if obfs, _ := opts["obfs"].(string); strings.EqualFold(strings.TrimSpace(obfs), "webrtc") {
+				return false
+			}
+		}
+	}
 	return true
 }
 
@@ -238,6 +245,13 @@ func shadowrocketProxyFilterReason(p map[string]interface{}) string {
 	}
 	if shadowrocketExcludedTypes[typ] {
 		return fmt.Sprintf("protocol %q unsupported by Shadowrocket (use ?target=mihomo)", typ)
+	}
+	// Hysteria2 obfs=webrtc is a Mihomo Alpha obfuscator. Neither Sub-Store
+	// producers/shadowrocket.js @ 4e08f54f nor the @ShadowrocketNews release
+	// notes document it for Shadowrocket, so skip the node instead of handing
+	// the client an obfs value it may not understand.
+	if typ == "hysteria2" && strings.EqualFold(strings.TrimSpace(srMapStr(p, "obfs")), "webrtc") {
+		return "Hysteria2 obfs webrtc unsupported by Shadowrocket (use ?target=mihomo)"
 	}
 	// shadowrocket.js:22-30: supportsShadowsocksV2rayPluginMode
 	if typ == "ss" && strings.EqualFold(strings.TrimSpace(srMapStr(p, "plugin")), "v2ray-plugin") {

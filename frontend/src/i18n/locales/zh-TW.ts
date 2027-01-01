@@ -654,6 +654,7 @@ export default {
     "muxHint": "多工選項（wiki smux/mux）。進階功能。",
     "nameHint": "唯一的監聽器名稱 → 對應 Mihomo 設定中的 listeners[].name。",
     "obfsHint": "混淆類型（wiki: obfs），例如 Hysteria2 使用 salamander / gecko。",
+    "hy2WebRTCCoreHint": "webrtc 混淆需要 mihomo Alpha 核心；用戶端握手問題在 Alpha 65f9593 修復，請使用包含該修復的 Alpha 核心。sing-box、Surge、Loon 與 Shadowrocket 訂閱會跳過 webrtc 節點。",
     "obfs_passwordHint": "混淆密碼（wiki: obfs-password），必須與用戶端一致。",
     "paddingHint": "協定支援時的填充相關選項。",
     "passwordHint": "Password for this user/node (wiki users / password).",
