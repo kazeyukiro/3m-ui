@@ -56,6 +56,12 @@ type URIItem struct {
 	ProtocolKey string
 	// Index is the 1-based position of the node in the list.
 	Index int
+	// YAML is the node's actual Mihomo configuration when the node has no
+	// share link. URI is empty in that case.
+	YAML string
+	// NoShareLink marks a node that can only be imported through the
+	// configuration subscriptions.
+	NoShareLink bool
 }
 
 // NoticeItem is one announcement rendered in the dedicated notice block of the
@@ -105,7 +111,7 @@ type ViewModel struct {
 	HasExpiry      bool // ExpireTime is set
 	IsExpired      bool // ExpireTime is in the past
 	DaysLeft       int  // whole days until expiry; <= 0 when expired
-	NodeCount      int  // number of node links
+	NodeCount      int  // number of nodes listed on the page
 	Notices        []NoticeItem
 	// ClashDeepLink / SingboxDeepLink are app deep links with the subscription
 	// URL pre-encoded (clash://install-config?url=…, sing-box://import-remote?url=…).
@@ -216,6 +222,22 @@ func upsertSetting(db *gorm.DB, key, value string) error {
 
 // RenderHTML renders the subscription information page for a proxy user.
 func RenderHTML(db *gorm.DB, pu models.ProxyUser, subBase string, links []string) ([]byte, error) {
+	return renderHTML(db, pu, subBase, links, nil, false)
+}
+
+// RenderHTMLWithNodes renders the page with the complete node list of the
+// user's subscription, including nodes that have no share-link form.
+func RenderHTMLWithNodes(db *gorm.DB, pu models.ProxyUser, subBase string, nodes []converter.PageNode) ([]byte, error) {
+	links := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		if n.URI != "" {
+			links = append(links, n.URI)
+		}
+	}
+	return renderHTML(db, pu, subBase, links, nodes, true)
+}
+
+func renderHTML(db *gorm.DB, pu models.ProxyUser, subBase string, links []string, nodes []converter.PageNode, full bool) ([]byte, error) {
 	page := LoadPageSettings(db)
 	expire := ""
 	if !pu.ExpireTime.IsZero() {
@@ -233,15 +255,42 @@ func RenderHTML(db *gorm.DB, pu models.ProxyUser, subBase string, links []string
 		}
 	}
 	uriItems := make([]URIItem, 0, len(links))
-	for i, link := range links {
-		uriItems = append(uriItems, URIItem{
+	itemForLink := func(link string, index int) URIItem {
+		return URIItem{
 			Protocol:    protocolLabel(link),
 			URI:         link,
 			Name:        uriFragmentName(link),
 			Meta:        uriMeta(link),
 			ProtocolKey: protocolKey(link),
-			Index:       i + 1,
-		})
+			Index:       index,
+		}
+	}
+	if full {
+		for i, n := range nodes {
+			if n.URI != "" {
+				uriItems = append(uriItems, itemForLink(n.URI, i+1))
+				continue
+			}
+			typ := strings.ToLower(strings.TrimSpace(n.Type))
+			synthetic := typ + "://node"
+			label, key := protocolLabel(synthetic), protocolKey(synthetic)
+			if typ == "" {
+				label, key = "YAML", "other"
+			}
+			uriItems = append(uriItems, URIItem{
+				Protocol:    label,
+				Name:        n.Name,
+				Meta:        n.Meta,
+				ProtocolKey: key,
+				Index:       i + 1,
+				YAML:        n.YAML,
+				NoShareLink: true,
+			})
+		}
+	} else {
+		for i, link := range links {
+			uriItems = append(uriItems, itemForLink(link, i+1))
+		}
 	}
 	unlimited := pu.TrafficLimit <= 0
 	remain := ""
@@ -301,7 +350,7 @@ func RenderHTML(db *gorm.DB, pu models.ProxyUser, subBase string, links []string
 		HasExpiry:            hasExpiry,
 		IsExpired:            isExpired,
 		DaysLeft:             daysLeft,
-		NodeCount:            len(links),
+		NodeCount:            len(uriItems),
 		Notices:              notices,
 		ClashDeepLink:        template.URL("clash://install-config?url=" + url.QueryEscape(base+"?target=clash")),
 		SingboxDeepLink:      template.URL("sing-box://import-remote?url=" + url.QueryEscape(base+"?target=singbox")),
@@ -986,7 +1035,9 @@ const defaultHTML = `<!DOCTYPE html>
     .n-row .cp:active { transform: scale(.94); }
     .n-row .cp svg { width: 15px; height: 15px; }
     .n-row .raw { display: none; width: 100%; margin-top: 2px; padding: 10px 12px; border-radius: 9px; background: var(--card-2); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .72rem; color: var(--muted); word-break: break-all; -webkit-user-select: text; user-select: text; }
-    .n-row.open .raw { display: block; }
+    .n-row.open .raw, .n-row.open .yaml { display: block; }
+    .n-row .yaml { display: none; width: 100%; margin-top: 2px; padding: 10px 12px; border-radius: 9px; background: var(--card-2); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .72rem; color: var(--muted); white-space: pre-wrap; word-break: break-all; -webkit-user-select: text; user-select: text; }
+    .n-row .yaml-note { margin-bottom: 8px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Noto Sans SC", sans-serif; white-space: normal; word-break: normal; }
     .proto {
       font-size: .66rem; font-weight: 700; letter-spacing: .02em; padding: 3px 8px; border-radius: 6px; flex-shrink: 0;
       min-width: 58px; text-align: center;
@@ -1206,9 +1257,14 @@ const defaultHTML = `<!DOCTYPE html>
     {{range .URIItems}}
     <div class="n-row">
       <span class="proto {{.ProtocolKey}}">{{.Protocol}}</span>
-      <span class="nm">{{if .Name}}{{.Name}}{{else}}节点 {{.Index}}{{end}}{{if .Meta}}<small>{{.Meta}}</small>{{end}}</span>
+      <span class="nm">{{if .Name}}{{.Name}}{{else}}节点 {{.Index}}{{end}}{{if or .Meta .NoShareLink}}<small>{{.Meta}}{{if and .Meta .NoShareLink}} · {{end}}{{if .NoShareLink}}<span data-i18n="noShareLink">YAML 配置</span>{{end}}</small>{{end}}</span>
+      {{if .NoShareLink}}
+      {{if .YAML}}<button type="button" class="cp" data-yaml="1" data-link="{{.YAML}}" title="复制 YAML 配置" aria-label="复制 YAML 配置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>{{end}}
+      <div class="yaml">{{if .YAML}}<div class="yaml-note" data-i18n="yamlNote">此页面不提供该节点的分享链接。请导入 Clash / Mihomo 订阅，或使用以下 YAML 配置。</div>{{.YAML}}{{else}}<div class="yaml-note" data-i18n="yamlUnavailable">此页面不提供该节点的分享链接。请导入 Clash / Mihomo 订阅。</div>{{end}}</div>
+      {{else}}
       <button type="button" class="cp" data-link="{{.URI}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>
       <div class="raw">{{.URI}}</div>
+      {{end}}
     </div>
     {{end}}
   </section>
@@ -1262,6 +1318,13 @@ const defaultHTML = `<!DOCTYPE html>
       v2rayCopied: "V2Ray / Base64 链接已复制",
       allCopied: "已复制全部 {n} 个节点",
       nodeCopied: "节点链接已复制",
+      noShareLink: "YAML 配置",
+      yamlNote: "此页面不提供该节点的分享链接。请导入 Clash / Mihomo 订阅，或使用以下 YAML 配置。",
+      yamlUnavailable: "此页面不提供该节点的分享链接。请导入 Clash / Mihomo 订阅。",
+      copyYAML: "复制 YAML 配置",
+      yamlCopied: "节点 YAML 配置已复制",
+      noLinksToCopy: "没有可复制的节点链接，请导入 Clash / Mihomo 订阅",
+      allCopiedPartial: "已复制 {n} 个节点链接；另有 {m} 个节点仅提供 YAML，未包含在内",
       importing: "正在唤起 {app}；未响应请点「复制链接」手动导入",
       themeAuto: "主题：跟随系统",
       themeLight: "主题：浅色",
@@ -1306,6 +1369,13 @@ const defaultHTML = `<!DOCTYPE html>
       v2rayCopied: "V2Ray / Base64 link copied",
       allCopied: "Copied all {n} nodes",
       nodeCopied: "Node link copied",
+      noShareLink: "YAML configuration",
+      yamlNote: "This page does not provide a share link for this node. Import the Clash / Mihomo subscription or use the YAML configuration below.",
+      yamlUnavailable: "This page does not provide a share link for this node. Import the Clash / Mihomo subscription.",
+      copyYAML: "Copy YAML configuration",
+      yamlCopied: "Node YAML configuration copied",
+      noLinksToCopy: "No node links to copy. Import the Clash / Mihomo subscription.",
+      allCopiedPartial: "Copied {n} node links; {m} YAML-only nodes were not included",
       importing: "Launching {app} — if nothing happens, copy the link manually",
       themeAuto: "Theme: follow system",
       themeLight: "Theme: light",
@@ -1362,6 +1432,10 @@ const defaultHTML = `<!DOCTYPE html>
     });
     document.getElementById("lang-zh").classList.toggle("active", lang === "zh");
     document.getElementById("lang-en").classList.toggle("active", lang === "en");
+    document.querySelectorAll('.n-row .cp[data-yaml]').forEach(function (b) {
+      b.setAttribute("title", dict.copyYAML);
+      b.setAttribute("aria-label", dict.copyYAML);
+    });
     renderDaysChip();
     renderThemeLabel();
     if (window.__histReload) window.__histReload();
@@ -1438,7 +1512,8 @@ const defaultHTML = `<!DOCTYPE html>
     var cp = n.querySelector(".cp");
     if (cp) {
       cp.addEventListener("click", function () {
-        copyText(cp.getAttribute("data-link") || "", I18N[lang].nodeCopied);
+        var msg = cp.getAttribute("data-yaml") ? I18N[lang].yamlCopied : I18N[lang].nodeCopied;
+        copyText(cp.getAttribute("data-link") || "", msg);
       });
     }
   });
@@ -1460,7 +1535,15 @@ const defaultHTML = `<!DOCTYPE html>
       var t = (r.textContent || "").replace(/^\s+|\s+$/g, "");
       if (t) uris.push(t);
     });
-    copyText(uris.join("\n"), I18N[lang].allCopied.split("{n}").join(String(uris.length)));
+    var skipped = document.querySelectorAll(".n-row .yaml").length;
+    var msg = skipped > 0
+      ? I18N[lang].allCopiedPartial.split("{n}").join(String(uris.length)).split("{m}").join(String(skipped))
+      : I18N[lang].allCopied.split("{n}").join(String(uris.length));
+    if (uris.length === 0 && skipped > 0) {
+      showToast(I18N[lang].noLinksToCopy);
+      return;
+    }
+    copyText(uris.join("\n"), msg);
   });
 
   // Theme: follow the OS by default; the toggle cycles auto -> light -> dark
