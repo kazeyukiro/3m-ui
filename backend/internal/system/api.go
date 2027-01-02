@@ -18,6 +18,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/kazeyukiro/3m-ui/backend/internal/buildinfo"
+	"github.com/kazeyukiro/3m-ui/backend/internal/logclean"
 	"github.com/kazeyukiro/3m-ui/backend/internal/panellog"
 	"github.com/kazeyukiro/3m-ui/backend/internal/safego"
 	"gorm.io/gorm"
@@ -65,6 +66,7 @@ type Handler struct {
 	dbPath     string
 	mihomoCfg  string
 	deleteWARP func(*gorm.DB) error
+	logCleaner *logclean.Manager
 }
 
 func NewHandler(svc *Service) *Handler {
@@ -108,6 +110,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.GET("/update-info", h.UpdateInfo)
 	rg.POST("/update", h.RunUpdate)
 	rg.GET("/panel-logs", h.GetPanelLogs)
+	rg.GET("/logs/cleanup", h.GetLogCleanup)
+	rg.PUT("/logs/cleanup", h.UpdateLogCleanup)
+	rg.POST("/logs/clear", h.ClearLogs)
 }
 
 func (h *Handler) GetSystemStatus(c *gin.Context) {

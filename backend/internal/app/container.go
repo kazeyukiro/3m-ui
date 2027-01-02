@@ -2,11 +2,13 @@ package app
 
 import (
 	"log"
+	"path/filepath"
 	"sync"
 
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/healthcheck"
 	"github.com/kazeyukiro/3m-ui/backend/internal/listener"
+	"github.com/kazeyukiro/3m-ui/backend/internal/logclean"
 	"github.com/kazeyukiro/3m-ui/backend/internal/mihomo"
 	dbconfig "github.com/kazeyukiro/3m-ui/backend/internal/mihomo/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/node"
@@ -33,6 +35,7 @@ type Container struct {
 	TelegramBot       *telegram.Bot
 	TelegramScheduler *telegram.Scheduler
 	HealthMonitor     *healthcheck.Monitor
+	LogCleaner        *logclean.Manager
 
 	startOnce sync.Once
 }
@@ -76,6 +79,9 @@ func NewContainer(db *gorm.DB, cfg *config.Config) *Container {
 		log.Printf("[WARNING] load tunnel health settings failed: %v; monitor stays disabled", err)
 	}
 
+	dataDir := filepath.Dir(cfg.Database.Path)
+	logCleaner := logclean.New(db, mihomoSvc, dataDir, logclean.DefaultLogFiles(dataDir))
+
 	return &Container{
 		DB:                db,
 		Config:            cfg,
@@ -91,6 +97,7 @@ func NewContainer(db *gorm.DB, cfg *config.Config) *Container {
 		TelegramBot:       tgBot,
 		TelegramScheduler: tgScheduler,
 		HealthMonitor:     healthMonitor,
+		LogCleaner:        logCleaner,
 	}
 }
 
@@ -115,11 +122,15 @@ func (c *Container) Start() {
 		if c.HealthMonitor != nil {
 			c.HealthMonitor.Start()
 		}
+		if c.LogCleaner != nil {
+			c.LogCleaner.Start()
+		}
 	})
 }
 
 func (c *Container) RouterDeps() router.Deps {
 	return router.Deps{
+		LogCleaner:       c.LogCleaner,
 		DB:               c.DB,
 		Config:           c.Config,
 		Mihomo:           c.Mihomo,
@@ -155,6 +166,9 @@ func (c *Container) Shutdown() {
 	}
 	if c.HealthMonitor != nil {
 		c.HealthMonitor.Stop()
+	}
+	if c.LogCleaner != nil {
+		c.LogCleaner.Stop()
 	}
 	// Mihomo is started with its own process group, so a panel exit does not
 	// reliably reap it on every service manager. Leaving it running lets the

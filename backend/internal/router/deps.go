@@ -4,6 +4,7 @@ import (
 	"github.com/kazeyukiro/3m-ui/backend/internal/config"
 	"github.com/kazeyukiro/3m-ui/backend/internal/healthcheck"
 	"github.com/kazeyukiro/3m-ui/backend/internal/listener"
+	"github.com/kazeyukiro/3m-ui/backend/internal/logclean"
 	"github.com/kazeyukiro/3m-ui/backend/internal/mihomo"
 	"github.com/kazeyukiro/3m-ui/backend/internal/node"
 	"github.com/kazeyukiro/3m-ui/backend/internal/system"
@@ -24,6 +25,7 @@ type Deps struct {
 	Listener         *listener.Service
 	System           *system.Service
 	HealthMonitor    *healthcheck.Monitor
+	LogCleaner       *logclean.Manager
 }
 
 func (d Deps) mihomoService() *mihomo.Service       { return d.Mihomo }

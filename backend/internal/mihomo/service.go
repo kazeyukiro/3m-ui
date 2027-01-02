@@ -267,6 +267,31 @@ func (s *Service) RollbackConfig() error {
 	return s.applyConfigLocked(string(backup))
 }
 
+// LogCount returns the number of buffered Mihomo log lines.
+func (s *Service) LogCount() int {
+	if s == nil || s.pm == nil {
+		return 0
+	}
+	return s.pm.LogCount()
+}
+
+// ClearLogs empties the in-memory Mihomo log buffer and returns the number of
+// removed lines.
+func (s *Service) ClearLogs() int {
+	if s == nil || s.pm == nil {
+		return 0
+	}
+	return s.pm.ClearLogs()
+}
+
+// DropLogsBefore removes buffered Mihomo log lines older than cutoff.
+func (s *Service) DropLogsBefore(cutoff time.Time) int {
+	if s == nil || s.pm == nil {
+		return 0
+	}
+	return s.pm.DropLogsBefore(cutoff)
+}
+
 func (s *Service) GetLogs() ([]LogResponse, error) {
 	if s == nil || s.pm == nil {
 		return nil, fmt.Errorf("mihomo service not initialized")

@@ -1140,6 +1140,59 @@ func (pm *ProcessManager) Logs() []string {
 	return out
 }
 
+// storedLogLineTime returns the RFC3339 prefix written by appendLogLocked.
+func storedLogLineTime(line string) (time.Time, bool) {
+	idx := strings.IndexByte(line, ' ')
+	if idx < 20 {
+		return time.Time{}, false
+	}
+	ts, err := time.Parse(time.RFC3339, line[:idx])
+	if err != nil {
+		return time.Time{}, false
+	}
+	return ts, true
+}
+
+// LogCount returns the number of buffered Mihomo log lines.
+func (pm *ProcessManager) LogCount() int {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	return len(pm.logs)
+}
+
+// ClearLogs drops every buffered Mihomo log line and returns how many were
+// dropped. The running core is not affected; new output keeps being appended.
+func (pm *ProcessManager) ClearLogs() int {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	n := len(pm.logs)
+	pm.logs = nil
+	return n
+}
+
+// DropLogsBefore removes buffered Mihomo log lines older than cutoff and
+// returns how many were removed.
+func (pm *ProcessManager) DropLogsBefore(cutoff time.Time) int {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	kept := pm.logs[:0]
+	removed := 0
+	for _, line := range pm.logs {
+		ts, ok := storedLogLineTime(line)
+		if ok && ts.Before(cutoff) {
+			removed++
+			continue
+		}
+		kept = append(kept, line)
+	}
+	clear(pm.logs[len(kept):])
+	pm.logs = kept
+	if removed > 0 && len(pm.logs) == 0 {
+		pm.logs = nil
+	}
+	return removed
+}
+
 func (pm *ProcessManager) appendLogLocked(line string) {
 	line = strings.TrimSpace(line)
 

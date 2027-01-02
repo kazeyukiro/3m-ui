@@ -202,6 +202,15 @@ _t_zh() {
         ed_enable)        printf '%s' '启用' ;;
         ed_disable)       printf '%s' '禁用' ;;
         log_follow)       printf '%s' '跟随输出?' ;;
+        logs_title)       printf '%s' '日志' ;;
+        logs_view)        printf '%s' '查看日志' ;;
+        logs_clear)       printf '%s' '清空日志' ;;
+        logs_clear_confirm) printf '%s' '清空面板日志、Mihomo 日志和服务日志文件? 流量统计和用户数据不受影响' ;;
+        logs_cleared)     printf '%s' '日志已清空' ;;
+        logs_clear_file)  printf '%s' '已清空日志文件' ;;
+        logs_clear_pending) printf '%s' '面板未在 15 秒内响应，请确认面板正在运行' ;;
+        logs_clear_stopped) printf '%s' '面板未运行，内存中的日志已随进程退出释放' ;;
+        logs_clear_cancel) printf '%s' '已取消' ;;
         lang_title)       printf '%s' '语言 / Language' ;;
         lang_zh)          printf '%s' '中文' ;;
         lang_en)          printf '%s' 'English' ;;
@@ -501,6 +510,15 @@ _t_en() {
         ed_enable)        printf '%s' 'Enable' ;;
         ed_disable)       printf '%s' 'Disable' ;;
         log_follow)       printf '%s' 'Follow output?' ;;
+        logs_title)       printf '%s' 'Logs' ;;
+        logs_view)        printf '%s' 'View logs' ;;
+        logs_clear)       printf '%s' 'Clear logs' ;;
+        logs_clear_confirm) printf '%s' 'Clear panel logs, Mihomo logs and the service log file? Traffic statistics and user data are not affected' ;;
+        logs_cleared)     printf '%s' 'Logs cleared' ;;
+        logs_clear_file)  printf '%s' 'Cleared log file' ;;
+        logs_clear_pending) printf '%s' 'The panel did not respond within 15 seconds; make sure it is running' ;;
+        logs_clear_stopped) printf '%s' 'The panel is not running; in-memory logs were released when it exited' ;;
+        logs_clear_cancel) printf '%s' 'Cancelled' ;;
         lang_title)       printf '%s' 'Language' ;;
         lang_zh)          printf '%s' 'Chinese' ;;
         lang_en)          printf '%s' 'English' ;;
@@ -1141,6 +1159,38 @@ logs() {
             ;;
         *) say "$(t logs_nosys)" ;;
     esac
+}
+
+# clear_logs asks the running panel to empty its in-memory log buffers (panel
+# and Mihomo) through a request file in the data directory, and truncates the
+# OpenRC service log file in place so the open file handle keeps working.
+clear_logs() {
+    if ! ui_confirm logs_clear_confirm n; then
+        say "$(t logs_clear_cancel)"
+        return 0
+    fi
+    for f in "$ROOT/var/log/3m-ui/3m-ui.log" "$DATA_DIR/logs/3m-ui.log"; do
+        if [ -f "$f" ] && [ ! -L "$f" ]; then
+            : > "$f" && say "$(t logs_clear_file): $f"
+        fi
+    done
+    if ! service_is_active; then
+        say "$(t logs_clear_stopped)"
+        return 0
+    fi
+    rm -f "$DATA_DIR/clear-logs.result"
+    : > "$DATA_DIR/clear-logs.request"
+    i=0
+    while [ "$i" -lt 15 ]; do
+        if [ ! -e "$DATA_DIR/clear-logs.request" ] && [ -f "$DATA_DIR/clear-logs.result" ]; then
+            say "$(t logs_cleared): $(cat "$DATA_DIR/clear-logs.result")"
+            return 0
+        fi
+        i=$((i + 1))
+        sleep 1
+    done
+    say "$(t logs_clear_pending)"
+    return 1
 }
 
 version() {
@@ -2558,12 +2608,18 @@ menu() {
                 ui_pause
                 ;;
             9)
-                if ui_confirm log_follow n; then
-                    logs -f || true
-                else
-                    logs || true
-                    ui_pause
-                fi
+                lg=$(ui_menu logs_title logs_view logs_clear g_back) || lg=''
+                case "$lg" in
+                    1)
+                        if ui_confirm log_follow n; then
+                            logs -f || true
+                        else
+                            logs || true
+                            ui_pause
+                        fi
+                        ;;
+                    2) clear_logs || true; ui_pause ;;
+                esac
                 ;;
             10) version || true; ui_pause ;;
             11) show_access || true; ui_pause ;;
@@ -2653,6 +2709,7 @@ main() {
         enable) service_enable ;;
         disable) service_disable ;;
         logs) shift; logs "$@" ;;
+        clear-logs) clear_logs ;;
         version) version ;;
         channel) shift; channel_cmd "$@" ;;
         lang) shift; lang_cmd "$@" ;;
@@ -2696,7 +2753,7 @@ main() {
         help|-h|--help)
             printf '%s\n' '用法: 3m-ui <命令> [参数] / Usage: 3m-ui <command> [args]'
             printf '%s\n' ''
-            printf '%s\n' '服务 Service: status | start | restart | stop | enable | disable | logs | version | channel'
+            printf '%s\n' '服务 Service: status | start | restart | stop | enable | disable | logs | clear-logs | version | channel'
             printf '%s\n' '配置 Config : config show | config port <port>'
             printf '%s\n' '安装 Install: update [vX.Y.Z|pre] | channel stable|pre [--update] | install | uninstall [--purge]'
             printf '%s\n' '数据 Data   : backup | restore <snapshot.tar.gz> [--offline] | reset-admin | reset-config | healthcheck'

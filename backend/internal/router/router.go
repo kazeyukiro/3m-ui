@@ -151,7 +151,7 @@ func SetupRouterWithDeps(d Deps) *gin.Engine {
 
 		system.SetMigrationValidator(mihomoConfig.ValidateListenerConfig)
 		system.SetMigrationRoutingApplier(migraterouting.ApplyMigrationRouting)
-		system.NewHandler(d.systemService()).WithDB(db).WithWARPDelete(mihomoConfig.DeleteServerWARP).WithBackupPaths(cfg.Database.Path, cfg.Mihomo.Config).RegisterRoutes(apiV1.Group("/system"))
+		system.NewHandler(d.systemService()).WithLogCleaner(d.LogCleaner).WithDB(db).WithWARPDelete(mihomoConfig.DeleteServerWARP).WithBackupPaths(cfg.Database.Path, cfg.Mihomo.Config).RegisterRoutes(apiV1.Group("/system"))
 		registerMihomoRoutes(apiV1, d)
 
 		user.NewHandler(d.userService()).RegisterRoutes(apiV1.Group("/users"))
