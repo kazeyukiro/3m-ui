@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { Card, List, Tag, Button, Space, Empty, Spin, message, theme, Tabs, Input, Select } from 'antd';
+import { Card, List, Tag, Button, Space, Empty, Spin, message, theme, Tabs, Input, Select, Modal } from 'antd';
 import { IconRefreshList, IconClear, IconDownload, IconSearch } from '../icons';
 import dayjs from 'dayjs';
 import client, { isCanceledError } from '../api/client';
@@ -13,6 +13,12 @@ const levelColor: Record<string, string> = { debug: 'default', info: 'blue', war
 
 type LogSource = 'mihomo' | 'panel';
 
+type ClearResult = {
+  panel_lines: number;
+  core_lines: number;
+  files?: { path: string; action: string; error?: string }[];
+};
+
 const Logs: React.FC = () => {
   const { t } = useI18n();
   const isMobile = useIsMobile();
@@ -23,10 +29,11 @@ const Logs: React.FC = () => {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState<LogLevelFilter>('all');
-  // Log lines that existed when the user pressed "Clear" must not reappear on
-  // the next 3s poll; only entries newer than this cutoff are kept. The core
-  // log buffer itself is not truncated by the panel.
+  // "Clear" asks the server to empty the panel and Mihomo log buffers (and
+  // truncate the OpenRC service log file). The cutoff hides lines that were
+  // already shown if a poll raced the clear; lines logged afterwards appear.
   const clearedAtRef = useRef(0);
+  const [clearing, setClearing] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal, silent = false) => {
     if (!silent) setLoading(true);
@@ -110,11 +117,41 @@ const Logs: React.FC = () => {
       <Button icon={<IconRefreshList />} onClick={() => void load()}>{t('common.refresh')}</Button>
       <Button
         icon={<IconClear />}
+        loading={clearing}
         onClick={() => {
-          clearedAtRef.current = Date.now();
-          setLogs([]);
-          setSearch('');
-          setLevel('all');
+          Modal.confirm({
+            title: t('logs.clearConfirmTitle'),
+            content: t('logs.clearConfirm'),
+            okText: t('common.confirm'),
+            cancelText: t('common.cancel'),
+            okButtonProps: { danger: true },
+            onOk: async () => {
+              setClearing(true);
+              try {
+                const { data } = await client.post<ClearResult>('/system/logs/clear');
+                clearedAtRef.current = Date.now();
+                setLogs([]);
+                setSearch('');
+                setLevel('all');
+                const files = (data.files || []).filter((f) => f.action === 'cleared').length;
+                message.success(
+                  t('logs.clearDone')
+                    .replace('{panel}', String(data.panel_lines ?? 0))
+                    .replace('{core}', String(data.core_lines ?? 0))
+                    .replace('{files}', String(files)),
+                );
+                const failed = (data.files || []).filter((f) => f.error);
+                if (failed.length > 0) {
+                  message.warning(t('logs.clearFileFailed').replace('{path}', failed.map((f) => f.path).join(', ')));
+                }
+                void load(undefined, true);
+              } catch (e: any) {
+                message.error(e.message || t('common.error'));
+              } finally {
+                setClearing(false);
+              }
+            },
+          });
         }}
       >
         {t('logs.clear')}

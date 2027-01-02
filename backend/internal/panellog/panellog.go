@@ -62,6 +62,40 @@ func looksLikeRFC3339Prefix(line string) bool {
 	return err == nil
 }
 
+// Clear drops every buffered panel log line and returns how many were dropped.
+func Clear() int {
+	mu.Lock()
+	defer mu.Unlock()
+	n := len(lines)
+	lines = nil
+	return n
+}
+
+// DropBefore removes buffered lines whose RFC3339 timestamp is older than
+// cutoff and returns how many were removed. Lines without a parseable
+// timestamp are kept.
+func DropBefore(cutoff time.Time) int {
+	mu.Lock()
+	defer mu.Unlock()
+	kept := lines[:0]
+	removed := 0
+	for _, line := range lines {
+		if idx := strings.IndexByte(line, ' '); idx >= 20 {
+			if ts, err := time.Parse(time.RFC3339, line[:idx]); err == nil && ts.Before(cutoff) {
+				removed++
+				continue
+			}
+		}
+		kept = append(kept, line)
+	}
+	clear(lines[len(kept):])
+	lines = kept
+	if removed > 0 && len(lines) == 0 {
+		lines = nil
+	}
+	return removed
+}
+
 // Lines returns a copy of buffered panel log lines (oldest first).
 func Lines() []string {
 	mu.Lock()

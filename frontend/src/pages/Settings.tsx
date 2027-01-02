@@ -228,6 +228,8 @@ const Settings: React.FC = () => {
   const [acmeCmd, setAcmeCmd] = useState('');
   const [resetDay, setResetDay] = useState<number>(0);
   const [retentionDays, setRetentionDays] = useState<number>(0);
+  const [logRetentionDays, setLogRetentionDays] = useState<number>(7);
+  const [logMaxSizeMB, setLogMaxSizeMB] = useState<number>(10);
   const [sslForm] = Form.useForm();
   const [subPageForm] = Form.useForm();
   const [sslStatus, setSslStatus] = useState<Record<string, unknown> | null>(null);
@@ -284,6 +286,14 @@ const Settings: React.FC = () => {
       .catch((e: any) => {
         message.error(e.message || t('common.error'));
       });
+
+    client
+      .get('/system/logs/cleanup')
+      .then((r) => {
+        if (typeof r.data?.retention_days === 'number') setLogRetentionDays(r.data.retention_days);
+        if (typeof r.data?.max_size_mb === 'number') setLogMaxSizeMB(r.data.max_size_mb);
+      })
+      .catch(() => {});
 
     fetchTelegramSettings()
       .then((s: TelegramSettings) => {
@@ -2000,6 +2010,30 @@ const Settings: React.FC = () => {
                     {t('common.save')}
                   </Button>
                 </Space>
+              </Card>
+              <Card title={t('logs.cleanupTitle')}>
+                <Space wrap>
+                  <Text>{t('logs.retentionDays')}</Text>
+                  <InputNumber min={0} max={3650} value={logRetentionDays} onChange={(v) => setLogRetentionDays(Number(v || 0))} />
+                  <Text>{t('logs.maxSizeMB')}</Text>
+                  <InputNumber min={0} max={10240} value={logMaxSizeMB} onChange={(v) => setLogMaxSizeMB(Number(v || 0))} />
+                  <Button
+                    type="primary"
+                    onClick={async () => {
+                      try {
+                        await client.put('/system/logs/cleanup', { retention_days: logRetentionDays, max_size_mb: logMaxSizeMB });
+                        message.success(t('common.saved'));
+                      } catch (e: any) {
+                        message.error(e.message || t('common.error'));
+                      }
+                    }}
+                  >
+                    {t('common.save')}
+                  </Button>
+                </Space>
+                <div style={{ marginTop: 8 }}>
+                  <Text type="secondary">{t('logs.cleanupHint')}</Text>
+                </div>
               </Card>
               <Card title={t('traffic.historyRetentionDays')}>
                 <Space wrap>

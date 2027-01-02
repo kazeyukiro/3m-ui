@@ -1413,6 +1413,42 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/LogEntry'
+  /system/logs/clear:
+    post:
+      tags: [system]
+      summary: Clear panel logs, Mihomo logs and the service log file
+      description: |
+        Empties the in-memory panel and Mihomo log buffers and truncates the
+        OpenRC service log file (/var/log/3m-ui/3m-ui.log or
+        <data>/logs/3m-ui.log) in place when it exists. Traffic history,
+        users and other data are not touched. Requires admin JWT.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Number of removed lines and per-file results
+  /system/logs/cleanup:
+    get:
+      tags: [system]
+      summary: Log cleanup policy and current log sizes
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: retention_days, max_size_mb, defaults and log sizes
+    put:
+      tags: [system]
+      summary: Set the automatic log cleanup policy
+      description: |
+        Body {"retention_days": 7, "max_size_mb": 10}. 0 disables that
+        limit. Defaults are 7 days and 10 MiB; checked once a minute.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Updated policy
+        "400":
+          description: Invalid value
   /system/panel-server:
     get:
       tags: [system]
