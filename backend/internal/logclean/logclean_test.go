@@ -165,7 +165,7 @@ func TestRetentionByAgeAndSize(t *testing.T) {
 	panellog.Append(now.Add(-30*24*time.Hour).Format(time.RFC3339) + " [panel] ancient")
 	panellog.Append(now.Add(-time.Hour).Format(time.RFC3339) + " [panel] recent")
 	core := &fakeCore{lines: []string{
-		now.Add(-30 * 24 * time.Hour).Format(time.RFC3339) + " ancient",
+		now.Add(-30*24*time.Hour).Format(time.RFC3339) + " ancient",
 		now.Format(time.RFC3339) + " fresh",
 	}}
 	db := openDB(t)
